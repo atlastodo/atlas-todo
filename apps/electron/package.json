@@ -20,9 +20,9 @@
     "test": "bun test --parallel"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "bun-types": "^1.4.4",
-    "electron": "^43.8.12",
+    "electron": "^43.8.13",
     "typescript": "~7.0.2"
   }
 }
