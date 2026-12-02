@@ -29,7 +29,10 @@
     "browserslist": "^4.29.4",
     "baseline-browser-mapping": "^2.11.29",
     "source-map-js": "^1.2.2",
-    "postcss-selector-parser": "^7.1.6"
+    "postcss-selector-parser": "^7.1.6",
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8",
+    "test-exclude": "^7.0.2"
   },
   "devDependencies": {
     "oxlint": "1.93.0",
