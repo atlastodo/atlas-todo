@@ -35,8 +35,8 @@
     "test-exclude": "^7.0.2"
   },
   "devDependencies": {
-    "oxlint": "1.95.0",
-    "playwright-core": "^1.65.1",
+    "oxlint": "1.96.0",
+    "playwright-core": "^1.65.2",
     "typescript": "7.0.2"
   }
 }
