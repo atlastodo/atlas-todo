@@ -1,6 +1,7 @@
-import { useCallback, useMemo } from "react";
-import { isTaskLocked, isTrashed, softDelete, toComment, type Comment } from "@atlastodo/todo-core";
+import { useCallback } from "react";
+import { isTaskLocked, softDelete, toComment, type Comment } from "@atlastodo/todo-core";
 import { useStore } from "../data/StoreProvider";
+import { useStoreList } from "./useStoreList";
 
 /**
  * Task comments: `comment` entities in the shared store. On a shared project the server fans them
@@ -18,17 +19,9 @@ export interface UseComments {
 }
 
 export function useComments(): UseComments {
-  const { store, version, kick } = useStore();
+  const { store, kick } = useStore();
 
-  const comments = useMemo(
-    () =>
-      store
-        .list("comment")
-        .filter((e) => !isTrashed(e.fields))
-        .map((e) => toComment(e.id, e.fields)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [store, version],
-  );
+  const comments = useStoreList("comment", toComment);
 
   const forTask = useCallback(
     (taskId: string) =>

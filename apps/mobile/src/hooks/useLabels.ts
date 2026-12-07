@@ -1,8 +1,9 @@
 import { type Label } from "@atlastodo/todo-core";
 import { useCallback, useMemo } from "react";
 
-import { defaultColorForIndex, isTrashed, softDelete } from "@atlastodo/todo-core";
+import { defaultColorForIndex, softDelete } from "@atlastodo/todo-core";
 import { useStore } from "../data/StoreProvider";
+import { useStoreList } from "./useStoreList";
 import { useAuth } from "../auth/AuthContext";
 
 function toLabel(id: string, fields: Record<string, unknown>): Label {
@@ -37,17 +38,10 @@ export function useLabels(): UseLabels {
 
   // Keyed on the label revision rather than `version`, so `byId` keeps its identity across task
   // edits: task rows take it as a prop and are memoised on it.
-  const labelRevision = store.revision("label");
-  const labels = useMemo(
-    () =>
-      store
-        .list("label")
-        .filter((e) => !isTrashed(e.fields))
-        .map((e) => toLabel(e.id, e.fields))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [store, labelRevision],
-  );
+  const labels = useStoreList("label", toLabel, {
+    key: "revision",
+    sort: (a, b) => a.name.localeCompare(b.name),
+  });
 
   const map = useMemo(() => {
     const m = new Map<string, Label>();

@@ -16,6 +16,17 @@ import Animated from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { useSheetScroll } from "./TaskDetailWebFrame";
 import DateTimePicker, { type DateTimePickerEvent } from "../ui/DateTimePicker";
+import {
+  PRIORITIES,
+  PRIORITY_COLOR,
+  pickedDueDate,
+  pickedDueTime,
+  formatTimeOnly,
+  draftPatch,
+  defaultFormatDue,
+  type TextDraft,
+} from "./taskDetailHelpers";
+import { SubtaskRow } from "./SubtaskRow";
 
 import {
   DEFAULT_DUE_HOUR,
@@ -40,7 +51,6 @@ import { usePreferences } from "../hooks/usePreferences";
 import { useNow } from "../hooks/useNow";
 import { QuickAdd } from "../ui/QuickAdd";
 import { KeyboardPinnedTaskAdd } from "../ui/KeyboardPinnedTaskAdd";
-import { isEscapeKey } from "../hooks/useCancelOnEscape";
 import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 import { useDismissKeyboardOnOpen } from "../hooks/useDismissKeyboardOnOpen";
 import { useIsWide } from "../hooks/useIsWide";
@@ -55,7 +65,6 @@ import {
   CopyPlus,
   Flag,
   FolderInput,
-  Info,
   KeyRound,
   ListChecks,
   Plus,
@@ -76,70 +85,6 @@ import {
  *
  * Recurrence, reminders, assignee, comments and focus mount as self-contained sections.
  */
-
-/** The four priority levels, highest first; P4 is "None" (no flag). */
-const PRIORITIES: Priority[] = [1, 2, 3, 4];
-
-/**
- * Apply a picked calendar date to a due instant, keeping its time of day (a task with no due date
- * starts at the beginning of the day). Pure and exported for tests.
- */
-export function mergeDueDate(existingDueAt: number | null, picked: Date): number {
-  const next = existingDueAt != null ? new Date(existingDueAt) : new Date(picked);
-  next.setFullYear(picked.getFullYear(), picked.getMonth(), picked.getDate());
-  if (existingDueAt == null) next.setHours(DEFAULT_DUE_HOUR, DEFAULT_DUE_MINUTE, 0, 0);
-  return next.getTime();
-}
-
-/**
- * What a picker callback should write, or `null` for "leave the task alone". A dismissal arrives
- * through the same callback as a pick, distinguished only by `event.type`; without this guard,
- * backing out would set a due date. Pure and exported for tests.
- */
-export function pickedDueDate(
-  existingDueAt: number | null,
-  eventType: string,
-  picked: Date | undefined,
-): number | null {
-  if (eventType !== "set" || picked === undefined) return null;
-  return mergeDueDate(existingDueAt, picked);
-}
-
-/** Apply a picked time of day to a due instant, keeping its date (today if none). */
-function mergeDueTime(existingDueAt: number | null, picked: Date): number {
-  const next = existingDueAt != null ? new Date(existingDueAt) : new Date();
-  next.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
-  return next.getTime();
-}
-
-/** What a time picker callback should write, or `null` for "leave the task alone". */
-function pickedDueTime(
-  existingDueAt: number | null,
-  eventType: string,
-  picked: Date | undefined,
-): number | null {
-  if (eventType !== "set" || picked === undefined) return null;
-  return mergeDueTime(existingDueAt, picked);
-}
-
-function formatTimeOnly(ms: number): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(new Date(ms));
-  } catch {
-    const d = new Date(ms);
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  }
-}
-
-/** Priority to flag colour. */
-const PRIORITY_COLOR: Record<number, string> = {
-  1: "text-red-500",
-  2: "text-orange-500",
-  3: "text-blue-500",
-};
 
 export interface TaskDetailScreenProps {
   task: Task;
@@ -169,29 +114,6 @@ export interface TaskDetailScreenProps {
 const SCROLL_STYLE = { flex: 1 } as const;
 const WEB_CONTENT = { paddingHorizontal: 24, paddingVertical: 20, alignItems: "center" } as const;
 const NATIVE_CONTENT = { padding: 16 } as const;
-
-/** The title/notes the user has typed and not yet written; an absent field was not touched. */
-interface TextDraft {
-  title?: string;
-  notes?: string;
-}
-
-/** The write a draft makes against `task`: its edited fields that differ from the current values. */
-function draftPatch(task: Task, draft: TextDraft): Partial<Task> {
-  const patch: Partial<Task> = {};
-  const title = draft.title?.trim();
-  if (title && title !== task.title) patch.title = title;
-  if (draft.notes !== undefined && draft.notes !== task.notes) patch.notes = draft.notes;
-  return patch;
-}
-
-function defaultFormatDue(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 export function TaskDetailScreen({
   task,
@@ -1349,172 +1271,5 @@ export function TaskDetailScreen({
         />
       )}
     </>
-  );
-}
-
-/** A compact child-task row: a completion toggle and a tap-to-open title, lighter than `TaskRow` so it doesn't fight the detail's scroll. */
-function SubtaskRow({
-  task,
-  toggleLabel,
-  onToggle,
-  onOpen,
-  isEditing,
-  onStartRename,
-  onSaveRename,
-  onSubmitRenameAndAddBelow,
-  onCancelRename,
-}: {
-  task: Task;
-  toggleLabel: string;
-  onToggle: () => void;
-  onOpen?: () => void;
-  isEditing?: boolean;
-  onStartRename?: () => void;
-  onSaveRename?: (newTitle: string) => void;
-  onSubmitRenameAndAddBelow?: (newTitle: string) => void;
-  onCancelRename?: () => void;
-}) {
-  const { t } = useTranslation();
-  const [localTitle, setLocalTitle] = useState(task.title);
-
-  useEffect(() => {
-    if (!isEditing) {
-      setLocalTitle(task.title);
-    }
-  }, [task.title, isEditing]);
-
-  const handleSave = () => {
-    const trimmed = localTitle.trim();
-    const finalTitle = trimmed.length > 0 ? trimmed : task.title;
-    setLocalTitle(finalTitle);
-    onSaveRename?.(finalTitle);
-  };
-
-  const handleSubmit = () => {
-    const trimmed = localTitle.trim();
-    const finalTitle = trimmed.length > 0 ? trimmed : task.title;
-    setLocalTitle(finalTitle);
-    if (onSubmitRenameAndAddBelow) {
-      onSubmitRenameAndAddBelow(finalTitle);
-    } else {
-      onSaveRename?.(finalTitle);
-    }
-  };
-
-  const handleCancel = () => {
-    setLocalTitle(task.title);
-    onCancelRename?.();
-  };
-
-  if (task.locked) {
-    // Undecryptable here: no toggle or rename (both would write placeholder fields); a tap opens the subtask.
-    return (
-      <View className="group flex-row items-center gap-3 py-0.5">
-        <KeyRound size={18} className="text-neutral-500" />
-        <Pressable
-          accessibilityRole={Platform.OS !== "web" ? "button" : undefined}
-          accessibilityLabel={t("task.lockedTitle")}
-          onPress={onOpen}
-          disabled={!onOpen}
-          className="min-w-0 flex-1 py-1 web:cursor-pointer"
-        >
-          <Text
-            numberOfLines={1}
-            className={
-              "italic text-neutral-500 " + (Platform.OS === "web" ? "text-sm" : "text-base")
-            }
-          >
-            {t("task.lockedTitle")}
-          </Text>
-        </Pressable>
-      </View>
-    );
-  }
-
-  return (
-    <View className="group flex-row items-center gap-3 py-0.5">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={toggleLabel}
-        onPress={onToggle}
-        hitSlop={10}
-        className="rounded-full web:cursor-pointer"
-      >
-        {task.is_completed ? (
-          <CircleCheckBig size={18} className="text-accent-500" />
-        ) : (
-          <Circle size={18} className="text-neutral-500" />
-        )}
-      </Pressable>
-
-      <View className="min-w-0 flex-1 flex-row items-center gap-2">
-        {isEditing ? (
-          <TextInput
-            accessibilityLabel={t("task.renameTitle", "Task title")}
-            value={localTitle}
-            onChangeText={setLocalTitle}
-            onBlur={handleSave}
-            onSubmitEditing={handleSubmit}
-            onKeyPress={(e) => {
-              if (isEscapeKey(e)) {
-                handleCancel();
-              }
-            }}
-            autoFocus
-            selectTextOnFocus
-            returnKeyType="next"
-            className={
-              "flex-1 py-0 px-0 text-neutral-900 border-b border-accent-500 bg-transparent dark:text-neutral-100 " +
-              (Platform.OS === "web" ? "text-sm" : "text-base")
-            }
-          />
-        ) : (
-          <Pressable
-            accessibilityRole={Platform.OS !== "web" ? "button" : undefined}
-            accessibilityLabel={task.title}
-            onPress={onStartRename}
-            className="min-w-0 flex-1 py-1 web:cursor-pointer"
-          >
-            <Text
-              numberOfLines={1}
-              className={
-                (Platform.OS === "web" ? "text-sm " : "text-base ") +
-                (task.is_completed
-                  ? "text-neutral-500 line-through"
-                  : "text-neutral-800 dark:text-neutral-100")
-              }
-            >
-              {task.title}
-            </Text>
-          </Pressable>
-        )}
-
-        {isEditing && onOpen && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("task.details", "Task details")}
-            onPress={onOpen}
-            hitSlop={8}
-            className="p-1 rounded web:cursor-pointer hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          >
-            <Info size={16} className="text-accent-600 dark:text-accent-400" />
-          </Pressable>
-        )}
-
-        {Platform.OS === "web" && !isEditing && onOpen && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("task.details", "Task details")}
-            onPress={onOpen}
-            className="rounded-full opacity-0 group-hover:opacity-100 web:focus-visible:opacity-100 web:cursor-pointer"
-          >
-            <Info
-              size={16}
-              className="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-200"
-            />
-          </Pressable>
-        )}
-      </View>
-    </View>
   );
 }

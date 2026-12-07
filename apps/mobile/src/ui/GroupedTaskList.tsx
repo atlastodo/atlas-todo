@@ -1,13 +1,5 @@
 import { type CreateTaskInput, type Priority, type Task } from "@atlastodo/todo-core";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   Keyboard,
   Platform,
@@ -16,7 +8,6 @@ import {
   Text,
   View,
   type FlatList,
-  type ViewInstance,
 } from "react-native";
 import ReorderableList from "react-native-reorderable-list";
 import { scheduleOnRN } from "react-native-worklets";
@@ -48,7 +39,7 @@ import { useOutsidePressExit } from "../hooks/useOutsidePressExit";
 import { useIsWide } from "../hooks/useIsWide";
 import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 import { useDragPan } from "../hooks/useDragPan";
-import { useDropTarget } from "../hooks/useCardDnd";
+import { SectionHeaderDropZone, uniqueTasks } from "./groupedTaskListParts";
 import { useLabels } from "../hooks/useLabels";
 import { useProjects } from "../hooks/useProjects";
 import { useAllSections } from "../hooks/useAllSections";
@@ -189,59 +180,12 @@ const FLAT_GROUP = "\0flat";
 const OVERDUE = "overdue";
 const TODAY = "today";
 
-/**
- * A group header that, while `active`, is a drop target for a dragged row (web; `useDropTarget` is
- * a no-op on native) and is tinted as part of the target group. An `empty` group (Today's stand-in
- * when everything is overdue) adds a drop strip with `hint` under the title. A component because
- * `renderSectionHeader` cannot hold the hook.
- */
-function SectionHeaderDropZone({
-  active,
-  empty,
-  hint,
-  onDrop,
-  children,
-}: {
-  active: boolean;
-  empty: boolean;
-  hint: string;
-  onDrop: (draggedId: string) => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<ViewInstance>(null);
-  const over = useDropTarget(ref, (draggedId) => {
-    if (active) onDrop(draggedId);
-  });
-  // Always mounted: the drop listener binds to this node once, so it must not come and go with `active`.
-  const tint = active ? (over ? "bg-accent-500/20" : "bg-accent-500/10") : "";
-  return (
-    <View ref={ref} className={tint}>
-      {children}
-      {active && empty && (
-        <View className="mx-4 mb-2 items-center rounded border-2 border-dashed border-accent-500 py-3">
-          <Text className="text-sm text-accent-600 dark:text-accent-400">{hint}</Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
 /** A row's handlers that depend on its group (see `handlersFor`). */
 interface GroupRowHandlers {
   indent: (task: Task) => void;
   outdent: (task: Task) => void;
   contextMenu: (task: Task, pos: MenuPos) => void;
 }
-
-/** Distinct tasks in first-seen order; `label` grouping renders one task under each label. */
-const uniqueTasks = (rows: Task[]): Task[] => {
-  const seen = new Set<string>();
-  return rows.filter((task) => {
-    if (seen.has(task.id)) return false;
-    seen.add(task.id);
-    return true;
-  });
-};
 
 export function GroupedTaskList({
   tasks,
