@@ -1,6 +1,7 @@
-import { useCallback, useMemo } from "react";
-import { defaultColorForIndex, isTrashed, softDelete } from "@atlastodo/todo-core";
+import { useCallback } from "react";
+import { defaultColorForIndex, softDelete } from "@atlastodo/todo-core";
 import { useStore } from "../data/StoreProvider";
+import { useStoreList } from "./useStoreList";
 
 /**
  * Saved filters: `saved_filter` entities in the shared store. Ids come from `store.newEntityId()`,
@@ -38,18 +39,11 @@ export interface UseSavedFilters {
 }
 
 export function useSavedFilters(): UseSavedFilters {
-  const { store, version, kick } = useStore();
+  const { store, kick } = useStore();
 
-  const filters = useMemo(
-    () =>
-      store
-        .list("saved_filter")
-        .filter((e) => !isTrashed(e.fields))
-        .map((e) => toSavedFilter(e.id, e.fields))
-        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [store, version],
-  );
+  const filters = useStoreList("saved_filter", toSavedFilter, {
+    sort: (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+  });
 
   const createFilter = useCallback(
     (name: string, query: string, pinned = true) => {

@@ -1,6 +1,6 @@
 {
   "name": "@atlastodo/electron",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "description": "Atlas Todo desktop application powered by Electron",
   "license": "AGPL-3.0-only",
@@ -13,16 +13,16 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check",
     "package": "bash ../../scripts/package-desktop.sh",
     "dev": "tsc -p tsconfig.build.json && electron dist/main.js --dev",
     "start": "tsc -p tsconfig.build.json && electron dist/main.js",
-    "test": "vitest run"
+    "test": "bun test --parallel"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "electron": "^43.8.8",
-    "typescript": "~7.0.2",
-    "vitest": "^5.1.0"
+    "@types/node": "^26.6.11",
+    "bun-types": "^1.4.4",
+    "electron": "^43.8.13",
+    "typescript": "~7.0.2"
   }
 }

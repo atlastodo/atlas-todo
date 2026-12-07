@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { LocalStore } from "@atlastodo/client-core";
 import { withApp } from "../testutil";
 import { FocusProvider } from "../data/FocusProvider";
-import { TaskDetailScreen, mergeDueDate, pickedDueDate } from "./TaskDetailScreen";
+import { TaskDetailScreen } from "./TaskDetailScreen";
+import { mergeDueDate, pickedDueDate } from "./taskDetailHelpers";
 
 // Every render needs the store provider (reminder section) and FocusProvider (focus section).
 const render = (ui: React.ReactElement) => {

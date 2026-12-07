@@ -19,6 +19,7 @@ import {
   writeProjectActivity,
 } from "@atlastodo/todo-core";
 import { useStore } from "../data/StoreProvider";
+import { useStoreList } from "./useStoreList";
 import { AuthContext } from "../auth/AuthContext";
 
 /**
@@ -71,19 +72,12 @@ export interface UseProjects {
 }
 
 export function useProjects(): UseProjects {
-  const { store, version, kick } = useStore();
+  const { store, kick } = useStore();
   const actorId = useContext(AuthContext)?.session?.user.id;
 
-  const allProjects = useMemo(
-    () =>
-      store
-        .list("project")
-        .filter((e) => !isTrashed(e.fields))
-        .map((e) => toProject(e.id, e.fields))
-        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [store, version],
-  );
+  const allProjects = useStoreList("project", toProject, {
+    sort: (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+  });
 
   // The ancestor cascade, resolved once for the whole set (this runs on every store change): a
   // project inside an archived or trashed folder is hidden as if archived itself.

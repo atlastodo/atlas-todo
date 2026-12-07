@@ -82,6 +82,14 @@ jest.mock("expo-notifications/build/NotificationsHandlerModule", () => ({
 }));
 
 /**
+ * Expo's dev bootstrap (`Expo.fx`) requires its devtools `messageSocket` whenever `__DEV__` is set,
+ * which every suite that loads expo (via `polyfillCrypto` → `expo-crypto`) does. With no Metro dev
+ * server it logs "Cannot create devtools websocket connections in embedded environments" from each
+ * one. The socket only wires RSC hot-reload, dead weight under jest, so a no-op silences the noise.
+ */
+jest.mock("expo/build/async-require/messageSocket", () => ({}));
+
+/**
  * gesture-handler 3's GestureDetector throws unless a GestureHandlerRootView is above it, which the
  * app's root layout provides and a component test does not. Default the context to "inside a root".
  */
