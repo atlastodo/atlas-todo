@@ -8,6 +8,7 @@ import {
   type Reminder,
 } from "@atlastodo/todo-core";
 import { useStore, useStoreOptional, type StoreContextValue } from "../data/StoreProvider";
+import { useStoreList } from "./useStoreList";
 import {
   ensureNotifyPermission,
   onNotifyPermissionChange,
@@ -85,17 +86,9 @@ export function useReminderTaskIds(): Set<string> {
 }
 
 export function useReminders(): UseReminders {
-  const { store, version, kick } = useStore();
+  const { store, kick } = useStore();
 
-  const reminders = useMemo(
-    () =>
-      store
-        .list("reminder")
-        .filter((e) => !isTrashed(e.fields))
-        .map((e) => toReminder(e.id, e.fields)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [store, version],
-  );
+  const reminders = useStoreList("reminder", toReminder);
 
   const forTask = useCallback(
     (taskId: string) =>
