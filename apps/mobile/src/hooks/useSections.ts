@@ -1,5 +1,5 @@
 import { rescopeSection, type Section } from "@atlastodo/todo-core";
-import { useCallback, useContext, useMemo } from "react";
+import { useCallback, useContext } from "react";
 import { rescopeNeeded } from "@atlastodo/client-core";
 import {
   isTrashed,
@@ -15,6 +15,7 @@ import {
   writeProjectActivity,
 } from "@atlastodo/todo-core";
 import { useStore } from "../data/StoreProvider";
+import { useStoreList } from "./useStoreList";
 import { AuthContext } from "../auth/AuthContext";
 
 /**
@@ -42,22 +43,16 @@ export interface UseSections {
 }
 
 export function useSections(projectId: string): UseSections {
-  const { store, version, kick } = useStore();
+  const { store, kick } = useStore();
   const auth = useContext(AuthContext);
   const keyring = auth?.keyring ?? null;
   const actorId = auth?.session?.user.id;
 
-  const sections = useMemo(
-    () =>
-      store
-        .list("section")
-        .filter((e) => !isTrashed(e.fields))
-        .map((e) => toSection(e.id, e.fields))
-        .filter((s) => s.project_id === projectId && s.archived_at == null)
-        .sort((a, b) => a.sort_order - b.sort_order),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [store, version, projectId],
-  );
+  const sections = useStoreList("section", toSection, {
+    where: (s) => s.project_id === projectId && s.archived_at == null,
+    sort: (a, b) => a.sort_order - b.sort_order,
+    deps: [projectId],
+  });
 
   const createSection = useCallback(
     (name: string, sortOrder?: number) => {
