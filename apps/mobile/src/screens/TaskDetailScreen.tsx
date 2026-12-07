@@ -16,6 +16,16 @@ import Animated from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { useSheetScroll } from "./TaskDetailWebFrame";
 import DateTimePicker, { type DateTimePickerEvent } from "../ui/DateTimePicker";
+import {
+  PRIORITIES,
+  PRIORITY_COLOR,
+  pickedDueDate,
+  pickedDueTime,
+  formatTimeOnly,
+  draftPatch,
+  defaultFormatDue,
+  type TextDraft,
+} from "./taskDetailHelpers";
 
 import {
   DEFAULT_DUE_HOUR,
@@ -77,70 +87,6 @@ import {
  * Recurrence, reminders, assignee, comments and focus mount as self-contained sections.
  */
 
-/** The four priority levels, highest first; P4 is "None" (no flag). */
-const PRIORITIES: Priority[] = [1, 2, 3, 4];
-
-/**
- * Apply a picked calendar date to a due instant, keeping its time of day (a task with no due date
- * starts at the beginning of the day). Pure and exported for tests.
- */
-export function mergeDueDate(existingDueAt: number | null, picked: Date): number {
-  const next = existingDueAt != null ? new Date(existingDueAt) : new Date(picked);
-  next.setFullYear(picked.getFullYear(), picked.getMonth(), picked.getDate());
-  if (existingDueAt == null) next.setHours(DEFAULT_DUE_HOUR, DEFAULT_DUE_MINUTE, 0, 0);
-  return next.getTime();
-}
-
-/**
- * What a picker callback should write, or `null` for "leave the task alone". A dismissal arrives
- * through the same callback as a pick, distinguished only by `event.type`; without this guard,
- * backing out would set a due date. Pure and exported for tests.
- */
-export function pickedDueDate(
-  existingDueAt: number | null,
-  eventType: string,
-  picked: Date | undefined,
-): number | null {
-  if (eventType !== "set" || picked === undefined) return null;
-  return mergeDueDate(existingDueAt, picked);
-}
-
-/** Apply a picked time of day to a due instant, keeping its date (today if none). */
-function mergeDueTime(existingDueAt: number | null, picked: Date): number {
-  const next = existingDueAt != null ? new Date(existingDueAt) : new Date();
-  next.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
-  return next.getTime();
-}
-
-/** What a time picker callback should write, or `null` for "leave the task alone". */
-function pickedDueTime(
-  existingDueAt: number | null,
-  eventType: string,
-  picked: Date | undefined,
-): number | null {
-  if (eventType !== "set" || picked === undefined) return null;
-  return mergeDueTime(existingDueAt, picked);
-}
-
-function formatTimeOnly(ms: number): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(new Date(ms));
-  } catch {
-    const d = new Date(ms);
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  }
-}
-
-/** Priority to flag colour. */
-const PRIORITY_COLOR: Record<number, string> = {
-  1: "text-red-500",
-  2: "text-orange-500",
-  3: "text-blue-500",
-};
-
 export interface TaskDetailScreenProps {
   task: Task;
   isWide?: boolean;
@@ -169,29 +115,6 @@ export interface TaskDetailScreenProps {
 const SCROLL_STYLE = { flex: 1 } as const;
 const WEB_CONTENT = { paddingHorizontal: 24, paddingVertical: 20, alignItems: "center" } as const;
 const NATIVE_CONTENT = { padding: 16 } as const;
-
-/** The title/notes the user has typed and not yet written; an absent field was not touched. */
-interface TextDraft {
-  title?: string;
-  notes?: string;
-}
-
-/** The write a draft makes against `task`: its edited fields that differ from the current values. */
-function draftPatch(task: Task, draft: TextDraft): Partial<Task> {
-  const patch: Partial<Task> = {};
-  const title = draft.title?.trim();
-  if (title && title !== task.title) patch.title = title;
-  if (draft.notes !== undefined && draft.notes !== task.notes) patch.notes = draft.notes;
-  return patch;
-}
-
-function defaultFormatDue(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 export function TaskDetailScreen({
   task,
