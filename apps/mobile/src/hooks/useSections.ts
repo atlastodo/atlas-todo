@@ -1,5 +1,5 @@
 import { rescopeSection, type Section } from "@atlastodo/todo-core";
-import { useCallback, useContext } from "react";
+import { useCallback, useContext, useMemo } from "react";
 import { rescopeNeeded } from "@atlastodo/client-core";
 import {
   isTrashed,
@@ -48,11 +48,14 @@ export function useSections(projectId: string): UseSections {
   const keyring = auth?.keyring ?? null;
   const actorId = auth?.session?.user.id;
 
-  const sections = useStoreList("section", toSection, {
-    where: (s) => s.project_id === projectId && s.archived_at == null,
-    sort: (a, b) => a.sort_order - b.sort_order,
-    deps: [projectId],
-  });
+  const allSections = useStoreList("section", toSection);
+  const sections = useMemo(
+    () =>
+      allSections
+        .filter((s) => s.project_id === projectId && s.archived_at == null)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [allSections, projectId],
+  );
 
   const createSection = useCallback(
     (name: string, sortOrder?: number) => {
