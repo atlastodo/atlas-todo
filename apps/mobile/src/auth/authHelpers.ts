@@ -37,6 +37,7 @@ export function rootStateOf(session: Session): RootKeyState {
     appKeys: session.appKeys,
     hasRecoveryRootKey: session.hasRecoveryRootKey,
     recoveryPublicKey: session.recoveryPublicKey,
+    recoveryKemPublicKey: session.recoveryKemPublicKey,
   };
 }
 

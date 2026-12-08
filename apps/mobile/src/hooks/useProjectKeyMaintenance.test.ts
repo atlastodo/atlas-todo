@@ -3,19 +3,24 @@ import {
   ApiError,
   Keyring,
   LocalStore,
+  derivePqIdentity,
   generateDek,
   generatePek,
   generateSigningKeypair,
   generateUserKeypair,
+  observePqIdentity,
   pinMemberKey,
   projectKeyId,
   readKeyTrust,
   recordFirstKeyMembers,
   recordKeyTrustBaseline,
   unsealKey,
+  unsealKeyPq,
   verifyDelivery,
+  verifyDeliveryFrom,
   type ApiClient,
   type MissingProjectKey,
+  type PqSealedKey,
   type SealedKey,
 } from "@atlastodo/client-core";
 import { fakeAuth, withApp } from "../testutil";
@@ -60,7 +65,13 @@ function fakeApi(missing: MissingProjectKey[] | (() => Promise<MissingProjectKey
   const api = {
     listMissingProjectKeys: jest.fn(typeof missing === "function" ? missing : async () => missing),
     putMemberProjectKey: jest.fn(
-      async (_p: string, _member: string, _sealed: SealedKey, _keyId: string, _sig: string) => {},
+      async (
+        _p: string,
+        _member: string,
+        _sealed: SealedKey | PqSealedKey,
+        _keyId: string,
+        _sig: string,
+      ) => {},
     ),
     listKeyRotations: jest.fn(async () => [] as { project_id: string; request: number }[]),
     // The maintenance pass also mints a first key for an owned shared project that has none.
@@ -90,7 +101,7 @@ describe("sealMissingProjectKeys", () => {
     const [projectId, memberId, sealed, sealedKeyId, signature] =
       api.putMemberProjectKey.mock.calls[0]!;
     expect([projectId, memberId, sealedKeyId]).toEqual(["p1", "u-alice", keyId]);
-    expect(unsealKey(sealed, alice.secretKey)).toEqual(pek);
+    expect(unsealKey(sealed as SealedKey, alice.secretKey)).toEqual(pek);
     // Signed by the owner for exactly this member, project and key.
     expect(
       verifyDelivery(signing.publicKey, signature, {
@@ -133,7 +144,9 @@ describe("sealMissingProjectKeys", () => {
 
     await sealMissingProjectKeys(api, keyring, pinned(["p1", "u-alice", alice.publicKey]));
 
-    expect(unsealKey(api.putMemberProjectKey.mock.calls[0]![2], alice.secretKey)).toEqual(older);
+    expect(
+      unsealKey(api.putMemberProjectKey.mock.calls[0]![2] as SealedKey, alice.secretKey),
+    ).toEqual(older);
   });
 
   it("keeps going past a row the server refuses", async () => {
@@ -181,6 +194,110 @@ describe("sealMissingProjectKeys", () => {
       keyChanged: [{ projectId: "p1", userId: "u-alice" }],
     });
     expect(memberKeyChanges().has("p1:u-alice")).toBe(true);
+    warn.mockRestore();
+  });
+
+  it("seals with X-Wing and signs hybrid when both sides have post-quantum keys", async () => {
+    const store = new LocalStore("owner-device");
+    pinMemberKey(store, "p1", "u-alice", alice.publicKey);
+    const keyring = newKeyring();
+    keyring.setPqPublished(true);
+    const pek = generatePek();
+    const keyId = keyring.setProjectKey("p1", pek);
+    const alicePq = derivePqIdentity(generateDek());
+    const api = fakeApi([
+      {
+        project_id: "p1",
+        user_id: "u-alice",
+        public_key: alice.publicKey,
+        kem_public_key: alicePq.kemPublicKey,
+        pq_signing_public_key: alicePq.signingPublicKey,
+        key_id: keyId,
+      },
+    ]);
+
+    const result = await sealMissingProjectKeys(
+      api,
+      keyring,
+      readKeyTrust(store),
+      undefined,
+      store,
+    );
+
+    expect(result).toEqual({ sealed: 1, skipped: 0, failed: 0, keyChanged: [] });
+    const [, , sealed, , signature] = api.putMemberProjectKey.mock.calls[0]!;
+    expect((sealed as PqSealedKey).kem).toBe("xwing");
+    expect(unsealKeyPq(sealed as PqSealedKey, alicePq.kemSeed)).toEqual(pek);
+    expect(
+      verifyDeliveryFrom(
+        {
+          signingKey: signing.publicKey,
+          pqSigningKey: keyring.getPqIdentity().signingPublicKey,
+        },
+        signature,
+        { projectId: "p1", recipientId: "u-alice", keyId, sealed },
+      ),
+    ).toBe(true);
+    expect(readKeyTrust(store).pqIdentities.has("u-alice")).toBe(true);
+  });
+
+  it("refuses to deliver when a member's pinned post-quantum keys changed or were stripped", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const store = new LocalStore("owner-device");
+    pinMemberKey(store, "p1", "u-alice", alice.publicKey);
+    pinMemberKey(store, "p1", "u-carol", carol.publicKey);
+    const alicePq = derivePqIdentity(generateDek());
+    const carolPq = derivePqIdentity(generateDek());
+    observePqIdentity(store, readKeyTrust(store), "u-alice", {
+      kemPublicKey: alicePq.kemPublicKey,
+      pqSigningKey: alicePq.signingPublicKey,
+    });
+    observePqIdentity(store, readKeyTrust(store), "u-carol", {
+      kemPublicKey: carolPq.kemPublicKey,
+      pqSigningKey: carolPq.signingPublicKey,
+    });
+    const keyring = newKeyring();
+    keyring.setPqPublished(true);
+    const keyId = keyring.setProjectKey("p1", generatePek());
+    const swapped = derivePqIdentity(generateDek());
+    const api = fakeApi([
+      // Alice's PQ keys were swapped.
+      {
+        project_id: "p1",
+        user_id: "u-alice",
+        public_key: alice.publicKey,
+        kem_public_key: swapped.kemPublicKey,
+        pq_signing_public_key: swapped.signingPublicKey,
+        key_id: keyId,
+      },
+      // Carol's PQ keys were stripped to try to force a classical seal.
+      {
+        project_id: "p1",
+        user_id: "u-carol",
+        public_key: carol.publicKey,
+        key_id: keyId,
+      },
+    ]);
+
+    const result = await sealMissingProjectKeys(
+      api,
+      keyring,
+      readKeyTrust(store),
+      undefined,
+      store,
+    );
+
+    expect(api.putMemberProjectKey).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      sealed: 0,
+      skipped: 0,
+      failed: 0,
+      keyChanged: [
+        { projectId: "p1", userId: "u-alice" },
+        { projectId: "p1", userId: "u-carol" },
+      ],
+    });
+    expect(memberKeyChanges().has("p1:u-carol")).toBe(true);
     warn.mockRestore();
   });
 });
@@ -352,7 +469,7 @@ describe("first keys for projects shared before project keys existed", () => {
     expect(pin).toHaveBeenCalledTimes(1);
     const [, memberId, sealed] = api.putMemberProjectKey.mock.calls[0]!;
     expect(memberId).toBe("u-alice");
-    expect(unsealKey(sealed, alice.secretKey)).toEqual(pek);
+    expect(unsealKey(sealed as SealedKey, alice.secretKey)).toEqual(pek);
     // Pinned now: a later change of that public key is reported, as for an invited member.
     expect(readKeyTrust(store).pins.get("p1:u-alice")).toBe(alice.publicKey);
   });

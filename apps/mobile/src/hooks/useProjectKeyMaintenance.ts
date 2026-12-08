@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import {
   ApiError,
+  deliveryPqSigningKey,
   generatePek,
   hydrateProjectKeys,
   isProjectCreator,
   KEY_TRUST_ID,
+  memberSealKey,
   performKeyRotations,
   pinMemberKey,
   pinnedMemberKey,
@@ -22,6 +24,7 @@ import {
   type Keyring,
   type LocalStore,
   type RotationTransport,
+  type TrustWriter,
 } from "@atlastodo/client-core";
 import { useAuth } from "../auth/AuthContext";
 import { useStore } from "../data/StoreProvider";
@@ -211,6 +214,7 @@ export async function sealMissingProjectKeys(
   keyring: Keyring,
   trust: KeyTrust,
   pin?: (projectId: string, userId: string, publicKey: string) => void,
+  trustWriter?: TrustWriter | null,
 ): Promise<MaintenanceResult> {
   const result: MaintenanceResult = { sealed: 0, skipped: 0, failed: 0, keyChanged: [] };
   const signingKey = keyring.getSigningKey();
@@ -240,13 +244,24 @@ export async function sealMissingProjectKeys(
       );
       continue;
     }
+    const target = memberSealKey(trustWriter ?? null, trust, row.user_id, row);
+    if (target === "changed") {
+      result.keyChanged.push({ projectId: row.project_id, userId: row.user_id });
+      reportKeyChange(row.project_id, row.user_id);
+      console.warn(
+        `[atlas-e2ee] not delivering ${row.project_id} to ${row.user_id}: post-quantum keys changed since the invite`,
+      );
+      continue;
+    }
     try {
       const { sealed, signature } = sealDelivery(key, {
         projectId: row.project_id,
         recipientId: row.user_id,
         recipientPublicKey: row.public_key,
+        recipientKemPublicKey: target.kemPublicKey,
         keyId: row.key_id,
         signingKey,
+        pqSigningKey: deliveryPqSigningKey(keyring),
       });
       await api.putMemberProjectKey(row.project_id, row.user_id, sealed, row.key_id, signature);
       result.sealed++;
@@ -288,6 +303,7 @@ async function maintainProjectKeys(
     keyring,
     readKeyTrust(store),
     (projectId, memberId, key) => pinMemberKey(store, projectId, memberId, key),
+    store,
   );
   return { minted, rotated, delivered };
 }

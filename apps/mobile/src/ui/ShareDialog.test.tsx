@@ -3,27 +3,34 @@ import {
   ApiError,
   Keyring,
   LocalStore,
+  derivePqIdentity,
   generateDek,
   generatePek,
   generateSigningKeypair,
   generateUserKeypair,
   observeIdentity,
+  observePqIdentity,
+  pqFingerprint,
   projectKeyId,
   safetyNumber,
   safetyNumberGroups,
   unsealKey,
+  unsealKeyPq,
   pinMemberKey,
   pinnedMemberKey,
   readKeyTrust,
   unwrapProjectKey,
   verifyDelivery,
+  verifyDeliveryFrom,
   type ApiClient,
   type EncryptedPayload,
   type MemberRole,
   type MemberView,
+  type PqSealedKey,
   type ProjectKeysResponse,
   type SealedInvitePreview,
   type SealedKey,
+  type UserPublicKeyResponse,
   openInvitePreview,
 } from "@atlastodo/client-core";
 import { fakeAuth, withApp } from "../testutil";
@@ -86,14 +93,20 @@ function fakeApi(
     putProjectKey: jest.fn(async (_p: string, _wrapped: EncryptedPayload, _keyId: string) => {
       calls.push("putProjectKey");
     }),
-    getUserPublicKey: jest.fn(async (email: string) => ({
+    getUserPublicKey: jest.fn(async (email: string): Promise<UserPublicKeyResponse> => ({
       user_id: email === "bob@example.com" ? "u-bob" : "u-carol",
       email,
       public_key: PUBLIC_KEYS[email] ?? null,
       signing_public_key: email === "bob@example.com" ? bobSigning.publicKey : null,
     })),
     putMemberProjectKey: jest.fn(
-      async (_p: string, _member: string, _sealed: SealedKey, _keyId: string, _sig: string) => {
+      async (
+        _p: string,
+        _member: string,
+        _sealed: SealedKey | PqSealedKey,
+        _keyId: string,
+        _sig: string,
+      ) => {
         calls.push("putMemberProjectKey");
       },
     ),
@@ -232,7 +245,7 @@ describe("ShareDialog", () => {
     const [projectId, memberId, sealed, sealedKeyId, signature] =
       api.putMemberProjectKey.mock.calls[0]!;
     expect([projectId, memberId, sealedKeyId]).toEqual(["p1", "u-carol", keyId]);
-    expect(unsealKey(sealed, carol.secretKey)).toEqual(pek);
+    expect(unsealKey(sealed as SealedKey, carol.secretKey)).toEqual(pek);
     expect(
       verifyDelivery(mySigning.publicKey, signature, {
         projectId: "p1",
@@ -317,7 +330,7 @@ describe("ShareDialog", () => {
     await waitFor(() => expect(api.putMemberProjectKey).toHaveBeenCalledTimes(1));
     const [projectId, memberId, sealed, sealedKeyId] = api.putMemberProjectKey.mock.calls[0]!;
     expect([projectId, memberId, sealedKeyId]).toEqual(["p1", "u-bob", keyId]);
-    expect(unsealKey(sealed, bob.secretKey)).toEqual(pek);
+    expect(unsealKey(sealed as SealedKey, bob.secretKey)).toEqual(pek);
     expect(api.getUserPublicKey).toHaveBeenCalledWith("bob@example.com");
     await waitFor(() => expect(api.listMembers).toHaveBeenCalledTimes(2));
   });
@@ -419,5 +432,119 @@ describe("ShareDialog", () => {
     // The server still lists Bob in this double; he gets nothing.
     expect(api.putMemberProjectKey).not.toHaveBeenCalled();
     expect(pinnedMemberKey(readKeyTrust(store), "p1", "u-bob")).toBeUndefined();
+  });
+
+  it("seals with X-Wing and signs hybrid when both sides have post-quantum keys", async () => {
+    const store = new LocalStore("00000000-0000-4000-8000-000000000001");
+    const keyring = newKeyring();
+    keyring.setPqPublished(true);
+    const carolPq = derivePqIdentity(generateDek());
+    const { api } = await mount([owner], { store, keyring });
+    api.getUserPublicKey.mockResolvedValueOnce({
+      user_id: "u-carol",
+      email: "carol@example.com",
+      public_key: carol.publicKey,
+      signing_public_key: null,
+      kem_public_key: carolPq.kemPublicKey,
+      pq_signing_public_key: carolPq.signingPublicKey,
+    });
+    await waitFor(() => expect(api.listMembers).toHaveBeenCalled());
+
+    await inviteCarol();
+    await waitFor(() => expect(api.putMemberProjectKey).toHaveBeenCalledTimes(1));
+
+    const pek = keyring.getProjectKey("p1")!;
+    const keyId = projectKeyId(pek);
+    const [, , sealed, , signature] = api.putMemberProjectKey.mock.calls[0]!;
+    expect((sealed as PqSealedKey).kem).toBe("xwing");
+    expect(unsealKeyPq(sealed as PqSealedKey, carolPq.kemSeed)).toEqual(pek);
+    expect(
+      verifyDeliveryFrom(
+        {
+          signingKey: mySigning.publicKey,
+          pqSigningKey: keyring.getPqIdentity().signingPublicKey,
+        },
+        signature,
+        { projectId: "p1", recipientId: "u-carol", keyId, sealed },
+      ),
+    ).toBe(true);
+    expect(readKeyTrust(store).pqIdentities.get("u-carol")).toBe(
+      pqFingerprint(carolPq.kemPublicKey, carolPq.signingPublicKey),
+    );
+  });
+
+  it("refuses to send the key when a member's pinned post-quantum keys changed", async () => {
+    const store = new LocalStore("test");
+    addMember(store, "m-me", "me", "owner");
+    pinMemberKey(store, "p1", "u-bob", bob.publicKey);
+    const bobPq = derivePqIdentity(generateDek());
+    observePqIdentity(store, readKeyTrust(store), "u-bob", {
+      kemPublicKey: bobPq.kemPublicKey,
+      pqSigningKey: bobPq.signingPublicKey,
+    });
+    const keyring = newKeyring();
+    keyring.setPqPublished(true);
+    keyring.setProjectKey("p1", generatePek());
+    const pendingBob: MemberView = { ...editor, state: "pending", has_key: false };
+    const { api } = await mount([owner, pendingBob], { store, keyring });
+
+    await waitFor(() => expect(screen.getByText("Key pending")).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText("Retry sending the key to bob@example.com"));
+
+    await waitFor(() =>
+      expect(screen.getByText(/encryption key has changed since you invited them/)).toBeTruthy(),
+    );
+    expect(api.putMemberProjectKey).not.toHaveBeenCalled();
+  });
+
+  it("includes both sides' post-quantum keys in the safety number and warns when they change", async () => {
+    const store = new LocalStore("test");
+    addMember(store, "m-me", "me", "owner");
+    const keyring = newKeyring();
+    keyring.setPqPublished(true);
+    const bobPq = derivePqIdentity(generateDek());
+    const bobWithPq: MemberView = {
+      ...editor,
+      kem_public_key: bobPq.kemPublicKey,
+      pq_signing_public_key: bobPq.signingPublicKey,
+    };
+    await mount([owner, bobWithPq], { store, keyring });
+    await waitFor(() => expect(screen.getByText(/Bob/)).toBeTruthy());
+
+    await fireEvent.press(screen.getByLabelText("Show the safety number for bob@example.com"));
+    const myPq = keyring.getPqIdentity();
+    const expected = safetyNumber(
+      {
+        userId: "u-bob",
+        publicKey: bob.publicKey,
+        signingKey: bobSigning.publicKey,
+        pqFingerprint: pqFingerprint(bobPq.kemPublicKey, bobPq.signingPublicKey),
+      },
+      {
+        userId: "me",
+        publicKey: keyring.getUserPublicKey()!,
+        signingKey: mySigning.publicKey,
+        pqFingerprint: pqFingerprint(myPq.kemPublicKey, myPq.signingPublicKey),
+      },
+    );
+    const groups = safetyNumberGroups(expected);
+    await waitFor(() => expect(screen.getByText(groups[0]!)).toBeTruthy());
+    expect(screen.getByLabelText(`Safety number: ${groups.join(", ")}`)).toBeTruthy();
+
+    // If the server later strips or swaps Bob's PQ keys, the dialog warns and hides the safety number.
+    const store2 = new LocalStore("test");
+    addMember(store2, "m-me", "me", "owner");
+    observeIdentity(store2, readKeyTrust(store2), "u-bob", {
+      publicKey: bob.publicKey,
+      signingKey: bobSigning.publicKey,
+    });
+    observePqIdentity(store2, readKeyTrust(store2), "u-bob", {
+      kemPublicKey: bobPq.kemPublicKey,
+      pqSigningKey: bobPq.signingPublicKey,
+    });
+    await mount([owner, editor], { store: store2, keyring });
+    await waitFor(() =>
+      expect(screen.getByText(/Bob's encryption keys have changed/)).toBeTruthy(),
+    );
   });
 });

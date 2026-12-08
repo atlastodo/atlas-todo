@@ -8,6 +8,7 @@ import {
   deriveAuthAndMekAsync,
   deriveRecoveryAuthKeypair,
   deriveRecoveryKey,
+  deriveRecoveryKeys,
   generateDek,
   generateRecoveryPhrase,
   generateSalt,
@@ -23,6 +24,7 @@ import {
   ServerIncompatibleError,
   unwrapKey,
   wrapKey,
+  xwingPublicKey,
   type AuthResponse,
   type AuthUser,
   type Session,
@@ -94,6 +96,7 @@ beforeEach(() => {
   // server that accepts it rather than 404ing into the "could not load" warning.
   routes = {
     "/auth/signing-key": () => [200, { signing_public_key: null, encrypted_signing_key: null }],
+    "/auth/pq-identity": () => [200, { kem_public_key: null, pq_signing_public_key: null }],
   };
   globalThis.fetch = (async (
     url: string,
@@ -657,10 +660,12 @@ describe("AuthProvider", () => {
     const put = calls.find((c) => c.path === "/auth/recovery-key");
     expect(put?.init.method).toBe("PUT");
     const body = JSON.parse(put!.init.body as string);
+    const derived = deriveRecoveryKeys(acct.phrase, acct.salt);
     expect(body).toEqual({
       current_password: (await deriveAuthAndMekAsync("a new password", acct.salt, CURRENT_KDF))
         .authHash,
-      recovery_public_key: deriveRecoveryAuthKeypair(acct.phrase, acct.salt).publicKey,
+      recovery_public_key: derived.auth.publicKey,
+      recovery_kem_public_key: derived.kem.publicKey,
     });
     expect(put!.init.headers.authorization).toBe("Bearer access-new");
     await waitFor(() => expect(persisted().user.has_recovery_key).toBe(true));
@@ -864,6 +869,7 @@ describe("the account root key", () => {
     const keypair = generateUserKeypair();
     const rootKey = generateRootKey();
     const recovery = generateUserKeypair();
+    const recoveryKem = xwingPublicKey(randomBytes(32));
     const rootFields = root
       ? {
           has_root_key: true,
@@ -871,11 +877,13 @@ describe("the account root key", () => {
           app_keys: [todoAppKeyRow(rootKey, USER.id, { dek, privateKey: keypair.secretKey })],
           has_recovery_root_key: true,
           recovery_public_key: recovery.publicKey,
+          recovery_kem_public_key: recoveryKem,
         }
       : {
           has_root_key: false,
           has_recovery_root_key: false,
           recovery_public_key: recovery.publicKey,
+          recovery_kem_public_key: recoveryKem,
         };
     const auth: AuthResponse = {
       ...authResponse(USER, {

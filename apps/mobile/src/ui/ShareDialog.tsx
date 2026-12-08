@@ -4,14 +4,18 @@ import { useTranslation } from "react-i18next";
 import {
   ApiError,
   apiErrorCode,
+  deliveryPqSigningKey,
   forgetIdentity,
   generatePek,
   isProjectShared,
   isVerified,
+  memberSealKey,
   observeIdentity,
+  observePqIdentity,
   performKeyRotations,
   pinMemberKey,
   pinnedMemberKey,
+  pqFingerprint,
   projectKeyId,
   readKeyTrust,
   recordMintedKey,
@@ -23,6 +27,7 @@ import {
   unpinMemberKey,
   wrapProjectKey,
   type IdentityObservation,
+  type PqIdentityObservation,
   sealInvitePreview,
   type MemberRole,
   type MemberView,
@@ -95,9 +100,9 @@ export function ShareDialog({
   const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set());
   const [keyChanges, setKeyChanges] = useState(() => new Set(memberKeyChanges()));
   useEffect(() => onMemberKeyChanges(() => setKeyChanges(new Set(memberKeyChanges()))), []);
-  const [identities, setIdentities] = useState<ReadonlyMap<string, IdentityObservation>>(
-    () => new Map(),
-  );
+  const [identities, setIdentities] = useState<
+    ReadonlyMap<string, { classical: IdentityObservation; pq: PqIdentityObservation }>
+  >(() => new Map());
   const [expanded, setExpanded] = useState<string | null>(null);
   const [trustVersion, setTrustVersion] = useState(0);
   const myId = session?.user.id;
@@ -106,16 +111,24 @@ export function ShareDialog({
   );
 
   useEffect(() => {
-    const next = new Map<string, IdentityObservation>();
+    const next = new Map<string, { classical: IdentityObservation; pq: PqIdentityObservation }>();
     for (const m of members) {
       if (m.user_id === myId) continue;
-      next.set(
+      const trustNow = readKeyTrust(store);
+      const classical = observeIdentity(store, trustNow, m.user_id, {
+        publicKey: m.public_key,
+        signingKey: m.signing_public_key,
+      });
+      const pq = observePqIdentity(
+        classical.status === "changed" ? null : store,
+        trustNow,
         m.user_id,
-        observeIdentity(store, readKeyTrust(store), m.user_id, {
-          publicKey: m.public_key,
-          signingKey: m.signing_public_key,
-        }),
+        {
+          kemPublicKey: m.kem_public_key,
+          pqSigningKey: m.pq_signing_public_key,
+        },
       );
+      next.set(m.user_id, { classical, pq });
     }
     setIdentities(next);
   }, [members, myId, store]);
@@ -126,17 +139,43 @@ export function ShareDialog({
     const myPublic = keyring?.getUserPublicKey() ?? session?.publicKey;
     const mySigning = keyring?.getSigningPublicKey();
     if (!myId || !myPublic || !mySigning) return null;
-    if (theirs?.status !== "trusted" || !theirs.pinned?.signingKey) return null;
+    if (
+      theirs?.classical.status !== "trusted" ||
+      !theirs.classical.pinned?.signingKey ||
+      theirs.pq.status === "changed"
+    ) {
+      return null;
+    }
+    const myPqKeys =
+      keyring?.hasKeys() && keyring.isPqPublished()
+        ? keyring.getPqIdentity()
+        : session?.kemPublicKey && session?.pqSigningPublicKey
+          ? { kemPublicKey: session.kemPublicKey, signingPublicKey: session.pqSigningPublicKey }
+          : null;
+    const myPq = myPqKeys ? pqFingerprint(myPqKeys.kemPublicKey, myPqKeys.signingPublicKey) : null;
     return safetyNumber(
-      { userId: myId, publicKey: myPublic, signingKey: mySigning },
-      { userId, publicKey: theirs.pinned.publicKey, signingKey: theirs.pinned.signingKey },
+      { userId: myId, publicKey: myPublic, signingKey: mySigning, pqFingerprint: myPq },
+      {
+        userId,
+        publicKey: theirs.classical.pinned.publicKey,
+        signingKey: theirs.classical.pinned.signingKey,
+        pqFingerprint: theirs.pq.fingerprint,
+      },
     );
   };
   // Computed only for the member whose number is open: the derivation is slow.
   const openNumber = useMemo(
     () => (expanded ? safetyNumberWith(expanded) : null),
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [expanded, identities, keyring, myId],
+    [
+      expanded,
+      identities,
+      keyring,
+      myId,
+      session?.publicKey,
+      session?.kemPublicKey,
+      session?.pqSigningPublicKey,
+    ],
   );
   const trust = useMemo(
     () => readKeyTrust(store),
@@ -206,12 +245,22 @@ export function ShareDialog({
     return { pek, keyId };
   };
 
-  type PublishedKeys = { publicKey: string | null; signingKey: string | null };
+  type PublishedKeys = {
+    publicKey: string | null;
+    signingKey: string | null;
+    kemPublicKey: string | null;
+    pqSigningKey: string | null;
+  };
 
   const lookUpPublicKey = async (addr: string): Promise<PublishedKeys> => {
     try {
       const found = await api.getUserPublicKey(addr);
-      return { publicKey: found.public_key, signingKey: found.signing_public_key ?? null };
+      return {
+        publicKey: found.public_key,
+        signingKey: found.signing_public_key ?? null,
+        kemPublicKey: found.kem_public_key ?? null,
+        pqSigningKey: found.pq_signing_public_key ?? null,
+      };
     } catch (err) {
       throw new ShareError("invites.keySendFailed", { email: addr, reason: reasonOf(err) });
     }
@@ -231,15 +280,24 @@ export function ShareDialog({
     if (identity.status === "changed" || (pinned && pinned !== publicKey)) {
       throw new ShareError("invites.keyChanged", { email: member.email });
     }
+    const target = memberSealKey(store, trustNow, member.user_id, {
+      kem_public_key: published.kemPublicKey,
+      pq_signing_public_key: published.pqSigningKey,
+    });
+    if (target === "changed") {
+      throw new ShareError("invites.keyChanged", { email: member.email });
+    }
     const signingKey = keyring?.getSigningKey();
-    if (!signingKey) throw new ShareError("invites.signingKeyMissing");
+    if (!signingKey || !keyring) throw new ShareError("invites.signingKeyMissing");
     if (!pinned) pinMemberKey(store, projectId, member.user_id, publicKey);
     const { sealed, signature } = sealDelivery(key.pek, {
       projectId,
       recipientId: member.user_id,
       recipientPublicKey: publicKey,
+      recipientKemPublicKey: target.kemPublicKey,
       keyId: key.keyId,
       signingKey,
+      pqSigningKey: deliveryPqSigningKey(keyring),
     });
     try {
       await api.putMemberProjectKey(projectId, member.user_id, sealed, key.keyId, signature);
@@ -255,9 +313,11 @@ export function ShareDialog({
     setError(null);
     try {
       const found = await api.getUserPublicKey(addr);
-      const published = {
+      const published: PublishedKeys = {
         publicKey: found.public_key,
         signingKey: found.signing_public_key ?? null,
+        kemPublicKey: found.kem_public_key ?? null,
+        pqSigningKey: found.pq_signing_public_key ?? null,
       };
       const firstShare = !isProjectShared(store, projectId);
       const key = await canonicalKey(firstShare);
@@ -331,7 +391,13 @@ export function ShareDialog({
       writeProjectActivity(store, myId, { projectId }, "member_removed", null, userId);
       unpinMemberKey(store, projectId, userId);
       // Removing a member whose keys changed is how the user accepts the new ones; a new invite pins afresh.
-      if (identities.get(userId)?.status === "changed") forgetIdentity(store, userId);
+      const removedIdentity = identities.get(userId);
+      if (
+        removedIdentity?.classical.status === "changed" ||
+        removedIdentity?.pq.status === "changed"
+      ) {
+        forgetIdentity(store, userId);
+      }
       await refresh();
       kick();
     } catch (err) {
@@ -418,13 +484,16 @@ export function ShareDialog({
             const isRetrying = retrying.has(m.user_id);
             const name = m.display_name || m.email;
             const identity = identities.get(m.user_id);
-            const keysChanged = identity?.status === "changed";
+            const keysChanged =
+              identity?.classical.status === "changed" || identity?.pq.status === "changed";
             const isOpen = expanded === m.user_id;
             const number = isOpen ? openNumber : null;
             const verified =
               !keysChanged && isOpen
                 ? number !== null && isVerified(trust, m.user_id, number)
-                : !keysChanged && trust.verified.has(m.user_id) && identity?.status === "trusted";
+                : !keysChanged &&
+                  trust.verified.has(m.user_id) &&
+                  identity?.classical.status === "trusted";
             return (
               <View key={m.user_id} className="gap-1">
                 <View className="flex-row items-center gap-2">

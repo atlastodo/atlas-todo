@@ -24,8 +24,10 @@ import {
   buildRecoveryRequest,
   buildSignupRoot,
   deriveAuthAndMekAsync,
+  derivePqIdentity,
   deriveRecoveryKeys,
   ensureRootKey,
+  ensurePqIdentity,
   ensureSigningKey,
   generateDek,
   generateRecoveryPhrase,
@@ -334,6 +336,7 @@ async function currentRootState(client: ApiClient, session: Session): Promise<Ro
       appKeys: res.app_keys,
       hasRecoveryRootKey: res.has_recovery_root_key,
       recoveryPublicKey: res.recovery_public_key ?? undefined,
+      recoveryKemPublicKey: res.recovery_kem_public_key ?? undefined,
     };
   } catch {
     return rootStateOf(session);
@@ -369,6 +372,8 @@ export function AuthProvider({
   // The auth hash of the sign-in or unlock that just happened, held only until the signing key is
   // in place: the server takes an account's first signing key from an older session only with it.
   const signingProofRef = useRef<string | null>(null);
+  // The same proof, for publishing the post-quantum keys (`ensurePqIdentity`).
+  const pqProofRef = useRef<string | null>(null);
   const keyringRef = useRef<Keyring | null>(null);
 
   // The client too, so auth methods see a rebuilt one before React re-renders.
@@ -697,6 +702,50 @@ export function AuthProvider({
       cancelled = true;
     };
   }, [api, keyring, commitSession]);
+  // Publish the account's post-quantum keys (derived from the DEK) once, and only then sign
+  // deliveries with them (docs/decisions/0007 in atlastodo/atlas). Retried with the next keyring.
+  useEffect(() => {
+    if (!api || !keyring?.hasKeys()) {
+      pqProofRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    const current = sessionRef.current;
+    const proof = pqProofRef.current;
+    void ensurePqIdentity(
+      api,
+      keyring,
+      {
+        kem_public_key: current?.kemPublicKey,
+        pq_signing_public_key: current?.pqSigningPublicKey,
+      },
+      proof ? { currentPassword: proof } : undefined,
+    )
+      .then(async (result) => {
+        if (result !== "unpublished") pqProofRef.current = null;
+        if (result === "mismatch") {
+          console.warn("[atlas-e2ee] the server holds other post-quantum keys than this account's");
+        }
+        const prev = sessionRef.current;
+        if (cancelled || !prev || keyringRef.current !== keyring || result !== "created") return;
+        const mine = keyring.getPqIdentity();
+        const next: Session = {
+          ...prev,
+          kemPublicKey: mine.kemPublicKey,
+          pqSigningPublicKey: mine.signingPublicKey,
+        };
+        commitSession(next);
+        await writeSession(next).catch((err) =>
+          console.warn("[atlas] could not persist the post-quantum keys:", err),
+        );
+      })
+      .catch((err) => {
+        if (!cancelled) console.warn("[atlas-e2ee] could not publish the post-quantum keys:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, keyring, commitSession]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -736,6 +785,7 @@ export function AuthProvider({
 
       client.setTokens(next.accessToken, next.refreshToken);
       signingProofRef.current = credential.authHash;
+      pqProofRef.current = credential.authHash;
       commitKeyring(keyringOf(keys, auth.public_key));
       commitSession(next);
 
@@ -774,6 +824,7 @@ export function AuthProvider({
       const signing = generateSigningKeypair();
       const phrase = generateRecoveryPhrase();
       const recovery = deriveRecoveryKeys(phrase, salt);
+      const pq = derivePqIdentity(dek);
 
       const encryptedDek = wrapKey(dek, mek);
       const encryptedPrivateKey = wrapKey(keypair.secretKey, mek);
@@ -807,6 +858,9 @@ export function AuthProvider({
         kdf,
         signingPublicKey: signing.publicKey,
         encryptedSigningKey: wrapSigningKey(signing.secretKey, dek),
+        kemPublicKey: pq.kemPublicKey,
+        pqSigningPublicKey: pq.signingPublicKey,
+        recoveryKemPublicKey: recovery.kem.publicKey,
         root,
       });
       void writeCachedSalt(normalizedEmail, { salt, kdf });
@@ -868,9 +922,11 @@ export function AuthProvider({
       // account is recovered either way, and the confirmation prompt asks again if this fails.
       if (recKeys.recovery_key_version === 1 && recKeys.salt) {
         try {
+          const derived = deriveRecoveryKeys(phrase, recKeys.salt);
           await client.registerRecoveryKey({
             current_password: payload.new_auth_hash,
-            recovery_public_key: deriveRecoveryKeys(phrase, recKeys.salt).auth.publicKey,
+            recovery_public_key: derived.auth.publicKey,
+            recovery_kem_public_key: derived.kem.publicKey,
           });
           await markRecoveryKeyRegistered();
         } catch (err) {
@@ -910,6 +966,7 @@ export function AuthProvider({
       if (current.hasRootKey && !current.hasRecoveryRootKey) {
         await applyRootState(current.user.id, {
           recoveryPublicKey: body.recovery_public_key,
+          recoveryKemPublicKey: body.recovery_kem_public_key,
           hasRecoveryRootKey: false,
         });
       }
@@ -950,6 +1007,7 @@ export function AuthProvider({
       await applyRootState(current.user.id, {
         ...rootState,
         recoveryPublicKey: payload.recovery_public_key,
+        recoveryKemPublicKey: payload.recovery_kem_public_key,
         hasRecoveryRootKey: payload.recovery_encrypted_root_key !== undefined,
       });
       return phrase;
@@ -1142,6 +1200,7 @@ export function AuthProvider({
         console.warn("[atlas] could not persist the unlocked keys:", err);
       }
       signingProofRef.current = credential.authHash;
+      pqProofRef.current = credential.authHash;
       commitKeyring(new Keyring({ dek, privateKey, publicKey }));
       commitSession(next);
       // Migrate (or repair) the root key in the background: an unlock may well be offline.
@@ -1246,6 +1305,7 @@ export function AuthProvider({
       const signing = generateSigningKeypair();
       const phrase = generateRecoveryPhrase();
       const recovery = deriveRecoveryKeys(phrase, salt);
+      const pq = derivePqIdentity(dek);
       const deviceName = await detectDeviceName().catch(() => undefined);
       const built = await buildPasskeySignup(client, authenticator, {
         email: normalizedEmail,
@@ -1271,6 +1331,9 @@ export function AuthProvider({
         kdf: CURRENT_KDF,
         signingPublicKey: signing.publicKey,
         encryptedSigningKey: wrapSigningKey(signing.secretKey, dek),
+        kemPublicKey: pq.kemPublicKey,
+        pqSigningPublicKey: pq.signingPublicKey,
+        recoveryKemPublicKey: recovery.kem.publicKey,
         root: {
           userId: built.userId,
           recoveryEncryptedRootKey: built.recoveryEncryptedRootKey,
