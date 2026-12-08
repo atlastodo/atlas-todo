@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "atlas-todo-cli"
-version = "0.1.22"
+version = "0.1.23-rc.1"
 dependencies = [
  "atlas-client",
  "atlas-core",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "atlas-todo-rules"
-version = "0.1.22"
+version = "0.1.23-rc.1"
 dependencies = [
  "atlas-client",
  "atlas-core",

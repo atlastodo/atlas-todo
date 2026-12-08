@@ -1,9 +1,7 @@
-## v0.1.22
+## v0.1.23-rc.1
 
-### Fixes
-- Keep useStoreList memo deps a static array literal
-- Clear the Rust and JS audit advisories
-- Show the whole toast message on phones
+### Features
+- Hybrid post-quantum keys, deliveries and safety numbers
 
 ### Maintenance
-- 19 dependency updates, 14 maintenance commits (CI, build, tests) ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.1.21...v0.1.22))
+- 2 dependency updates ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.1.22...v0.1.23-rc.1))
