@@ -25,15 +25,15 @@
     url = "https://registry.npmjs.org/@asamuzakjp/css-color/-/css-color-3.2.0.tgz";
     hash = "sha512-K1A6z8tS3XsmCMM86xoWdn7Fkdn9m6RSVtocUrJYIwZnFVkng/PvkEoWtOWmP+Scc6saYWHWZYbndEEXxl24jw==";
   };
-  "@atlastodo/client-core@0.1.21" = fetchurl {
-    url = "https://registry.npmjs.org/@atlastodo/client-core/-/client-core-0.1.21.tgz";
-    hash = "sha512-bzc6mlfT22PV4iFcZ3zbc5cm1VtnTu/I3wzGC8tDIFfttKvck5UJoiIUKh9TlZ31E5J4uI4zFxr4ya8u4BrB7w==";
+  "@atlastodo/client-core@0.1.22" = fetchurl {
+    url = "https://registry.npmjs.org/@atlastodo/client-core/-/client-core-0.1.22.tgz";
+    hash = "sha512-KTZ7EYhlD4H3jYhdjuqFaWCQB915VOPop39IJpyLFIVU/53Unk62Tej9NK18IIeti+Q3erDLkr5jgR5NJGiHyg==";
   };
   "@atlastodo/electron" = copyPathToStore ../apps/electron;
   "@atlastodo/mobile" = copyPathToStore ../apps/mobile;
-  "@atlastodo/sdk@0.1.21" = fetchurl {
-    url = "https://registry.npmjs.org/@atlastodo/sdk/-/sdk-0.1.21.tgz";
-    hash = "sha512-qLZsk5fHODkG8WVV3+Ap1z+IWDslMAdDGog2slCdgh1RNu1GaDQZsROVgODv3tpFF8Y7VnVLqDDTUqIygXitvw==";
+  "@atlastodo/sdk@0.1.22" = fetchurl {
+    url = "https://registry.npmjs.org/@atlastodo/sdk/-/sdk-0.1.22.tgz";
+    hash = "sha512-DV9PYWAjcsYvMMrOiwAEf4iqohhAqWqEyj66phAi1Coi8wyrGwiasxV/wAKk3wEKTRoQu5IhOynCf9lf4EmaAw==";
   };
   "@atlastodo/todo-core" = copyPathToStore ../packages/todo-core;
   "@babel/code-frame@7.29.17" = fetchurl {
@@ -783,6 +783,10 @@
   "@noble/hashes@2.4.0" = fetchurl {
     url = "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz";
     hash = "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==";
+  };
+  "@noble/post-quantum@0.7.1" = fetchurl {
+    url = "https://registry.npmjs.org/@noble/post-quantum/-/post-quantum-0.7.1.tgz";
+    hash = "sha512-+P9981IiAnVh+rmcubozzVwrEy3XsN/tMhTnvsjV9VDaYpOnNCqWqKo2FLWxbu92YHfjGIlE5XnW175UK+ln+Q==";
   };
   "@nodelib/fs.scandir@2.1.5" = fetchurl {
     url = "https://registry.npmjs.org/@nodelib/fs.scandir/-/fs.scandir-2.1.5.tgz";

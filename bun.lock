@@ -24,7 +24,7 @@
       "name": "@atlastodo/mobile",
       "version": "0.1.22",
       "dependencies": {
-        "@atlastodo/client-core": "0.1.21",
+        "@atlastodo/client-core": "0.1.22",
         "@atlastodo/todo-core": "workspace:*",
         "@expo/metro-runtime": "~58.0.14",
         "@react-native-async-storage/async-storage": "2.2.0",
@@ -97,8 +97,8 @@
       "name": "@atlastodo/todo-core",
       "version": "0.1.22",
       "dependencies": {
-        "@atlastodo/client-core": "0.1.21",
-        "@atlastodo/sdk": "0.1.21",
+        "@atlastodo/client-core": "0.1.22",
+        "@atlastodo/sdk": "0.1.22",
         "@noble/hashes": "^2.4.0",
         "fflate": "^0.8.3",
       },
@@ -130,13 +130,13 @@
 
     "@asamuzakjp/css-color": ["@asamuzakjp/css-color@3.2.0", "", { "dependencies": { "@csstools/css-calc": "^2.1.3", "@csstools/css-color-parser": "^3.0.9", "@csstools/css-parser-algorithms": "^3.0.4", "@csstools/css-tokenizer": "^3.0.3", "lru-cache": "^10.4.3" } }, "sha512-K1A6z8tS3XsmCMM86xoWdn7Fkdn9m6RSVtocUrJYIwZnFVkng/PvkEoWtOWmP+Scc6saYWHWZYbndEEXxl24jw=="],
 
-    "@atlastodo/client-core": ["@atlastodo/client-core@0.1.21", "", { "dependencies": { "@noble/ciphers": "^2.4.0", "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "@scure/bip39": "^2.4.0" } }, "sha512-bzc6mlfT22PV4iFcZ3zbc5cm1VtnTu/I3wzGC8tDIFfttKvck5UJoiIUKh9TlZ31E5J4uI4zFxr4ya8u4BrB7w=="],
+    "@atlastodo/client-core": ["@atlastodo/client-core@0.1.22", "", { "dependencies": { "@noble/ciphers": "^2.4.0", "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "@noble/post-quantum": "^0.7.1", "@scure/bip39": "^2.4.0" } }, "sha512-KTZ7EYhlD4H3jYhdjuqFaWCQB915VOPop39IJpyLFIVU/53Unk62Tej9NK18IIeti+Q3erDLkr5jgR5NJGiHyg=="],
 
     "@atlastodo/electron": ["@atlastodo/electron@workspace:apps/electron"],
 
     "@atlastodo/mobile": ["@atlastodo/mobile@workspace:apps/mobile"],
 
-    "@atlastodo/sdk": ["@atlastodo/sdk@0.1.21", "", { "dependencies": { "@atlastodo/client-core": "0.1.21" } }, "sha512-qLZsk5fHODkG8WVV3+Ap1z+IWDslMAdDGog2slCdgh1RNu1GaDQZsROVgODv3tpFF8Y7VnVLqDDTUqIygXitvw=="],
+    "@atlastodo/sdk": ["@atlastodo/sdk@0.1.22", "", { "dependencies": { "@atlastodo/client-core": "0.1.22" } }, "sha512-DV9PYWAjcsYvMMrOiwAEf4iqohhAqWqEyj66phAi1Coi8wyrGwiasxV/wAKk3wEKTRoQu5IhOynCf9lf4EmaAw=="],
 
     "@atlastodo/todo-core": ["@atlastodo/todo-core@workspace:packages/todo-core"],
 
@@ -471,6 +471,8 @@
     "@noble/curves": ["@noble/curves@2.4.0", "", { "dependencies": { "@noble/hashes": "2.4.0" } }, "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew=="],
 
     "@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
+
+    "@noble/post-quantum": ["@noble/post-quantum@0.7.1", "", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0" } }, "sha512-+P9981IiAnVh+rmcubozzVwrEy3XsN/tMhTnvsjV9VDaYpOnNCqWqKo2FLWxbu92YHfjGIlE5XnW175UK+ln+Q=="],
 
     "@nodelib/fs.scandir": ["@nodelib/fs.scandir@2.1.5", "", { "dependencies": { "@nodelib/fs.stat": "2.0.5", "run-parallel": "^1.1.9" } }, "sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g=="],
 
