@@ -20,7 +20,7 @@ import 'core/strings.dart';
 import 'package:atlas_client/crypto/bytes.dart';
 import 'package:atlas_client/crypto/primitives.dart';
 import 'package:atlas_client/listeners.dart';
-import 'package:atlas_core/atlas_core.dart';
+import 'package:atlas_client/atlas_client.dart' show coreReady;
 
 import 'data/attachments.dart';
 import 'data/blob_cache.dart';

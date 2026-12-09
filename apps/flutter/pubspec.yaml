@@ -48,31 +48,15 @@ dependencies:
     sdk: flutter
   path_provider: ^2.1.6
   package_info_plus: ^9.0.0
-  # The sync client and the Rust client core's Dart binding, from the core repository at the
+  device_info_plus: ^12.4.0
+  # The sync client (with the Rust client core's Dart binding), from the core repository at the
   # release this app pins (the same version as the @atlastodo/* packages and the atlas-client tag in
   # Cargo.toml). A gitignored pubspec_overrides.yaml points them at a local checkout instead.
   atlas_client:
     git:
       url: https://github.com/atlastodo/atlas
       path: dart/atlas_client
-      ref: v0.2.0-rc.1 # the core pin (deps:update moves it)
-  atlas_core:
-    git:
-      url: https://github.com/atlastodo/atlas
-      path: dart/atlas_core
-      ref: v0.2.0-rc.1 # the core pin (deps:update moves it)
-
-# atlas_client reaches atlas_core by a relative path, which pub resolves to the tag's commit and
-# sees as a different source from the ref above; this makes both the same pinned tag (deps:update
-# moves both). From the core release after v0.2.0-rc.1 (atlas#158) atlas_client re-exports
-# coreReady: then drop atlas_core from dependencies and this override, and import coreReady from
-# atlas_client in main.dart.
-dependency_overrides:
-  atlas_core:
-    git:
-      url: https://github.com/atlastodo/atlas
-      path: dart/atlas_core
-      ref: v0.2.0-rc.1 # the core pin (deps:update moves it)
+      ref: v0.2.0-rc.2 # the core pin (deps:update moves it)
 
 dev_dependencies:
   flutter_test:
