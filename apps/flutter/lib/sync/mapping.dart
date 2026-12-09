@@ -172,12 +172,12 @@ Map<String, Object?> createDefaults(String kind) => switch (kind) {
 
 bool _trashed(Map<String, Object?> f) => f['deleted_at'] is num;
 
-/// Whether the port shows an entity of [kind] with [fields]. Hidden ones (trashed projects and
-/// the like, folders) are kept as they are: the port never writes or deletes them.
+/// Whether the port shows an entity of [kind] with [fields] (SY-M-3). Hidden ones (trashed projects
+/// and the like) are kept as they are: the port never writes or deletes them. Folders are shown (PF-1).
 bool isMappable(String kind, Map<String, Object?> fields) => switch (kind) {
   'task' => true, // a trashed task is in the port's Trash
   'project_member' => true, // SH: shown, never written back
-  'project' => !_trashed(fields) && fields['kind'] != 'folder',
+  'project' => !_trashed(fields),
   'habit_checkin' => fields['habit_id'] is String && fields['date'] is String,
   'section' => !_trashed(fields) && fields['project_id'] is String,
   _ => syncedKinds.contains(kind) && !_trashed(fields),

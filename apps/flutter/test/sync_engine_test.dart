@@ -310,7 +310,19 @@ void main() async {
       expect(srv.log.where((w) => w['op'] == 'delete'), isEmpty);
     });
 
-    test('SY-S-8: a purged delete never received is not left behind', () async {
+    test('PF-1, SY-M-3: a folder and the project inside it reach the other device and stay', () async {
+      final f = a.addProject('Work', folder: true);
+      a.addProject('Clients', parentId: f.id);
+      await ea.sync();
+      await eb.sync();
+      await ea.sync();
+      for (final s in [a, b]) {
+        expect(s.activeFolders.map((x) => x.name), ['Work']);
+        expect(s.projects.singleWhere((x) => x.name == 'Clients').parentId, f.id);
+      }
+    });
+
+    test('SY-S-8:a purged delete never received is not left behind', () async {
       a.addTask(title: 'Gone');
       a.addTask(title: 'Stays');
       await ea.sync();
