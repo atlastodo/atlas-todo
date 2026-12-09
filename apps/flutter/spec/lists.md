@@ -33,8 +33,9 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 ## Selection
 
 - **L-S-1** Select mode turns checkboxes into selection marks; tapping a row toggles it.
-- **L-S-2** A toolbar shows the count and: Complete, Schedule, Move to…, Labels…, Priority, Copy,
-  Duplicate (with Undo), Delete, and Cancel.
+- **L-S-2** A toolbar shows Cancel, the count and All on the left, and on the right: Complete,
+  Schedule, Move to…, Labels…, Priority, Copy, Duplicate (with Undo), Delete. Where they don't fit
+  (phones) the actions scroll sideways.
 - **L-S-3** Esc clears the selection; Ctrl/Cmd+A selects all in the list.
 - **L-S-4** Paint selection: in select mode, press a row and drag across others to select the run from it to
   the row under the pointer (or deselect it, when the first row was already selected). Dragging back shrinks
@@ -98,11 +99,22 @@ Checklist: ✅ AR-1…4 (`archive_test`, ported from ArchiveScreen.test.tsx's re
   Copy, Duplicate, Delete, each acting on the whole selection with an Undo toast as in the toolbar.
   A right-clicked row that was not selected joins the selection first. Test in `batch1_lists_test`.
 
+- **L-S-8** In select mode each section header, and each board column header, has a selection mark.
+  Marking it selects the section and all its tasks; clearing it, or clearing one of its tasks,
+  takes the section out of the selection (its other tasks stay selected). While a section is
+  selected the toolbar offers only what applies to sections and tasks alike: Move to… (another
+  project, the section with its tasks), Archive and Delete (the section with its tasks, and the
+  other selected tasks), each one undo step with an Undo toast. Test: `section_select_test`.
+
 Phones (< 900 px):
 
 - **L-S-6** The + button hides while selecting; the selection toolbar has the bottom to itself.
 - **L-S-7** The toolbar's Priority, Move to… and Labels… open bottom sheets, and in select mode a
   long press on a row opens the bulk actions of L-S-5 as a bottom action sheet (the held row joins
   the selection first). The toolbar's Cancel has no "(Esc)".
+- **L-S-9** Paint selection on phones (L-S-4) starts only on a row's selection mark; dragging
+  elsewhere still reorders. To show it, the marks are larger in select mode, and the first time
+  select mode opens a hint under the toolbar says "Drag along the circles to select more" until
+  closed or used (then never again).
 
-Checklist: ✅ L-S-6…7, L-S-4 on touch (`phone_polish_test`)
+Checklist: ✅ L-S-6…7, L-S-9, L-S-4 on touch (`phone_polish_test`), ✅ L-S-8 (`section_select_test`)

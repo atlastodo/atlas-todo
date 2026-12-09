@@ -199,6 +199,9 @@ ThemeData buildTheme(String accent, bool dark) {
   final c = AtlasColors.of(accent, dark);
   final base = ThemeData(
     useMaterial3: true,
+    // TO-1: every text style starts from Inter, also those the theme builds itself (toasts,
+    // tooltips, chips), so on the web none falls back to per-glyph fonts.
+    fontFamily: 'Inter',
     brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
       seedColor: c.accent,

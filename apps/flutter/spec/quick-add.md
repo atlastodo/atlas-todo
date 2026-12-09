@@ -61,4 +61,7 @@ Phones (narrow layout, < 900 px, N-3):
   of a label's list. These are defaults, not picks: a date or `#project` typed in the text still
   wins, and ✕ on the chip drops the default (no date, Inbox, no label).
 
-Checklist: ✅ QA-11…17 (`phone_polish_test`)
+- **QA-18** Tapping or clicking quick add's Description field, or its Notes chip, moves the cursor
+  there and keeps quick add open (sheet, dialog or field), on every platform.
+
+Checklist: ✅ QA-11…17 (`phone_polish_test`), ✅ QA-18 (`quick_add_notes_test`)

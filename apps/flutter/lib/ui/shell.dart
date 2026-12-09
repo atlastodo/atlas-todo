@@ -52,6 +52,32 @@ class _AppShellState extends State<AppShell> {
   );
   bool _tzPrompt = false;
   bool _remindersHooked = false;
+
+  /// N-18: the shell's focus. Keys reach [_onKey] through it while focus is inside the shell; when
+  /// focus sits above it (a fresh page, or after the focused widget went away) [_unfocusedKey]
+  /// hands them over, so the shortcuts never go quiet until a click.
+  final _shellFocus = FocusNode(debugLabel: 'shell');
+
+  bool _unfocusedKey(KeyEvent e) {
+    final pf = FocusManager.instance.primaryFocus;
+    if (pf != null &&
+        (pf == _shellFocus || pf.ancestors.contains(_shellFocus))) {
+      return false; // the focus path delivers it
+    }
+    // Anything focused outside the shell (a dialog, a sheet, a menu) keeps its keys.
+    if (pf != null &&
+        pf.context != null &&
+        ModalRoute.of(pf.context!)?.isCurrent == false) {
+      return false;
+    }
+    if (pf != null && pf.context != null && _navContext != null) {
+      final own = ModalRoute.of(_navContext!);
+      final theirs = ModalRoute.of(pf.context!);
+      if (theirs != null && theirs != own) return false;
+    }
+    return _onKey(_shellFocus, e) == KeyEventResult.handled;
+  }
+
   bool _onboardingChecked = false;
 
   /// OB-1: a first run opens the setup wizard, until it is finished or skipped.
@@ -190,7 +216,15 @@ class _AppShellState extends State<AppShell> {
   static Destination _defaultView(String v) => homeView(v);
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_unfocusedKey);
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_unfocusedKey);
+    _shellFocus.dispose();
     _life.dispose();
     _selection.dispose();
     super.dispose();
@@ -451,6 +485,7 @@ class _AppShellState extends State<AppShell> {
           builder: (navContext) {
             _navContext = navContext;
             return Focus(
+              focusNode: _shellFocus,
               autofocus: true,
               onKeyEvent: _onKey,
               child: Scaffold(
@@ -703,17 +738,25 @@ class Sidebar extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Tooltip(
                         message: tr('Home'),
-                        child: InkWell(
-                          key: const ValueKey('app-home'),
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () =>
-                              nav.go(homeView(store.prefs.defaultView)),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
+                        // N-1b: the sidebar items' hover highlight and cursor.
+                        child: Hover(
+                          cursor: SystemMouseCursors.click,
+                          builder: (_, h) => GestureDetector(
+                            key: const ValueKey('app-home'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () =>
+                                nav.go(homeView(store.prefs.defaultView)),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: h ? c.hover : null,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const AppTitle(),
                             ),
-                            child: AppTitle(),
                           ),
                         ),
                       ),

@@ -8,7 +8,8 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   then Projects, Calendar, Filters, Habits, Stats; then favourite projects; then Completed. Counts on the right
   for Today (overdue in red) and Inbox.
 - **N-1b** The app's icon and name at the top of the sidebar are one button: it goes to the start
-  view (SE "Open on"; Today when that is "Last visited"). Test: `sidebar_polish_test`.
+  view (SE "Open on"; Today when that is "Last visited"). With a mouse it shows the sidebar items'
+  hover highlight and a pointer cursor. Test: `sidebar_polish_test`.
 - **N-2** The sidebar collapses to icons.
 - **N-2b** In a narrow window (under 1200 logical px, as when tiled or half-screen) the sidebar starts
   collapsed to icons, to give the list the room. Its toggle still opens it there, for this session,
@@ -99,4 +100,34 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   build time by `tool/fallback_fonts.sh` from the list in the Flutter SDK, so a user's text never
   reaches a third party.
 
-Checklist: ✅ N-2b (`layout_width_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+- **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
+  rotates freely. Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024,
+  1024×768) with nothing overflowing. Test: `layout_width_test`.
+- **N-16** Esc closes one layer at a time, the topmost first: an open menu or picker, then a dialog
+  or sheet, then the task detail, then an open inline quick add, then search, then select mode
+  (L-S-3), then the sidebar opened over a narrow window. Test: `escape_test`.
+- **N-17** Tab moves through a page's own controls first and the page's menu after (Settings: the
+  section's rows, then the section list), never alternating between them. Test: `settings_screen_test`.
+- **N-18** Keyboard shortcuts (N-5, L-S-3) work on every list screen, projects and their sections
+  and board included, whatever was focused last, as long as no text field has focus.
+  Test: `shortcuts_test`.
+
+## Toasts
+
+After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
+
+- **TO-1** A toast is a card at the bottom centre: on phones the full width (inside a 16 px margin)
+  just above the bottom bar and the + button, rising from the bottom; on wide screens up to 384 px
+  wide. It wraps its message to three lines rather than cutting it off, has ✕ to close, and a thin
+  bar that drains over its time (SE-3's toast duration). Its text is Inter, as everywhere in the
+  app (the theme's font, so no text falls back to another font). A new toast replaces the shown one.
+- **TO-2** A toast carries up to two actions, the second shown first (Open before Undo); using one
+  runs it and closes the toast.
+- **TO-3** Adding a task through quick add says where it went: "Added to Project · Tomorrow" (Inbox
+  when it has no project, the date only when it has one, a section as "Project / Section"), with
+  Open (its task detail) and Undo (removes it).
+- **TO-4** Completing, deleting, archiving or moving tasks says so with Undo (T-R-4, AR-1, L-S-2).
+
+Checklist: ✅ TO-1…4 (`toast_test`)
+
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

@@ -23,7 +23,12 @@ One section at a time on wide screens (a section list on the left), a list on ph
   account, so creating an account or signing in on a new device never brings samples along. A
   released app has no way to load samples; only a debug build (`flutter run`) offers Restore demo
   data, for development. Test: `sidebar_polish_test`.
-- **SE-8 About**: version, licence (AGPL-3.0-only), keyboard shortcuts (not on phones, N-10).
+- **SE-8 About**: version, licence (AGPL-3.0-only), keyboard shortcuts (not on phones, N-10). The
+  version is the running build's own (`X.Y.Z` or `X.Y.Z-rc.N`, with its build number), so it says
+  which build a device or a web server is running.
+- **SE-9** In every section a row's control sits in one column of the same width, its value
+  left-aligned there (a dropdown's arrow at the column's right edge), so the values line up down
+  the page whatever their length. Test: `settings_screen_test`.
 
 - **SE-H-1** Haptic feedback (on by default) gates every vibration: tab switches, opening the menu
   and the task menu, completing a task, checking in a habit, swipe thresholds, drag lift and drop.

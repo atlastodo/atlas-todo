@@ -47,6 +47,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   path_provider: ^2.1.6
+  package_info_plus: ^9.0.0
   # The sync client and the Rust client core's Dart binding, from the core repository at the
   # release this app pins (the same version as the @atlastodo/* packages and the atlas-client tag in
   # Cargo.toml). A gitignored pubspec_overrides.yaml points them at a local checkout instead.

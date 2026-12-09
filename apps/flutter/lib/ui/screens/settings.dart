@@ -3,6 +3,7 @@
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/swipe.dart';
@@ -141,38 +142,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         PageHeader(title: tr('Settings')),
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 240,
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 24),
-                  children: [
-                    for (final s in SettingsSection.values)
-                      sectionTile(
-                        s,
-                        selected: s == _section,
-                        onTap: () => setState(() => _section = s),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 28, 40),
-                  children: [
-                    ContentWidth(
-                      maxWidth: 720,
-                      child: _SectionBody(
-                        key: ValueKey(_section),
-                        section: _section,
+          // N-17: Tab goes through the section's own rows first, then the section list, each as
+          // a whole rather than alternating by height.
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FocusTraversalOrder(
+                  order: const NumericFocusOrder(2),
+                  child: FocusTraversalGroup(
+                    child: SizedBox(
+                      width: 240,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 24),
+                        children: [
+                          for (final s in SettingsSection.values)
+                            sectionTile(
+                              s,
+                              selected: s == _section,
+                              onTap: () => setState(() => _section = s),
+                            ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: FocusTraversalOrder(
+                    order: const NumericFocusOrder(1),
+                    child: FocusTraversalGroup(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 28, 40),
+                        children: [
+                          ContentWidth(
+                            maxWidth: 720,
+                            child: _SectionBody(
+                              key: ValueKey(_section),
+                              section: _section,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -181,6 +197,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 /// A setting: label and description, with its control beside it, or under it when there is no room.
+/// SE-9: the width of the column every row's control sits in, so values line up down the page.
+const _controlColumn = 220.0;
+
 class _Row extends StatelessWidget {
   const _Row(this.label, this.control, {this.description});
   final String label;
@@ -224,7 +243,15 @@ class _Row extends StatelessWidget {
                 children: [
                   Expanded(child: text),
                   const SizedBox(width: 16),
-                  control,
+                  // SE-9: one column for every control, its value at the column's left edge.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: _controlColumn),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: 1,
+                      child: control,
+                    ),
+                  ),
                 ],
               ),
       ),
@@ -305,15 +332,20 @@ class _SectionBody extends StatelessWidget {
       T value,
       Map<T, String> options,
       ValueChanged<T> onChanged,
-    ) => DropdownButton<T>(
-      value: value,
-      underline: const SizedBox(),
-      borderRadius: BorderRadius.circular(10),
-      items: [
-        for (final e in options.entries)
-          DropdownMenuItem(value: e.key, child: Text(e.value)),
-      ],
-      onChanged: (v) => v == null ? null : onChanged(v),
+    ) => SizedBox(
+      // SE-9: the column's width, the value at its left and the arrow at its right.
+      width: _controlColumn,
+      child: DropdownButton<T>(
+        value: value,
+        isExpanded: true,
+        underline: const SizedBox(),
+        borderRadius: BorderRadius.circular(10),
+        items: [
+          for (final e in options.entries)
+            DropdownMenuItem(value: e.key, child: Text(e.value)),
+        ],
+        onChanged: (v) => v == null ? null : onChanged(v),
+      ),
     );
 
     switch (section) {
@@ -788,6 +820,8 @@ class _SectionBody extends StatelessWidget {
             SizedBox(),
             description: 'Local-first: your data stays on this device unless you sign in to sync.',
           ),
+          // SE-8: the running build's version, to tell which build a device or server runs.
+          _Row(tr('Version'), const AppVersion()),
           // N-10: no keyboard hints on phones.
           if (!isPhone(context))
             _Row(
@@ -1099,3 +1133,22 @@ Future<String?> pickTimeZone(
     ),
   );
 });
+
+/// SE-8: the running build's version and build number ("0.2.0-rc.3 (2000203)").
+class AppVersion extends StatelessWidget {
+  const AppVersion({super.key});
+
+  static final Future<PackageInfo> _info = PackageInfo.fromPlatform();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+    future: _info,
+    builder: (context, snap) {
+      final i = snap.data;
+      return SelectableText(
+        key: const ValueKey('app-version'),
+        i == null ? '…' : '${i.version} (${i.buildNumber})',
+      );
+    },
+  );
+}

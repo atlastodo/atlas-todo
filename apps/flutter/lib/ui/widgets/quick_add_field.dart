@@ -382,8 +382,14 @@ class _QuickAddFieldState extends State<QuickAddField> {
     widget.onCreated?.call(t);
   }
 
+  // QA-18: the whole field is one tap region, its text fields in its group, so pressing a chip, the
+  // Notes chip or the Description field is not a tap outside: the title keeps focus until the click
+  // lands, and the compose bar (and a dialog's size) doesn't change under the pointer.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      TapRegion(groupId: this, child: _build(context));
+
+  Widget _build(BuildContext context) {
     final c = context.c;
     _ctrl
       ..highlight = c.accentSoft
@@ -430,6 +436,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
+                    groupId: this,
                     controller: _ctrl,
                     focusNode: _focus,
                     autofocus: widget.autofocus,
@@ -505,6 +512,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
               Padding(
                 padding: const EdgeInsets.only(left: 30, bottom: 8),
                 child: TextField(
+                  groupId: this,
                   key: const ValueKey('compose-notes-field'),
                   controller: _notes,
                   minLines: 1,
@@ -544,6 +552,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
+            groupId: this,
             controller: _ctrl,
             focusNode: _focus,
             autofocus: widget.autofocus,
@@ -573,6 +582,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
             ),
           if (_suggestions.isNotEmpty) _suggestionList(c),
           TextField(
+            groupId: this,
             key: const ValueKey('compose-notes-field'),
             controller: _notes,
             minLines: 1,

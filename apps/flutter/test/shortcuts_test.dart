@@ -154,4 +154,37 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  testWidgets(
+    'N-18: in a project opened from the sidebar, Ctrl+A selects all and Ctrl+C copies them',
+    (tester) async {
+      final store = await pumpApp(tester);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      final web = store.activeProjects.firstWhere(
+        (p) => p.name == 'Website relaunch',
+      );
+      await tester.tap(find.text('Website relaunch').first);
+      await settle(tester);
+      final open = store.liveTasks.where(
+        (t) => t.projectId == web.id && !t.isCompleted,
+      );
+      // As after a page load or when the focused widget goes away: focus above the shell.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await chord(tester, LogicalKeyboardKey.keyA);
+      expect(find.text('${open.length} selected'), findsOneWidget);
+      await chord(tester, LogicalKeyboardKey.keyC);
+      expect(copied, contains(open.first.title));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 }

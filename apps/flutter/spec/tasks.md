@@ -106,8 +106,10 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 - **AC-1** Every in-app change records synced `activity` entries (todo-core `activity.ts`): a task's
   creation, deletion/restore, completion, due/start date, priority, labels, title, description (its
   fingerprint) and moves; project and section renames, archiving and deletion. The actor is the
-  signed-in user (else `local`). Typing in a title or description extends the actor's entry of the
-  last 5 minutes; putting your own latest change back within a minute removes its entry. Sync,
+  signed-in user (else `local`). A title or description edit is recorded once, when it is finished
+  (Enter, leaving the field, closing the detail), as one entry and one undo step: nothing appears in
+  Activity while typing. Editing it again within 5 minutes extends that entry; putting your own
+  latest change back within a minute removes its entry. Sync,
   imports and undo/redo record nothing new (undo restores the entries with the data).
 - **AC-2** The task detail shows its comments and activity, oldest first, with "Write a comment…"
   (Enter or Post). Your own comments can be deleted, with Undo. Comments sync as `comment`
