@@ -1,0 +1,6 @@
+# The atlastodo.dev landing site, written in Dart: `dart bin/build.dart [OUT_DIR]` renders it to
+# static HTML. No dependencies, so it builds offline (the flake's `site` package).
+name: atlas_todo_site
+publish_to: none
+environment:
+  sdk: ^3.10.0
