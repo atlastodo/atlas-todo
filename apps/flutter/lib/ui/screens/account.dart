@@ -140,6 +140,8 @@ class _SignInFormState extends State<_SignInForm> {
           askMerge: (n) => askMergeLocal(context, n, email),
         );
       }
+      // SY-A-13: signed in; the browser or the autofill service may offer to save the login.
+      TextInput.finishAutofillContext();
       if (mounted && a.recoveryPhrase != null) {
         await showRecoveryPhrase(context, a);
       }
@@ -245,8 +247,8 @@ class _SignInFormState extends State<_SignInForm> {
               TextField(
                 controller: _name,
                 decoration: deco('Name (optional)'),
-                enabled: !_busy,
                 autofillHints: const [AutofillHints.name],
+                readOnly: _busy,
               ),
               const SizedBox(height: 12),
             ],
@@ -254,8 +256,12 @@ class _SignInFormState extends State<_SignInForm> {
               controller: _email,
               decoration: deco(tr('Email')),
               keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              enabled: !_busy,
+              // SY-A-13: the account name a password manager files the login under.
+              autofillHints: const [
+                AutofillHints.username,
+                AutofillHints.email,
+              ],
+              readOnly: _busy,
             ),
             const SizedBox(height: 12),
             if (_mode == _Mode.recover) ...[
@@ -264,7 +270,7 @@ class _SignInFormState extends State<_SignInForm> {
                 decoration: deco(tr('Recovery phrase'), hint: '24 words'),
                 minLines: 2,
                 maxLines: 3,
-                enabled: !_busy,
+                readOnly: _busy,
                 autocorrect: false,
               ),
               const SizedBox(height: 12),
@@ -280,7 +286,9 @@ class _SignInFormState extends State<_SignInForm> {
                     ? AutofillHints.password
                     : AutofillHints.newPassword,
               ],
-              enabled: !_busy,
+              // Read-only, not disabled, while signing in: a disabled field drops the browser's form
+              // before it can offer to save the login (SY-A-13).
+              readOnly: _busy,
               onSubmitted: (_) => _submit(),
             ),
             if (_error != null)

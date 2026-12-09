@@ -108,7 +108,27 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
 - **SY-A-12** Delete account (the password confirms): the server schedules the account and its data
   for deletion (signing back in within 30 days cancels); this device signs out and clears its copy.
 
-Checklist: ✅ SY-A-1…12 (`sync_server_test`, `account_ui_test`, `account_security_test`)
+Checklist: ✅ SY-A-1…12 (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
+
+- **SY-A-13** The sign-in and sign-up forms work with the browser's password manager (and Android's
+  autofill): email and password form one autofill group (email as the username, the password as
+  current or new), the server address stays outside it, and a successful sign-in or sign-up tells
+  the platform to offer to save them. Test: `sidebar_polish_test`. (The Linux desktop app has no
+  autofill: Flutter's GTK embedder doesn't support it.)
+
+## Sync status (SY-U)
+
+- **SY-U-1** The sidebar's footer shows the sync state as a coloured dot and one short word, never a
+  sentence that has to be cut off: **Local** (grey, no account), **Synced** (green), **Syncing…**
+  (a spinning icon), **Offline** (red), **Sync error** (amber); changes waiting to go out add a small
+  count. Collapsed, the dot alone, with the word as its tooltip. On phones the same badge heads the
+  Menu sheet.
+- **SY-U-2** Tapping it opens **Sync details** (a dialog; a sheet on phones): the status, the account
+  and server, when it last synced (or "Never"), how many changes are waiting, and the last error in
+  plain words, with **Sync now**. Without an account it explains that the data stays on this device
+  and offers **Sign in or create an account** (Settings → Account).
+
+Checklist: ✅ SY-U-1…2 (`sidebar_polish_test`)
 
 ## Sync (SY-S)
 

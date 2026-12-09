@@ -5,11 +5,8 @@ import '../core/zoned_time.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 
-import 'package:atlas_client/engine.dart';
-
 import 'nav.dart';
 import 'palette.dart';
-import 'screens/account.dart';
 import 'screens/lists.dart';
 import 'screens/more.dart';
 import 'screens/project.dart';
@@ -22,6 +19,7 @@ import 'widgets/menu_sheet.dart';
 import 'widgets/pickers.dart';
 import 'widgets/quick_add_field.dart';
 import 'widgets/selection_toolbar.dart';
+import 'widgets/sync_badge.dart';
 import 'widgets/sheet.dart' show isPhone;
 import 'widgets/task_row.dart';
 import '../core/haptics.dart';
@@ -189,12 +187,7 @@ class _AppShellState extends State<AppShell> {
     return kind == null ? null : Destination(kind);
   }
 
-  static Destination _defaultView(String v) => switch (v) {
-    'upcoming' => Destination(DestKind.upcoming),
-    'inbox' => Destination(DestKind.inbox),
-    'all' => Destination(DestKind.all),
-    _ => Destination(DestKind.today),
-  };
+  static Destination _defaultView(String v) => homeView(v);
 
   @override
   void dispose() {
@@ -611,6 +604,14 @@ class _BottomTabs extends StatelessWidget {
   }
 }
 
+/// The start view for the "Open on" setting [v] (SE; N-1b's home): Today unless it names another.
+Destination homeView(String v) => switch (v) {
+  'upcoming' => Destination(DestKind.upcoming),
+  'inbox' => Destination(DestKind.inbox),
+  'all' => Destination(DestKind.all),
+  _ => Destination(DestKind.today),
+};
+
 class AppTitle extends StatelessWidget {
   const AppTitle({super.key});
   @override
@@ -695,7 +696,29 @@ class Sidebar extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(collapsed ? 12 : 20, 18, 10, 12),
             child: Row(
               children: [
-                if (!collapsed) const Expanded(child: AppTitle()),
+                // N-1b: icon and name are one button, to the start view.
+                if (!collapsed)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Tooltip(
+                        message: tr('Home'),
+                        child: InkWell(
+                          key: const ValueKey('app-home'),
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () =>
+                              nav.go(homeView(store.prefs.defaultView)),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: AppTitle(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 // HI-7: Undo / Redo, disabled with nothing to take back or re-apply.
                 if (!collapsed) ...[
                   IconBtn(
@@ -926,7 +949,14 @@ class Sidebar extends StatelessWidget {
               const Destination(DestKind.settings),
             ),
           ),
-          if (!collapsed) const SyncStatusLine(),
+          // SY-U-1: the sync badge, a dot alone when collapsed.
+          Padding(
+            padding: EdgeInsets.fromLTRB(collapsed ? 0 : 10, 4, 10, 14),
+            child: Align(
+              alignment: collapsed ? Alignment.center : Alignment.centerLeft,
+              child: SyncBadge(collapsed: collapsed),
+            ),
+          ),
         ],
       ),
     );
@@ -1022,44 +1052,3 @@ class _NavItem extends StatelessWidget {
 }
 
 /// The sidebar's footer: where the data lives, and how sync is doing (spec/sync.md SY-A-4).
-class SyncStatusLine extends StatelessWidget {
-  const SyncStatusLine({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final account = AccountScope.maybeOf(context);
-    final engine = account?.engine;
-    final (Color dot, String text) = switch (engine?.phase) {
-      null => (c.success, 'Local · saved on this device'),
-      SyncPhase.syncing => (c.accent, 'Syncing…'),
-      SyncPhase.offline => (c.faint, 'Offline · ${engine!.pending} waiting'),
-      SyncPhase.error => (c.danger, 'Sync failed'),
-      SyncPhase.idle => (
-        c.success,
-        engine!.pending > 0
-            ? 'Synced · ${engine.pending} waiting'
-            : 'Synced · ${account!.session!.email}',
-      ),
-    };
-    return InkWell(
-      onTap: account?.signedIn == true ? account!.syncNow : null,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 16, 14, 20),
-        child: Row(
-          children: [
-            Dot(dot, size: 7),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(color: c.faint, fontSize: 12),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

@@ -39,7 +39,7 @@ core `habits.ts`. Flutter: `lib/core/habits.dart` (tests `test/habits_test.dart`
 - **H-13** On phones, holding the `+` button (300 ms) slides a Habits button up out of it: slide onto
   it and let go to open H-12's sheet; let go elsewhere and it stays out to be tapped; tapping `+` or
   anywhere else puts it away without adding a task. Screen readers get "Open habits" as an action.
-  Until the hold is used once, a tip above `+` says so (tapping the tip hides it for good). With
+  Until the hold is used once, a tip just above `+` (in the hidden Habits button's place) says so (tapping the tip hides it for good). With
   habits off, `+` is a plain add button. (The original's desktop toast teaching `H` is not ported.)
 - **H-14** A routine opens its own page (tap its card's name, or the palette): current and best
   streak, the 90-day rate, "n of m done today", and when it last broke and which habits broke it

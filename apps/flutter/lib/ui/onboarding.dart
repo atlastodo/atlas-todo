@@ -72,10 +72,16 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     super.dispose();
   }
 
-  // Signed in from the account step: carry on with the settings.
+  // Signed in from the account step: an account that already existed brings its own settings, so
+  // the wizard is done (OB-2); a new one carries on with them.
   void _accountChanged() {
     final now = _account?.signedIn ?? false;
     if (now && !_wasSignedIn && _step == OnboardingStep.auth) {
+      if (_account!.joinedExisting) {
+        _wasSignedIn = now;
+        _finish(skipped: true);
+        return;
+      }
       _goTo(OnboardingStep.appearance);
     }
     _wasSignedIn = now;

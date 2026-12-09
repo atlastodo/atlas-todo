@@ -7,6 +7,8 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 - **N-1** Wide (≥ 900 px): a sidebar with the app title, collapse toggle; Today, Upcoming, Inbox, All tasks;
   then Projects, Calendar, Filters, Habits, Stats; then favourite projects; then Completed. Counts on the right
   for Today (overdue in red) and Inbox.
+- **N-1b** The app's icon and name at the top of the sidebar are one button: it goes to the start
+  view (SE "Open on"; Today when that is "Last visited"). Test: `sidebar_polish_test`.
 - **N-2** The sidebar collapses to icons.
 - **N-2b** In a narrow window (under 1200 logical px, as when tiled or half-screen) the sidebar starts
   collapsed to icons, to give the list the room. Its toggle still opens it there, for this session,
