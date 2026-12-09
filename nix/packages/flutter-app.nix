@@ -62,7 +62,11 @@ flutter.buildFlutterApplication (
 
     # No server baked in: in a browser the app suggests the page's origin, so a core server serves
     # this as services.atlas.staticDir; on the desktop the user types theirs at sign-in.
-    flutterBuildFlags = lib.optionals web [ "--base-href=/" ];
+    # N-14: CanvasKit from this build, not Google's CDN (the server's CSP allows only itself).
+    flutterBuildFlags = lib.optionals web [
+      "--base-href=/"
+      "--no-web-resources-cdn"
+    ];
 
     meta = {
       description =
