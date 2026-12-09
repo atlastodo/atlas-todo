@@ -1,13 +1,10 @@
-## v0.2.0-rc.2
-
-v0.2.0-rc.1 was tagged but never published (its Android build failed), so this release carries its
-changes too.
+## v0.2.0-rc.3
 
 ### Features
-- The Flutter app replaces the React Native, Electron and TypeScript apps
-- Rebuild the landing site in Dart
+- Add task in a project opens quick add on wide screens too (QA-15)
+- Sync badge and details, the title goes home, no sample data on a new install
 
 ### Fixes
-- The Linux app no longer freezes under Wayland, and a tiled window stays a desktop window
-- The web app loads under the server's Content-Security-Policy
-- Android release builds no longer fail on lint in third-party plugins
+- Web fallback fonts from the app's own server; no demo data in released apps
+- Native Wayland on Flutter 3.50.2, title bar follows dark mode
+- A desktop browser keeps the desktop layout down to 600 px
