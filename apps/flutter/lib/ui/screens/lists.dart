@@ -188,8 +188,8 @@ class ViewOptionsButton extends StatelessWidget {
     SortBy.due => tr('Due date'),
     SortBy.priority => tr('Priority'),
     SortBy.alpha => tr('Name'),
-    SortBy.created => 'Date added',
-    SortBy.modified => 'Last modified',
+    SortBy.created => tr('Date added'),
+    SortBy.modified => tr('Last modified'),
   };
 }
 
@@ -322,8 +322,9 @@ class TodayScreen extends StatelessWidget {
           ? EmptyState(
               icon: Icons.wb_sunny_outlined,
               title: tr('All clear for today'),
-              message:
-                  'Enjoy the calm, or plan something with the field above.',
+              message: tr(
+                'Enjoy the calm, or plan something with the field above.',
+              ),
             )
           : GroupedTaskList(
               groups: groups,
@@ -388,13 +389,13 @@ class UpcomingScreen extends StatelessWidget {
       actions: [ViewOptionsButton(viewKey: viewKey, fallback: fallback)],
       quickAdd: QuickAddField(
         defaultDue: endOfDay(addDays(now, 1)),
-        hint: 'Add a task… (due tomorrow unless you say otherwise)',
+        hint: tr('Add a task… (due tomorrow unless you say otherwise)'),
       ),
       body: groups.isEmpty
           ? EmptyState(
               icon: Icons.event_outlined,
               title: tr('Nothing upcoming'),
-              message: 'Tasks with a future due date show up here, by day.',
+              message: tr('Tasks with a future due date show up here, by day.'),
             )
           : GroupedTaskList(
               groups: groups,
@@ -535,7 +536,7 @@ class _CompletedScreenState extends State<CompletedScreen> {
             EmptyState(
               icon: Icons.check_circle_outline,
               title: tr('Nothing completed yet'),
-              message: 'Ticked-off tasks are kept here.',
+              message: tr('Ticked-off tasks are kept here.'),
             )
           else if (groups.isEmpty)
             Padding(
@@ -597,7 +598,10 @@ class FilterResultScreen extends StatelessWidget {
             Padding(
               padding: EdgeInsets.all(24),
               child: Text(
-                'This filter does not parse: ${parsed.error} (at ${parsed.at})',
+                tr('This filter does not parse: {{error}} (at {{at}})', {
+                  'error': parsed.error,
+                  'at': parsed.at,
+                }),
                 style: TextStyle(color: c.danger),
               ),
             )
@@ -677,7 +681,7 @@ class _InlineQueryState extends State<_InlineQuery> {
     final r = parseFilter(v.trim());
     setState(
       () => _error = v.trim().isEmpty
-          ? 'A filter needs a query'
+          ? tr('A filter needs a query')
           : (r.ok ? null : r.error),
     );
     _debounce?.cancel();
@@ -702,7 +706,7 @@ class _InlineQueryState extends State<_InlineQuery> {
         decoration: InputDecoration(
           isDense: true,
           prefixIcon: Icon(Icons.search, size: 18, color: c.faint),
-          hintText: 'Query, e.g. today & p1',
+          hintText: tr('Query, e.g. today & p1'),
           errorText: _error,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
         ),
@@ -741,7 +745,9 @@ class LabelScreen extends StatelessWidget {
         ),
       ],
       quickAdd: QuickAddField(
-        hint: 'Add a task… (@${l.name} is added for you)',
+        hint: tr('Add a task… (@{{label}} is added for you)', {
+          'label': l.name,
+        }),
         labelId: l.id,
       ),
       body: groups.isEmpty
@@ -850,7 +856,9 @@ class ArchiveScreen extends StatelessWidget {
           ? EmptyState(
               icon: Icons.archive_outlined,
               title: tr('Nothing archived'),
-              message: 'Archive a task, section or project to tuck it away without deleting it.',
+              message: tr(
+                'Archive a task, section or project to tuck it away without deleting it.',
+              ),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -867,7 +875,7 @@ class ArchiveScreen extends StatelessWidget {
                       ),
                     ),
                 ]),
-                group('Sections', [
+                group(tr('Sections'), [
                   for (final s in sections)
                     row(
                       s.name,
@@ -943,8 +951,11 @@ class TrashScreen extends StatelessWidget {
               if (await confirm(
                 context,
                 title: tr('Empty the trash?'),
-                message:
-                    'The ${trash.length} deleted tasks are removed for good.',
+                message: trn(
+                  'The {{count}} deleted task is removed for good.',
+                  'The {{count}} deleted tasks are removed for good.',
+                  trash.length,
+                ),
                 action: tr('Empty'),
               )) {
                 store.emptyTrash();
@@ -957,7 +968,7 @@ class TrashScreen extends StatelessWidget {
           ? EmptyState(
               icon: Icons.delete_outline,
               title: tr('Nothing deleted'),
-              message: 'Deleted tasks stay here until you empty the trash.',
+              message: tr('Deleted tasks stay here until you empty the trash.'),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -984,7 +995,7 @@ class TrashScreen extends StatelessWidget {
                                 style: TextStyle(fontSize: 15, color: c.muted),
                               ),
                               Text(
-                                'Deleted ${formatDueRelative(t.deletedAt!, store.now)} · ${store.breadcrumb(t)}',
+                                '${tr('Deleted {{date}}', {'date': formatDueRelative(t.deletedAt!, store.now)})} · ${store.breadcrumb(t)}',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: c.faint,

@@ -12,6 +12,7 @@ import 'screens/account.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 import 'widgets/reminders.dart' show maybeShowPermissionsSheet;
+import '../core/format.dart' show weekdaysLongSun0;
 import '../core/strings.dart';
 
 enum OnboardingStep {
@@ -293,18 +294,24 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             ),
             value(
               Icons.bolt,
-              'Local-first speed',
-              'Your tasks live on your device. Edits are instant, with no waiting on the network.',
+              tr('Local-first speed'),
+              tr(
+                'Your tasks live on your device. Edits are instant, with no waiting on the network.',
+              ),
             ),
             value(
               Icons.lock_outline,
-              'Zero-knowledge privacy',
-              'End-to-end encrypted with your own key. Nobody, not even the server, can read your tasks.',
+              tr('Zero-knowledge privacy'),
+              tr(
+                'End-to-end encrypted with your own key. Nobody, not even the server, can read your tasks.',
+              ),
             ),
             value(
               Icons.sync,
-              'Sync & offline ready',
-              'Changes come together across your devices without conflicts or lost data.',
+              tr('Sync & offline ready'),
+              tr(
+                'Changes come together across your devices without conflicts or lost data.',
+              ),
             ),
           ],
         );
@@ -329,28 +336,30 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _title(
-              'Keep your tasks in sync?',
-              'An account syncs, end-to-end encrypted, across your devices. You can add one later in Settings.',
+              tr('Keep your tasks in sync?'),
+              tr(
+                'An account syncs, end-to-end encrypted, across your devices. You can add one later in Settings.',
+              ),
             ),
             option(
               const ValueKey('onboarding-create'),
               Icons.person_add_alt,
               tr('Create an account'),
-              'Sync and back up, end-to-end encrypted.',
+              tr('Sync and back up, end-to-end encrypted.'),
               () => _goTo(OnboardingStep.auth),
             ),
             option(
               const ValueKey('onboarding-signin'),
               Icons.login,
               tr('Sign in'),
-              'Use an account you already have.',
+              tr('Use an account you already have.'),
               () => _goTo(OnboardingStep.auth),
             ),
             option(
               const ValueKey('onboarding-local'),
               Icons.smartphone,
-              'Use this device only',
-              'Everything stays here. Nothing leaves this device.',
+              tr('Use this device only'),
+              tr('Everything stays here. Nothing leaves this device.'),
               () => _goTo(OnboardingStep.appearance),
             ),
           ],
@@ -361,7 +370,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _title(tr('Make it yours'), 'Choose a theme and an accent colour.'),
+            _title(
+              tr('Make it yours'),
+              tr('Choose a theme and an accent colour.'),
+            ),
             _choices(
               tr('Theme'),
               p.themeMode,
@@ -433,33 +445,33 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _title(
-              'Time & home view',
-              'How your calendar, clock and first screen behave.',
+              tr('Time & home view'),
+              tr('How your calendar, clock and first screen behave.'),
             ),
             _choices(
-              'Home view',
+              tr('Home view'),
               p.defaultView,
               {
                 'today': tr('Today'),
                 'upcoming': tr('Upcoming'),
                 'inbox': tr('Inbox'),
-                'last': 'Last visited',
+                'last': tr('Last visited'),
               },
               (v) => store.setPrefs((x) => x.defaultView = v),
               key: const ValueKey('onboarding-home'),
             ),
-            _choices(tr('Week starts on'), p.weekStartsOn, const {
-              1: 'Monday',
-              0: 'Sunday',
-              6: 'Saturday',
+            _choices(tr('Week starts on'), p.weekStartsOn, {
+              1: weekdaysLongSun0[1],
+              0: weekdaysLongSun0[0],
+              6: weekdaysLongSun0[6],
             }, (v) => store.setPrefs((x) => x.weekStartsOn = v)),
-            _choices(tr('Time format'), p.timeFormat, const {
-              '24h': '24-hour',
-              '12h': '12-hour',
-              'auto': 'Automatic',
+            _choices(tr('Time format'), p.timeFormat, {
+              '24h': tr('24-hour'),
+              '12h': tr('12-hour'),
+              'auto': tr('Automatic'),
             }, (v) => store.setPrefs((x) => x.timeFormat = v)),
             _choices(tr('Date format'), p.dateFormat, {
-              'auto': 'Automatic',
+              'auto': tr('Automatic'),
               'short': tr('Short'),
               'medium': tr('Medium'),
               'long': tr('Long'),
@@ -485,48 +497,50 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _title(
-              'Pick your tools',
-              'Turn on what fits how you work. You can change these any time in Settings.',
+              tr('Pick your tools'),
+              tr(
+                'Turn on what fits how you work. You can change these any time in Settings.',
+              ),
             ),
             toggle(
               'focus',
-              'Focus timer (Pomodoro)',
-              'Timed work intervals and breaks.',
+              tr('Focus timer (Pomodoro)'),
+              tr('Timed work intervals and breaks.'),
               p.focusEnabled,
               (x, v) => x.focusEnabled = v,
             ),
             toggle(
               'habits',
               tr('Habits & streaks'),
-              'Daily and weekly routines with streaks.',
+              tr('Daily and weekly routines with streaks.'),
               p.habitsEnabled,
               (x, v) => x.habitsEnabled = v,
             ),
             toggle(
               'countdowns',
               tr('Countdowns'),
-              'Days left until the dates that matter.',
+              tr('Days left until the dates that matter.'),
               p.countdownsEnabled,
               (x, v) => x.countdownsEnabled = v,
             ),
             toggle(
               'stats',
               tr('Productivity stats'),
-              'Completion trends over time.',
+              tr('Completion trends over time.'),
               p.statsEnabled,
               (x, v) => x.statsEnabled = v,
             ),
             toggle(
               'smartdates',
-              'Smart dates',
-              'Type "tomorrow" or "friday 2pm" to set a due date.',
+              tr('Smart dates'),
+              tr('Type "tomorrow" or "friday 2pm" to set a due date.'),
               p.smartDates,
               (x, v) => x.smartDates = v,
             ),
             toggle(
               'reminders',
-              'Reminders & notifications',
-              'Get notified when tasks are due.',
+              tr('Reminders & notifications'),
+              tr('Get notified when tasks are due.'),
               p.remindersEnabled,
               (x, v) => x.remindersEnabled = v,
             ),
@@ -538,20 +552,23 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               'today': tr('Today'),
               'upcoming': tr('Upcoming'),
               'inbox': tr('Inbox'),
-              'last': 'the last view visited',
+              'last': tr('the last view visited'),
             }[p.defaultView] ??
             tr('Today');
-        final theme = const {
-          ThemeMode.system: 'system',
-          ThemeMode.light: 'light',
-          ThemeMode.dark: 'dark',
+        final theme = {
+          ThemeMode.system: tr('system'),
+          ThemeMode.light: tr('light'),
+          ThemeMode.dark: tr('dark'),
         }[p.themeMode];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _title(
-              'You’re all set!',
-              'Atlas Todo opens on $view, with the $theme theme and ${p.accent} accent.',
+              tr('You’re all set!'),
+              tr(
+                'Atlas Todo opens on {{view}}, with the {{theme}} theme and {{accent}} accent.',
+                {'view': view, 'theme': theme, 'accent': p.accent},
+              ),
             ),
             Caps(tr('Add your first task (optional)'), color: c.faint),
             const SizedBox(height: 8),

@@ -52,7 +52,7 @@ class _FocusScreenState extends State<FocusScreen> {
         final status = r == null
             ? tr('Ready')
             : r.awaitingStart
-            ? '${phaseLabel(phase)} · ready'
+            ? '${phaseLabel(phase)} · ${tr('ready')}'
             : r.running
             ? (phase == Phase.work ? tr('Focusing…') : phaseLabel(phase))
             : tr('Paused');
@@ -205,14 +205,33 @@ class _FocusScreenState extends State<FocusScreen> {
                         const SizedBox(height: 12),
                         Center(
                           child: Text(
-                            '$done of $every until a long break',
+                            tr('{{done}} of {{every}} until a long break', {
+                              'done': done,
+                              'every': every,
+                            }),
                             style: TextStyle(color: c.faint, fontSize: 12.5),
                           ),
                         ),
                         if (task != null) ...[
                           const SizedBox(height: 24),
                           Text(
-                            'Tracked on “${task.title}”: ${formatFocused(focus.focusedMs(taskId: task.id))}${task.estimateMin != null ? ' of ${task.estimateMin}m estimated' : ''}',
+                            task.estimateMin != null
+                                ? tr(
+                                    'Tracked on “{{title}}”: {{time}} of {{count}} min estimated',
+                                    {
+                                      'title': task.title,
+                                      'time': formatFocused(
+                                        focus.focusedMs(taskId: task.id),
+                                      ),
+                                      'count': task.estimateMin,
+                                    },
+                                  )
+                                : tr('Tracked on “{{title}}”: {{time}}', {
+                                    'title': task.title,
+                                    'time': formatFocused(
+                                      focus.focusedMs(taskId: task.id),
+                                    ),
+                                  }),
                             style: TextStyle(color: c.muted),
                           ),
                         ],
@@ -220,7 +239,7 @@ class _FocusScreenState extends State<FocusScreen> {
                         Caps(tr('Today'), color: c.faint),
                         const SizedBox(height: 4),
                         Text(
-                          '${formatFocused(todaySessions.fold(0, (a, s) => a + s.durationMs))} · ${todaySessions.length == 1 ? '1 session' : '${todaySessions.length} sessions'}',
+                          '${formatFocused(todaySessions.fold(0, (a, s) => a + s.durationMs))} · ${trn('{{count}} session', '{{count}} sessions', todaySessions.length)}',
                           key: const ValueKey('focus-today'),
                         ),
                       ],

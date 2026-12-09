@@ -69,7 +69,7 @@ class QuickAddField extends StatefulWidget {
     this.parentId,
     this.defaultDue,
     this.labelId,
-    this.hint = 'Add a task…',
+    this.hint,
     this.autofocus = false,
     this.onClose,
     this.onCreated,
@@ -84,7 +84,7 @@ class QuickAddField extends StatefulWidget {
 
   /// QA-4: a label's list adds its label to every task.
   final String? labelId;
-  final String hint;
+  final String? hint;
   final bool autofocus;
   final VoidCallback? onClose;
   final ValueChanged<Task>? onCreated;
@@ -180,7 +180,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
           !store.activeProjects.any((p) => p.name.toLowerCase() == q)) {
         out.add(
           _Suggestion(
-            'Create project “${word.substring(1)}”',
+            tr('Create project “{{name}}”', {'name': word.substring(1)}),
             '#${word.substring(1)}',
             create: true,
           ),
@@ -195,7 +195,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
       if (q.isNotEmpty && !store.labels.any((l) => l.name.toLowerCase() == q)) {
         out.add(
           _Suggestion(
-            'Create label “${word.substring(1)}”',
+            tr('Create label “{{name}}”', {'name': word.substring(1)}),
             '@${word.substring(1)}',
             create: true,
           ),
@@ -475,7 +475,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
                     onSubmitted: (_) => _submit(),
                     style: TextStyle(fontSize: 15, color: c.text),
                     decoration: InputDecoration(
-                      hintText: widget.hint,
+                      hintText: widget.hint ?? tr('Add a task…'),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -533,7 +533,9 @@ class _QuickAddFieldState extends State<QuickAddField> {
               Padding(
                 padding: const EdgeInsets.only(left: 30, bottom: 8),
                 child: Text(
-                  'Try “Pay rent every month on 1st p1” or “Call mum fri 6pm #Home”',
+                  tr(
+                    'Try “Pay rent every month on 1st p1” or “Call mum fri 6pm #Home”',
+                  ),
                   style: TextStyle(fontSize: 12.5, color: c.faint),
                 ),
               ),
@@ -592,7 +594,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
               fontWeight: FontWeight.w500,
               color: c.text,
             ),
-            decoration: bare(widget.hint),
+            decoration: bare(widget.hint ?? tr('Add a task…')),
           ),
           if (chips.isNotEmpty)
             Padding(
@@ -805,7 +807,9 @@ class _QuickAddFieldState extends State<QuickAddField> {
               for (final p in [1, 2, 3, 4])
                 PopupMenuItem(
                   value: p,
-                  child: Text(p == 4 ? tr('No priority') : 'Priority $p'),
+                  child: Text(
+                    p == 4 ? tr('No priority') : tr('Priority {{n}}', {'n': p}),
+                  ),
                 ),
             ],
           );
@@ -865,7 +869,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
         Icons.repeat,
         d.recurrenceSet
             ? (d.recurrence == null
-                  ? 'No repeat'
+                  ? tr('No repeat')
                   : formatRule(d.recurrence!) ?? tr('Repeat'))
             : tr('Repeat'),
         d.recurrenceSet,
@@ -895,7 +899,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
               for (final (rule, label) in [
                 ('', tr('Does not repeat')),
                 ('FREQ=DAILY', tr('Daily')),
-                ('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', 'Weekdays'),
+                ('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', tr('Weekdays')),
                 ('FREQ=WEEKLY', tr('Weekly')),
                 ('FREQ=MONTHLY', tr('Monthly')),
                 ('FREQ=YEARLY', tr('Yearly')),
@@ -1030,13 +1034,13 @@ class InlineAddTask extends StatefulWidget {
     this.sectionId,
     this.parentId,
     this.defaultDue,
-    this.label = 'Add task',
+    this.label,
   });
   final String? projectId;
   final String? sectionId;
   final String? parentId;
   final int? defaultDue;
-  final String label;
+  final String? label;
   @override
   State<InlineAddTask> createState() => _InlineAddTaskState();
 }
@@ -1085,7 +1089,7 @@ class _InlineAddTaskState extends State<InlineAddTask> {
               Icon(Icons.add, size: 20, color: h ? c.accent : c.faint),
               const SizedBox(width: 12),
               Text(
-                widget.label,
+                widget.label ?? tr('Add task'),
                 style: TextStyle(
                   color: h ? c.accentText : c.faint,
                   fontSize: 15,

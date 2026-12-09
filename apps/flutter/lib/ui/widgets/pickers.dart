@@ -200,7 +200,7 @@ Future<int?> pickPrioritySheet(BuildContext context, int? current) => openOnce(
         SheetAction(
           p,
           p == 4 ? Icons.outlined_flag : Icons.flag,
-          p == 4 ? tr('No priority') : 'Priority $p',
+          p == 4 ? tr('No priority') : tr('Priority {{n}}', {'n': p}),
           color: priorityColors[p],
           checked: current == p,
         ),
@@ -212,14 +212,15 @@ Future<int?> pickPrioritySheet(BuildContext context, int? current) => openOnce(
 /// On phones a bottom sheet, which can also make a new project typed in place (QA-14, L-S-7).
 Future<(String?, String?)?> pickLocation(
   BuildContext context, {
-  String title = 'Move to',
+  String? title,
 }) => openOnce(context, 'pick-location', () {
+  final heading = title ?? tr('Move to');
   if (isPhone(context)) {
     return showSheet<(String?, String?)>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => _LocationSheet(title: title),
+      builder: (_) => _LocationSheet(title: heading),
     );
   }
   final store = context.readStore;
@@ -254,7 +255,7 @@ Future<(String?, String?)?> pickLocation(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(
-        title,
+        heading,
         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
       ),
       contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
@@ -465,7 +466,6 @@ Future<void> editProjectDialog(
   final store = context.readStore;
   final p = store.project(projectId);
   final isFolder = p?.isFolder ?? folder;
-  final noun = isFolder ? 'folder' : 'project';
   final name = TextEditingController(text: p?.name ?? '');
   var color =
       p?.color ?? projectColors[store.projects.length % projectColors.length];
@@ -483,7 +483,9 @@ Future<void> editProjectDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => AlertDialog(
         title: Text(
-          p == null ? 'New $noun' : 'Edit $noun',
+          isFolder
+              ? (p == null ? tr('New folder') : tr('Edit folder'))
+              : (p == null ? tr('New project') : tr('Edit project')),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         content: SizedBox(
@@ -592,7 +594,7 @@ Future<void> moveToFolder(BuildContext context, Project p) async {
     context: context,
     builder: (ctx) => SimpleDialog(
       key: const ValueKey('folder-picker'),
-      title: Text('Move “${p.name}” to'),
+      title: Text(tr('Move “{{name}}” to', {'name': p.name})),
       children: [
         SimpleDialogOption(
           onPressed: () => Navigator.pop(ctx, (id: null)),
@@ -600,7 +602,9 @@ Future<void> moveToFolder(BuildContext context, Project p) async {
             children: [
               const Icon(Icons.vertical_align_top, size: 18),
               const SizedBox(width: 10),
-              Text(p.parentId == null ? 'No folder ✓' : tr('No folder')),
+              Text(
+                p.parentId == null ? '${tr('No folder')} ✓' : tr('No folder'),
+              ),
             ],
           ),
         ),
@@ -642,8 +646,8 @@ Future<void> moveToFolder(BuildContext context, Project p) async {
     toast(
       context,
       picked.id == null
-          ? 'Moved out of its folder'
-          : 'Moved to “${store.project(picked.id)!.name}”',
+          ? tr('Moved out of its folder')
+          : tr('Moved to “{{name}}”', {'name': store.project(picked.id)!.name}),
       action: tr('Undo'),
       onAction: store.undo,
     );
@@ -666,13 +670,13 @@ List<(IconData, String, VoidCallback, bool)> folderActions(
     ),
     (
       Icons.create_new_folder_outlined,
-      'New folder here',
+      tr('New folder here'),
       () => editProjectDialog(context, folder: true, parentId: f.id),
       false,
     ),
     (
       Icons.edit_outlined,
-      'Edit folder',
+      tr('Edit folder'),
       () => editProjectDialog(context, projectId: f.id),
       false,
     ),
@@ -696,8 +700,13 @@ List<(IconData, String, VoidCallback, bool)> folderActions(
           context,
           title: tr('Delete folder?'),
           message: inside == 0
-              ? '“${f.name}” will be deleted.'
-              : '“${f.name}”, the $inside ${inside == 1 ? 'item' : 'items'} in it and all their tasks will be deleted.',
+              ? tr('“{{name}}” will be deleted.', {'name': f.name})
+              : trn(
+                  '“{{name}}”, the {{count}} item in it and all their tasks will be deleted.',
+                  '“{{name}}”, the {{count}} items in it and all their tasks will be deleted.',
+                  inside,
+                  {'name': f.name},
+                ),
         )) {
           store.deleteProject(f);
         }

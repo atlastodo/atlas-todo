@@ -86,7 +86,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
           final copy = store.duplicateProject(p);
           if (context.mounted) {
             Nav.of(context).go(Destination(DestKind.project, copy.id));
-            toast(context, 'Duplicated as “${copy.name}”');
+            toast(context, tr('Duplicated as “{{name}}”', {'name': copy.name}));
           }
         case 'activity':
           Nav.of(context).go(Destination(DestKind.activity, p.id));
@@ -107,7 +107,9 @@ class _ProjectScreenState extends State<ProjectScreen> {
           if (await confirm(
             context,
             title: tr('Delete project?'),
-            message: '“${p.name}” and all its tasks will be deleted.',
+            message: tr('“{{name}}” and all its tasks will be deleted.', {
+              'name': p.name,
+            }),
           )) {
             store.deleteProject(p);
             if (context.mounted) {
@@ -123,7 +125,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
         (
           'favorite',
           p.isFavorite ? Icons.star : Icons.star_border,
-          p.isFavorite ? 'Remove from favourites' : 'Add to favourites',
+          p.isFavorite ? tr('Remove from favourites') : tr('Add to favourites'),
           null,
         ),
         if (sel != null && open.isNotEmpty && !sel.active)
@@ -145,7 +147,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
       (
         'completed',
         Icons.check_circle_outline,
-        _showCompleted ? 'Hide completed' : tr('Show completed'),
+        _showCompleted ? tr('Hide completed') : tr('Show completed'),
         null,
       ),
       ('activity', Icons.history, tr('Activity'), null),
@@ -170,8 +172,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
             icon: p.isFavorite ? Icons.star : Icons.star_border,
             color: p.isFavorite ? const Color(0xFFF59E0B) : null,
             tooltip: p.isFavorite
-                ? 'Remove from favourites'
-                : 'Add to favourites',
+                ? tr('Remove from favourites')
+                : tr('Add to favourites'),
             onTap: () =>
                 store.updateProject(p, (x) => x.isFavorite = !x.isFavorite),
           ),
@@ -505,7 +507,7 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
             final target = await showDialog<String>(
               context: context,
               builder: (ctx) => SimpleDialog(
-                title: Text('Move “${s.name}” to'),
+                title: Text(tr('Move “{{name}}” to', {'name': s.name})),
                 children: [
                   for (final p in store.activeProjects.where(
                     (p) => p.id != s.projectId,
@@ -527,7 +529,10 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
               store.moveSection(s, target);
               toast(
                 context,
-                'Moved “${s.name}” to ${store.project(target)?.name}',
+                tr('Moved “{{name}}” to {{project}}', {
+                  'name': s.name,
+                  'project': store.project(target)?.name ?? '',
+                }),
               );
             }
           case 'archive':
@@ -535,8 +540,8 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
             if (context.mounted) {
               toast(
                 context,
-                'Archived “${s.name}”',
-                action: 'Undo',
+                tr('Archived “{{name}}”', {'name': s.name}),
+                action: tr('Undo'),
                 onAction: () => store.setSectionArchived(s, false),
               );
             }
@@ -544,7 +549,9 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
             if (await confirm(
               context,
               title: tr('Delete section?'),
-              message: '“${s.name}” and its tasks will be deleted.',
+              message: tr('“{{name}}” and its tasks will be deleted.', {
+                'name': s.name,
+              }),
             )) {
               store.deleteSection(s);
             }
@@ -1119,7 +1126,7 @@ class ProjectsScreen extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  r.childCount == 1 ? '1 item' : '${r.childCount} items',
+                  trn('{{count}} item', '{{count}} items', r.childCount),
                   style: TextStyle(color: c.muted, fontSize: 13),
                 ),
                 Icon(
@@ -1213,7 +1220,7 @@ class ProjectsScreen extends StatelessWidget {
                 if (overdue > 0)
                   Flexible(
                     child: Text(
-                      '$overdue overdue  ·  ',
+                      '${tr('{{count}} overdue', {'count': overdue})}  ·  ',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: c.danger, fontSize: 13),
@@ -1221,7 +1228,7 @@ class ProjectsScreen extends StatelessWidget {
                   ),
                 Flexible(
                   child: Text(
-                    '$open open',
+                    tr('{{count}} open', {'count': open}),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: c.muted, fontSize: 13),

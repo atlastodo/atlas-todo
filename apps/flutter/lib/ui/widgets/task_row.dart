@@ -39,8 +39,10 @@ void toggleWithUndo(BuildContext context, Task t) {
   toast(
     context,
     next != null
-        ? 'Completed · next ${formatDueRelative(next, store.now)}'
-        : 'Completed “${t.title}”',
+        ? tr('Completed · next {{date}}', {
+            'date': formatDueRelative(next, store.now),
+          })
+        : tr('Completed “{{title}}”', {'title': t.title}),
     action: tr('Undo'),
     onAction: () => store.undoToggle(t, spawned),
   );
@@ -51,8 +53,8 @@ void deleteWithUndo(BuildContext context, Task t) {
   final removed = store.deleteTask(t);
   toast(
     context,
-    'Deleted “${t.title}”',
-    action: 'Undo',
+    tr('Deleted “{{title}}”', {'title': t.title}),
+    action: tr('Undo'),
     onAction: () => store.restoreTasks(removed),
   );
 }
@@ -61,12 +63,17 @@ void deleteWithUndo(BuildContext context, Task t) {
 void rescheduleWithUndo(BuildContext context, List<Task> ts, int? dueAt) {
   final store = context.readStore;
   final before = store.bulkEdit(ts, (t) => t.dueAt = dueAt);
-  final what = ts.length == 1 ? '“${ts.single.title}”' : '${ts.length} tasks';
+  final what = ts.length == 1
+      ? '“${ts.single.title}”'
+      : trn('{{count}} task', '{{count}} tasks', ts.length);
   toast(
     context,
     dueAt == null
-        ? 'Removed the date of $what'
-        : 'Moved $what to ${formatDueRelative(dueAt, store.now)}',
+        ? tr('Removed the date of {{what}}', {'what': what})
+        : tr('Moved {{what}} to {{date}}', {
+            'what': what,
+            'date': formatDueRelative(dueAt, store.now),
+          }),
     action: tr('Undo'),
     onAction: () => store.restoreSnapshots(before),
   );
@@ -92,7 +99,9 @@ Future<void> showQuickReschedule(
   final store = context.readStore;
   final c = context.c;
   final options = quickScheduleOptions(store.now);
-  final title = ts.length == 1 ? ts.single.title : '${ts.length} tasks';
+  final title = ts.length == 1
+      ? ts.single.title
+      : trn('{{count}} task', '{{count}} tasks', ts.length);
   final picked = await showSheet<({int? dueAt, bool custom})>(
     context: context,
     showDragHandle: true,
@@ -108,7 +117,7 @@ Future<void> showQuickReschedule(
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Text(
-                'Reschedule: $title',
+                tr('Reschedule: {{title}}', {'title': title}),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -280,7 +289,9 @@ class _LabelsDialogState extends State<_LabelsDialog> {
             key: const ValueKey('labels-create'),
             dense: !widget.sheet,
             leading: const Icon(Icons.add, size: 20),
-            title: Text('New label “${_ctrl.text.trim()}”'),
+            title: Text(
+              tr('New label “{{name}}”', {'name': _ctrl.text.trim()}),
+            ),
             onTap: () => setState(() {
               _chosen.add(store.addLabel(_ctrl.text.trim()).id);
               _ctrl.clear();
@@ -379,7 +390,12 @@ Future<void> copyTasks(BuildContext context, List<Task> ts) async {
   );
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) {
-    toast(context, ts.length == 1 ? tr('Copied') : 'Copied ${ts.length} tasks');
+    toast(
+      context,
+      ts.length == 1
+          ? tr('Copied')
+          : trn('Copied {{count}} task', 'Copied {{count}} tasks', ts.length),
+    );
   }
 }
 
@@ -437,7 +453,7 @@ Future<void> showTaskMenu(
               item('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
             item('move', Icons.drive_file_move_outline, tr('Move to…')),
             if (_onBoard(store, t))
-              item('column', Icons.view_column_outlined, 'Move to column…'),
+              item('column', Icons.view_column_outlined, tr('Move to column…')),
             item('labels', Icons.label_outline, tr('Labels…')),
             if (store.prefs.focusEnabled && !t.isCompleted)
               item('focus', Icons.timer_outlined, tr('Start focus')),
@@ -453,7 +469,9 @@ Future<void> showTaskMenu(
                       child: IconBtn(
                         icon: p == 4 ? Icons.outlined_flag : Icons.flag,
                         color: priorityColors[p] ?? c.faint,
-                        tooltip: p == 4 ? tr('No priority') : 'Priority $p',
+                        tooltip: p == 4
+                            ? tr('No priority')
+                            : tr('Priority {{n}}', {'n': p}),
                         active: t.priority == p,
                         onTap: () => Navigator.pop(context, 'p$p'),
                       ),
@@ -512,7 +530,9 @@ Future<void> showTaskMenu(
       if (store.skipOccurrence(t)) {
         toast(
           context,
-          'Skipped to ${formatDueRelative(t.dueAt!, store.now)}',
+          tr('Skipped to {{date}}', {
+            'date': formatDueRelative(t.dueAt!, store.now),
+          }),
           action: tr('Undo'),
           onAction: () => store.restoreSnapshots(before),
         );
@@ -545,8 +565,8 @@ Future<void> showTaskMenu(
       store.setTaskArchived(t, true);
       toast(
         context,
-        'Archived “${t.title}”',
-        action: 'Undo',
+        tr('Archived “{{title}}”', {'title': t.title}),
+        action: tr('Undo'),
         onAction: () => store.setTaskArchived(t, false),
       );
     case 'delete':
@@ -627,7 +647,9 @@ Future<String?> _taskActionSheet(
                       IconBtn(
                         icon: p == 4 ? Icons.outlined_flag : Icons.flag,
                         color: priorityColors[p] ?? c.faint,
-                        tooltip: p == 4 ? tr('No priority') : 'Priority $p',
+                        tooltip: p == 4
+                            ? tr('No priority')
+                            : tr('Priority {{n}}', {'n': p}),
                         active: t.priority == p,
                         onTap: () => Navigator.pop(ctx, 'p$p'),
                       ),
@@ -649,7 +671,11 @@ Future<String?> _taskActionSheet(
                 row('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
               row('move', Icons.drive_file_move_outline, tr('Move to…')),
               if (_onBoard(store, t))
-                row('column', Icons.view_column_outlined, 'Move to column…'),
+                row(
+                  'column',
+                  Icons.view_column_outlined,
+                  tr('Move to column…'),
+                ),
               row('labels', Icons.label_outline, tr('Labels…')),
               if (store.prefs.focusEnabled && !t.isCompleted)
                 row('focus', Icons.timer_outlined, tr('Start focus')),
@@ -844,7 +870,7 @@ class _TaskTileState extends State<TaskTile> {
                     projectId: t.projectId,
                     sectionId: t.sectionId,
                     parentId: t.id,
-                    hint: 'Add a subtask…',
+                    hint: tr('Add a subtask…'),
                     autofocus: true,
                     dense: true,
                     onClose: () => setState(() => _adding = false),
@@ -1974,8 +2000,8 @@ Future<void> moveToColumn(BuildContext context, Task t) async {
             .name;
   toast(
     context,
-    'Moved to $name',
-    action: 'Undo',
+    tr('Moved to {{name}}', {'name': name}),
+    action: tr('Undo'),
     onAction: () => store.restoreSnapshots(before),
   );
 }

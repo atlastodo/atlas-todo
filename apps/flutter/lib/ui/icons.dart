@@ -103,7 +103,7 @@ class IconChoice extends StatelessWidget {
           Semantics(
             button: true,
             selected: e.key == value,
-            label: 'Icon ${e.key}',
+            label: tr('Icon {{name}}', {'name': e.key}),
             child: InkWell(
               key: ValueKey('icon-${e.key}'),
               borderRadius: BorderRadius.circular(8),

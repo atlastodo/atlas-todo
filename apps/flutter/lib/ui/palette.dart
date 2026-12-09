@@ -48,7 +48,7 @@ Future<void> showCompose(
           labelId: labelId,
           defaultDue: defaultDue,
           autofocus: true,
-          hint: 'e.g. Call the dentist tomorrow 9am p2 #Home',
+          hint: tr('e.g. Call the dentist tomorrow 9am p2 #Home'),
           onClose: () => Navigator.pop(ctx),
           onCreated: (t) => addedToast(context, t),
         ),
@@ -133,7 +133,7 @@ Future<void> showCompose(
               defaultDue: defaultDue,
               sheet: true,
               autofocus: true,
-              hint: 'e.g. Call the dentist tomorrow 9am p2 #Home',
+              hint: tr('e.g. Call the dentist tomorrow 9am p2 #Home'),
               onDraftChanged: (d) => draft = d,
               onClose: () => Navigator.maybePop(ctx),
               onCreated: (t) {
@@ -343,7 +343,7 @@ class _PaletteState extends State<_Palette> {
               iconFor(h.icon),
               h.name,
               (ctx) => openHabit(ctx, h),
-              hint: 'Routine',
+              hint: tr('Routine'),
               color: hex(h.color),
               keywords: '${h.name} habit group routine',
             )
@@ -380,12 +380,12 @@ class _PaletteState extends State<_Palette> {
         (ctx) => showCompose(ctx),
         hint: phone ? null : 'Q',
       ),
-      _Command(Icons.dark_mode_outlined, 'Toggle dark mode', (_) {
+      _Command(Icons.dark_mode_outlined, tr('Toggle dark mode'), (_) {
         final dark = Theme.of(context).brightness == Brightness.dark;
         store.setPrefs(
           (p) => p.themeMode = dark ? ThemeMode.light : ThemeMode.dark,
         );
-      }, hint: 'Command'),
+      }, hint: tr('Command')),
       // N-10: no keyboard hints on phones.
       if (!phone)
         _Command(
@@ -537,18 +537,21 @@ class _PaletteState extends State<_Palette> {
 List<(String, List<(String, String)>)> get shortcutGroups =>
     <(String, List<(String, String)>)>[
       (
-        'Global',
+        tr('Global'),
         [
           ('Ctrl K', tr('Command palette')),
           ('/', tr('Search')),
-          ('?', 'This help'),
+          ('?', tr('This help')),
           ('H', tr('Habits')),
           ('Q  A', tr('Add a task')),
         ],
       ),
       (
         tr('Navigation'),
-        [('J  K', 'Next / previous task'), ('O  Enter', 'Open the task')],
+        [
+          ('J  K', tr('Next / previous task')),
+          ('O  Enter', tr('Open the task')),
+        ],
       ),
       (
         tr('Task actions'),
@@ -560,16 +563,16 @@ List<(String, List<(String, String)>)> get shortcutGroups =>
         ],
       ),
       (
-        'Clipboard',
+        tr('Clipboard'),
         [
-          ('Ctrl C', 'Copy tasks'),
-          ('Ctrl X', 'Cut tasks'),
-          ('Ctrl D', 'Duplicate tasks'),
+          ('Ctrl C', tr('Copy tasks')),
+          ('Ctrl X', tr('Cut tasks')),
+          ('Ctrl D', tr('Duplicate tasks')),
         ],
       ),
       (
-        'Selection',
-        [('Ctrl A', tr('Select all')), ('Esc', 'Clear the selection')],
+        tr('Selection'),
+        [('Ctrl A', tr('Select all')), ('Esc', tr('Clear the selection'))],
       ),
       (tr('History'), [('Ctrl Z', tr('Undo')), ('Ctrl ⇧ Z', tr('Redo'))]),
     ];

@@ -992,7 +992,7 @@ class AppStore extends ChangeNotifier {
 
   String breadcrumb(Task t) {
     final p = project(t.projectId);
-    if (p == null) return 'Inbox';
+    if (p == null) return tr('Inbox');
     final s = section(t.sectionId);
     return s == null ? p.name : '${p.name} › ${s.name}';
   }
@@ -1349,7 +1349,7 @@ class AppStore extends ChangeNotifier {
 
   Task duplicateTask(Task t) {
     final copy = addTask(
-      title: '${t.title} (copy)',
+      title: tr('{{title}} (copy)', {'title': t.title}),
       notes: t.notes,
       projectId: t.projectId,
       sectionId: t.sectionId,

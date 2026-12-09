@@ -1,6 +1,7 @@
 // Countdown maths on absolute instants (todo-core's countdown.ts): a physical duration, so time
 // zones and DST never stretch it.
 
+import 'strings.dart';
 import 'zoned_time.dart';
 
 const _minute = 60000, _hour = 60 * _minute, _day = 24 * _hour;
@@ -27,8 +28,8 @@ class Countdown {
       : '${seconds}s';
 
   String get label => remaining == 0
-      ? 'Due now'
-      : (overdue ? 'Overdue by $magnitude' : magnitude);
+      ? tr('Due now')
+      : (overdue ? tr('Overdue by {{time}}', {'time': magnitude}) : magnitude);
 }
 
 Countdown countdownTo(int target, int now) {
@@ -53,9 +54,9 @@ String presetId(CountdownPreset p) => switch (p) {
 };
 
 String presetLabel(CountdownPreset p) => switch (p) {
-  CountdownPreset.weekend => 'The weekend',
-  CountdownPreset.monthEnd => 'End of the month',
-  CountdownPreset.yearEnd => 'End of the year',
+  CountdownPreset.weekend => tr('The weekend'),
+  CountdownPreset.monthEnd => tr('End of the month'),
+  CountdownPreset.yearEnd => tr('End of the year'),
 };
 
 /// Strictly future: the coming Saturday 00:00 (a week on, on a Saturday), the 1st of next month, or

@@ -40,10 +40,10 @@ enum SettingsSection {
 }
 
 Map<SettingsSection, (IconData, String)> get _sectionInfo => {
-  SettingsSection.account: (Icons.cloud_outlined, 'Account & sync'),
+  SettingsSection.account: (Icons.cloud_outlined, tr('Account & sync')),
   SettingsSection.appearance: (Icons.palette_outlined, tr('Appearance')),
-  SettingsSection.sidebar: (Icons.menu, 'Sidebar'),
-  SettingsSection.tasks: (Icons.swipe_outlined, 'Tasks & gestures'),
+  SettingsSection.sidebar: (Icons.menu, tr('Sidebar')),
+  SettingsSection.tasks: (Icons.swipe_outlined, tr('Tasks & gestures')),
   SettingsSection.calendar: (Icons.schedule, tr('Calendar & time')),
   SettingsSection.notifications: (
     Icons.notifications_none,
@@ -311,11 +311,11 @@ class _Card extends StatelessWidget {
 }
 
 Map<TaskSwipeAction, String> get _swipeLabels => {
-  TaskSwipeAction.indent: 'Indent / outdent',
+  TaskSwipeAction.indent: tr('Indent / outdent'),
   TaskSwipeAction.complete: tr('Complete'),
   TaskSwipeAction.schedule: tr('Reschedule'),
   TaskSwipeAction.delete: tr('Delete'),
-  TaskSwipeAction.none: 'Nothing',
+  TaskSwipeAction.none: tr('Nothing'),
 };
 
 class _SectionBody extends StatelessWidget {
@@ -448,7 +448,7 @@ class _SectionBody extends StatelessWidget {
               (on) => store.setPrefs(
                 (x) => on ? x.hiddenNav.remove(key) : x.hiddenNav.add(key),
               ),
-              semanticLabel: '$label in menu',
+              semanticLabel: tr('{{name}} in menu', {'name': label}),
             ),
         ]);
       case SettingsSection.tasks:
@@ -460,7 +460,7 @@ class _SectionBody extends StatelessWidget {
               'upcoming': tr('Upcoming'),
               'inbox': tr('Inbox'),
               'all': tr('All tasks'),
-              'last': 'Last visited',
+              'last': tr('Last visited'),
             }, (v) => store.setPrefs((x) => x.defaultView = v)),
             description: tr('Where the app opens.'),
           ),
@@ -484,11 +484,9 @@ class _SectionBody extends StatelessWidget {
           ),
           _Row(
             tr('Undo toast'),
-            dropdown(p.toastSeconds, const {
-              3: '3 seconds',
-              4: '4 seconds',
-              6: '6 seconds',
-              10: '10 seconds',
+            dropdown(p.toastSeconds, {
+              for (final s in const [3, 4, 6, 10])
+                s: trn('{{count}} second', '{{count}} seconds', s),
             }, (v) => store.setPrefs((x) => x.toastSeconds = v)),
             description: tr('How long Undo stays available.'),
           ),
@@ -515,7 +513,11 @@ class _SectionBody extends StatelessWidget {
             tr('Week starts on'),
             Segmented<int>(
               value: p.weekStartsOn,
-              options: const [(1, 'Monday'), (0, 'Sunday'), (6, 'Saturday')],
+              options: [
+                (1, weekdaysLongSun0[1]),
+                (0, weekdaysLongSun0[0]),
+                (6, weekdaysLongSun0[6]),
+              ],
               onChanged: (v) => store.setPrefs((x) => x.weekStartsOn = v),
             ),
           ),
@@ -528,9 +530,11 @@ class _SectionBody extends StatelessWidget {
           _Row(
             tr('Time format'),
             dropdown(p.timeFormat, {
-              'auto': 'Auto (${formatTime(_sample)})',
-              '24h': '24-hour',
-              '12h': '12-hour',
+              'auto': tr('Auto ({{example}})', {
+                'example': formatTime(_sample),
+              }),
+              '24h': tr('24-hour'),
+              '12h': tr('12-hour'),
             }, (v) => store.setPrefs((x) => x.timeFormat = v)),
             description: tr('Auto follows the device clock.'),
           ),
@@ -543,7 +547,10 @@ class _SectionBody extends StatelessWidget {
                 ('medium', tr('Medium')),
                 ('long', tr('Long')),
               ])
-                k: '$label (${formatDateStyled(_sample, style: k)})',
+                k: tr('{{name}} ({{example}})', {
+                  'name': label,
+                  'example': formatDateStyled(_sample, style: k),
+                }),
             }, (v) => store.setPrefs((x) => x.dateFormat = v)),
             description: tr(
               'How full dates are written. Auto follows the region.',
@@ -552,7 +559,7 @@ class _SectionBody extends StatelessWidget {
           _Row(
             tr('Region format'),
             dropdown(p.region, {
-              '': 'App default',
+              '': tr('App default'),
               for (final (tag, label) in regionOptions) tag: label,
             }, (v) => store.setPrefs((x) => x.region = v)),
             description: tr(
@@ -574,7 +581,9 @@ class _SectionBody extends StatelessWidget {
               },
               child: Text(
                 p.timezone.isEmpty
-                    ? 'Device (${store.deviceZone ?? 'local'})'
+                    ? tr('Device ({{zone}})', {
+                        'zone': store.deviceZone ?? tr('local'),
+                      })
                     : p.timezone,
               ),
             ),
@@ -652,7 +661,7 @@ class _SectionBody extends StatelessWidget {
                     (x, v) => x.pomodoroLongBreakMin = v,
                   ),
                   (
-                    'Long break every (focus sessions)',
+                    tr('Long break every (focus sessions)'),
                     p.pomodoroLongBreakEvery,
                     (x, v) => x.pomodoroLongBreakEvery = v.toInt(),
                   ),
@@ -664,7 +673,7 @@ class _SectionBody extends StatelessWidget {
                   children: [
                     IconBtn(
                       icon: Icons.remove,
-                      tooltip: 'Less: $label',
+                      tooltip: tr('Less: {{name}}', {'name': label}),
                       onTap: get > 1
                           ? () => store.setPrefs((x) => set(x, get - 1))
                           : null,
@@ -675,7 +684,7 @@ class _SectionBody extends StatelessWidget {
                     ),
                     IconBtn(
                       icon: Icons.add,
-                      tooltip: 'More: $label',
+                      tooltip: tr('More: {{name}}', {'name': label}),
                       onTap: get < 180
                           ? () => store.setPrefs((x) => set(x, get + 1))
                           : null,
@@ -715,7 +724,7 @@ class _SectionBody extends StatelessWidget {
                   final name = await promptText(
                     context,
                     title: tr('New label'),
-                    hint: 'Label name',
+                    hint: tr('Label name'),
                     action: tr('Add'),
                   );
                   if (name != null && name.trim().isNotEmpty) {
@@ -808,10 +817,12 @@ class _SectionBody extends StatelessWidget {
         ]);
       case SettingsSection.about:
         return _Card([
-          const _Row(
+          _Row(
             'Atlas Todo',
-            SizedBox(),
-            description: 'Local-first: your data stays on this device unless you sign in to sync.',
+            const SizedBox(),
+            description: tr(
+              'Local-first: your data stays on this device unless you sign in to sync.',
+            ),
           ),
           // SE-8: the running build's version, to tell which build a device or server runs.
           _Row(tr('Version'), const AppVersion()),
@@ -857,7 +868,9 @@ class _SectionBody extends StatelessWidget {
     final json = serializeBundle(exportBundle(store));
     final name = bundleFilename(store.now);
     if (await fileIo.saveText(name, json)) {
-      if (context.mounted) toast(context, 'Exported to $name');
+      if (context.mounted) {
+        toast(context, tr('Exported to {{name}}', {'name': name}));
+      }
       return true;
     }
     if (!context.mounted) return false;
@@ -905,7 +918,7 @@ class _SectionBody extends StatelessWidget {
       final pw = await promptText(
         context,
         title: tr('Confirm your password'),
-        hint: 'Account password',
+        hint: tr('Account password'),
         action: tr('Export'),
         obscure: true,
       );
@@ -999,7 +1012,7 @@ class _SectionBody extends StatelessWidget {
       final n = importBundle(store, parseBundle(text));
       toast(
         context,
-        n == 1 ? 'Imported 1 item' : 'Imported $n items',
+        trn('Imported {{count}} item', 'Imported {{count}} items', n),
         action: n > 0 ? tr('Undo') : null,
         onAction: n > 0 ? () => store.undo() : null,
       );
@@ -1080,8 +1093,12 @@ class _LabelRow extends StatelessWidget {
             onTap: () async {
               if (await confirm(
                 context,
-                title: 'Delete “${label.name}”?',
-                message: 'It is removed from $count open tasks.',
+                title: tr('Delete “{{name}}”?', {'name': label.name}),
+                message: trn(
+                  'It is removed from {{count}} open task.',
+                  'It is removed from {{count}} open tasks.',
+                  count,
+                ),
               )) {
                 store.deleteLabel(label);
               }
@@ -1135,7 +1152,11 @@ Future<String?> pickTimeZone(
                       if (q.isEmpty)
                         ListTile(
                           title: Text(
-                            'Follow the device${device == null ? '' : ' ($device)'}',
+                            device == null
+                                ? tr('Follow the device')
+                                : tr('Follow the device ({{zone}})', {
+                                    'zone': device,
+                                  }),
                           ),
                           selected: current.isEmpty,
                           onTap: () => Navigator.pop(ctx, ''),
@@ -1208,10 +1229,15 @@ class _DeleteAllDialogState extends State<_DeleteAllDialog> {
   Widget build(BuildContext context) {
     final c = context.c;
     final armed = _typed.text.trim() == 'DELETE';
-    String n(int k, String one) => k == 1 ? '1 $one' : '$k ${one}s';
-    final what =
-        '${n(widget.tasks, 'task')}, ${n(widget.projects, 'project')} and '
-        '${n(widget.habits, 'habit')}';
+    final counts = {
+      'tasks': trn('{{count}} task', '{{count}} tasks', widget.tasks),
+      'projects': trn(
+        '{{count}} project',
+        '{{count}} projects',
+        widget.projects,
+      ),
+      'habits': trn('{{count}} habit', '{{count}} habits', widget.habits),
+    };
     return AlertDialog(
       key: const ValueKey('delete-all-dialog'),
       title: Text(tr('Delete everything?')),
@@ -1223,9 +1249,14 @@ class _DeleteAllDialogState extends State<_DeleteAllDialog> {
           children: [
             Text(
               widget.everywhere
-                  ? '$what are deleted on every device signed in to your account, and on the '
-                        'server, through sync.'
-                  : '$what are deleted on this device.',
+                  ? tr(
+                      '{{tasks}}, {{projects}} and {{habits}} are deleted on every device signed in to your account, and on the server, through sync.',
+                      counts,
+                    )
+                  : tr(
+                      '{{tasks}}, {{projects}} and {{habits}} are deleted on this device.',
+                      counts,
+                    ),
             ),
             const SizedBox(height: 12),
             CheckboxListTile(

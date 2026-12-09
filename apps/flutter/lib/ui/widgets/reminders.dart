@@ -19,7 +19,7 @@ import 'sheet.dart';
 List<(int, String)> get _offsets => [
   (7 * 24 * 60, tr('1 week before')),
   (24 * 60, tr('1 day before')),
-  (10, '10 min before'),
+  (10, tr('{{count}} min before', {'count': 10})),
 ];
 
 /// The instant the reminder picker starts on: the reminder's own if ahead, else 09:00 on an
@@ -51,13 +51,13 @@ class TaskReminderBox extends StatelessWidget {
       initialDate: start,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      helpText: 'Remind me on',
+      helpText: tr('Remind me on'),
     );
     if (day == null || !context.mounted) return;
     final tm = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(start),
-      helpText: 'Remind me at',
+      helpText: tr('Remind me at'),
     );
     if (tm == null) return;
     store.setReminder(
@@ -115,7 +115,7 @@ class TaskReminderBox extends StatelessWidget {
                           r == null
                               ? tr('Add reminder')
                               : at == null
-                              ? 'When a due date is set'
+                              ? tr('When a due date is set')
                               : '${formatDateLong(at)}, ${formatTime(at)}',
                           style: TextStyle(color: r == null ? c.faint : null),
                           overflow: TextOverflow.ellipsis,
@@ -301,7 +301,7 @@ class _PermissionsSheetState extends State<_PermissionsSheet>
               'perm-notify',
               Icons.notifications_off_outlined,
               tr('Notifications'),
-              'Not available here: reminders show while Atlas is open.',
+              tr('Not available here: reminders show while Atlas is open.'),
               null,
               null,
             )
@@ -311,8 +311,8 @@ class _PermissionsSheetState extends State<_PermissionsSheet>
               Icons.notifications_outlined,
               tr('Notifications'),
               perm == NotifyPermission.granted
-                  ? 'Allowed.'
-                  : 'Needed to show reminders.',
+                  ? tr('Allowed.')
+                  : tr('Needed to show reminders.'),
               perm == null ? null : perm == NotifyPermission.granted,
               () async {
                 await widget.notifier.requestPermission();
@@ -325,8 +325,10 @@ class _PermissionsSheetState extends State<_PermissionsSheet>
               Icons.alarm,
               tr('Alarms & reminders'),
               _exact!
-                  ? 'Allowed: reminders arrive on the minute.'
-                  : 'Without it, Android may deliver reminders minutes late.',
+                  ? tr('Allowed: reminders arrive on the minute.')
+                  : tr(
+                      'Without it, Android may deliver reminders minutes late.',
+                    ),
               _exact,
               () async {
                 await widget.notifier.requestExactAlarms();

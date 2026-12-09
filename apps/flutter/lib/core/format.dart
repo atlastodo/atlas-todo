@@ -1,11 +1,14 @@
-// Display formatting (English), the role packages/todo-core/src/format.ts plays with `Intl`.
+// Display formatting (in the app's language, L10N-2), the role packages/todo-core/src/format.ts plays with `Intl`.
 
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/date_symbols.dart';
 import 'package:intl/intl.dart';
+
+import 'strings.dart';
 
 import 'zoned_time.dart';
 
-const monthsShort = [
+const _monthsShortEn = [
   'Jan',
   'Feb',
   'Mar',
@@ -19,7 +22,7 @@ const monthsShort = [
   'Nov',
   'Dec',
 ];
-const monthsLong = [
+const _monthsLongEn = [
   'January',
   'February',
   'March',
@@ -33,8 +36,8 @@ const monthsLong = [
   'November',
   'December',
 ];
-const weekdaysShortSun0 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const weekdaysLongSun0 = [
+const _weekdaysShortEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const _weekdaysLongEn = [
   'Sunday',
   'Monday',
   'Tuesday',
@@ -43,6 +46,35 @@ const weekdaysLongSun0 = [
   'Friday',
   'Saturday',
 ];
+
+/// L10N-2: month and weekday names in the app's language (intl's tables; English as written here).
+DateSymbols? _symbols() {
+  final lang = Strings.language;
+  if (lang == 'en') return null;
+  _locale(lang);
+  return dateTimeSymbolMap()[lang];
+}
+
+String _bare(String s) => s.endsWith('.') ? s.substring(0, s.length - 1) : s;
+
+/// Jan … Dec, in the app's language.
+List<String> get monthsShort =>
+    _symbols()?.STANDALONESHORTMONTHS.map(_bare).toList() ?? _monthsShortEn;
+
+/// January … December, in the app's language.
+List<String> get monthsLong =>
+    _symbols()?.STANDALONEMONTHS.map(_cap).toList() ?? _monthsLongEn;
+
+/// Sun … Sat, in the app's language.
+List<String> get weekdaysShortSun0 =>
+    _symbols()?.STANDALONESHORTWEEKDAYS.map((d) => _cap(_bare(d))).toList() ??
+    _weekdaysShortEn;
+
+/// Sunday … Saturday, in the app's language.
+List<String> get weekdaysLongSun0 =>
+    _symbols()?.STANDALONEWEEKDAYS.map(_cap).toList() ?? _weekdaysLongEn;
+
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// Whether times render as 24h ("14:00") or 12h ("2:00 PM"). Set from preferences (Time format:
 /// Auto follows the device clock).
@@ -143,11 +175,11 @@ String formatDueRelative(int ms, int now, {TimeZoneRules? zone}) {
   final p = zonedParts(ms, zone);
   final String date;
   if (off == 0) {
-    date = 'Today';
+    date = tr('Today');
   } else if (off == 1) {
-    date = 'Tomorrow';
+    date = tr('Tomorrow');
   } else if (off == -1) {
-    date = 'Yesterday';
+    date = tr('Yesterday');
   } else if (off > 1 && off < 7) {
     date = weekdaysLongSun0[p.weekday];
   } else {
@@ -180,7 +212,7 @@ String formatDayHeading(int ms, int now, {TimeZoneRules? zone}) {
   final off = dayOffset(ms, now, zone);
   final base =
       '${weekdaysShortSun0[p.weekday]} ${p.day} ${monthsShort[p.month]}';
-  if (off == 0) return 'Today · $base';
-  if (off == 1) return 'Tomorrow · $base';
+  if (off == 0) return '${tr('Today')} · $base';
+  if (off == 1) return '${tr('Tomorrow')} · $base';
   return base;
 }

@@ -2,6 +2,7 @@
 // duplicateSection.ts and sectionOps.ts. The original plans field writes; this port has plain
 // objects, so a plan is the new objects themselves. Pure given `mkId` and `now`.
 
+import 'strings.dart';
 import '../data/models.dart';
 
 typedef ProjectCopy = ({
@@ -70,7 +71,7 @@ ProjectCopy planProjectDuplicate(
 }) {
   final copy = Project(
     id: mkId(),
-    name: '${project.name} (copy)',
+    name: tr('{{title}} (copy)', {'title': project.name}),
     color: project.color,
     view: project.view,
     sortOrder: now.toDouble(),
@@ -109,7 +110,7 @@ SectionCopy planSectionDuplicate(
   final copy = Section(
     id: mkId(),
     projectId: section.projectId,
-    name: '${section.name} (copy)',
+    name: tr('{{title}} (copy)', {'title': section.name}),
     sortOrder: now.toDouble(),
   );
   final open = tasks

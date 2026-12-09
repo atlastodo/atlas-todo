@@ -102,8 +102,8 @@ class _AppShellState extends State<AppShell> {
       if (ctx == null || !ctx.mounted) return;
       toast(
         ctx,
-        'Reminder: ${t.title}',
-        action: 'Open',
+        tr('Reminder: {{title}}', {'title': t.title}),
+        action: tr('Open'),
         onAction: () => _openTask(t),
       );
     };
@@ -134,7 +134,10 @@ class _AppShellState extends State<AppShell> {
           key: const ValueKey('timezone-prompt'),
           title: Text(tr('Timezone changed')),
           content: Text(
-            'Your device moved from $from to $to. Reschedule your tasks so their times stay the same on the clock?',
+            tr(
+              'Your device moved from {{from}} to {{to}}. Reschedule your tasks so their times stay the same on the clock?',
+              {'from': from, 'to': to},
+            ),
           ),
           actions: [
             TextButton(
@@ -388,7 +391,7 @@ class _AppShellState extends State<AppShell> {
           (k == LogicalKeyboardKey.keyC ||
               k == LogicalKeyboardKey.keyX ||
               k == LogicalKeyboardKey.keyD)) {
-        final n = targets.length == 1 ? '1 task' : '${targets.length} tasks';
+        final n = targets.length;
         if (k == LogicalKeyboardKey.keyC) {
           copyTasks(ctx, targets);
         } else if (k == LogicalKeyboardKey.keyX) {
@@ -398,8 +401,8 @@ class _AppShellState extends State<AppShell> {
             if (ctx.mounted) {
               toast(
                 ctx,
-                'Cut $n',
-                action: 'Undo',
+                trn('Cut {{count}} task', 'Cut {{count}} tasks', n),
+                action: tr('Undo'),
                 onAction: () => store.restoreTasks(removed),
               );
             }
@@ -409,8 +412,8 @@ class _AppShellState extends State<AppShell> {
           _selection.clear();
           toast(
             ctx,
-            'Duplicated $n',
-            action: 'Undo',
+            trn('Duplicated {{count}} task', 'Duplicated {{count}} tasks', n),
+            action: tr('Undo'),
             onAction: () => store.removeTasks(copies),
           );
         }
@@ -798,7 +801,9 @@ class Sidebar extends StatelessWidget {
                     icon: collapsed
                         ? Icons.keyboard_double_arrow_right
                         : Icons.keyboard_double_arrow_left,
-                    tooltip: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+                    tooltip: collapsed
+                        ? tr('Expand sidebar')
+                        : tr('Collapse sidebar'),
                     onTap:
                         onToggle ??
                         () => store.setPrefs(

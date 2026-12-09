@@ -32,7 +32,7 @@ String actorName(AppStore store, String id) =>
 String describeActivity(AppStore store, Activity a, {bool inTask = false}) {
   final task = a.taskId.isEmpty ? null : store.task(a.taskId);
   final name = inTask
-      ? 'this task'
+      ? tr('this task')
       : (task == null ? tr('a task') : '“${task.title}”');
   String date(String? v) {
     final ms = int.tryParse(v ?? '');
@@ -42,47 +42,62 @@ String describeActivity(AppStore store, Activity a, {bool inTask = false}) {
   String place(String? v) {
     final p = decodePlace(v);
     if (p == null || p.projectId == null) return tr('Inbox');
-    final proj = store.project(p.projectId)?.name ?? 'a project';
+    final proj = store.project(p.projectId)?.name ?? tr('a project');
     final sec = p.sectionId == null
         ? null
         : store.sections.where((s) => s.id == p.sectionId).firstOrNull?.name;
     return sec == null ? proj : '$proj / $sec';
   }
 
+  final v = {'task': name, 'from': a.from ?? '', 'to': a.to ?? ''};
   return switch (a.kind) {
-    'status' => a.to == 'completed' ? 'completed $name' : 'reopened $name',
+    'status' =>
+      a.to == 'completed'
+          ? tr('completed {{task}}', v)
+          : tr('reopened {{task}}', v),
     'due' =>
       a.to == null
-          ? 'cleared the due date of $name'
-          : 'set the due date of $name to ${date(a.to)}',
+          ? tr('cleared the due date of {{task}}', v)
+          : tr('set the due date of {{task}} to {{date}}', {
+              ...v,
+              'date': date(a.to),
+            }),
     'start' =>
       a.to == null
-          ? 'cleared the start date of $name'
-          : 'set the start date of $name to ${date(a.to)}',
-    'priority' =>
-      'set the priority of $name to ${a.to == '4' ? 'none' : 'P${a.to}'}',
+          ? tr('cleared the start date of {{task}}', v)
+          : tr('set the start date of {{task}} to {{date}}', {
+              ...v,
+              'date': date(a.to),
+            }),
+    'priority' => tr('set the priority of {{task}} to {{priority}}', {
+      ...v,
+      'priority': a.to == '4' ? tr('none') : 'P${a.to}',
+    }),
     'labels' => () {
       final names = [
         for (final id in decodeLabels(a.to)) store.label(id)?.name ?? '?',
       ];
-      return 'changed the labels of $name to ${names.isEmpty ? tr('no labels') : names.join(', ')}';
+      return tr('changed the labels of {{task}} to {{labels}}', {
+        ...v,
+        'labels': names.isEmpty ? tr('no labels') : names.join(', '),
+      });
     }(),
-    'title' => 'renamed “${a.from}” to “${a.to}”',
-    'description' => 'edited the description of $name',
-    'move' => 'moved $name to ${place(a.to)}',
-    'created' => 'created $name',
-    'deleted' => 'deleted $name',
-    'restored' => 'restored $name',
-    'project_renamed' => 'renamed the project “${a.from}” to “${a.to}”',
-    'project_archived' => 'archived the project “${a.to}”',
-    'project_unarchived' => 'unarchived the project “${a.to}”',
-    'project_deleted' => 'deleted the project “${a.to}”',
-    'project_restored' => 'restored the project “${a.to}”',
-    'section_renamed' => 'renamed the section “${a.from}” to “${a.to}”',
-    'section_archived' => 'archived the section “${a.to}”',
-    'section_unarchived' => 'unarchived the section “${a.to}”',
-    'section_deleted' => 'deleted the section “${a.to}”',
-    'section_restored' => 'restored the section “${a.to}”',
+    'title' => tr('renamed “{{from}}” to “{{to}}”', v),
+    'description' => tr('edited the description of {{task}}', v),
+    'move' => tr('moved {{task}} to {{place}}', {...v, 'place': place(a.to)}),
+    'created' => tr('created {{task}}', v),
+    'deleted' => tr('deleted {{task}}', v),
+    'restored' => tr('restored {{task}}', v),
+    'project_renamed' => tr('renamed the project “{{from}}” to “{{to}}”', v),
+    'project_archived' => tr('archived the project “{{to}}”', v),
+    'project_unarchived' => tr('unarchived the project “{{to}}”', v),
+    'project_deleted' => tr('deleted the project “{{to}}”', v),
+    'project_restored' => tr('restored the project “{{to}}”', v),
+    'section_renamed' => tr('renamed the section “{{from}}” to “{{to}}”', v),
+    'section_archived' => tr('archived the section “{{to}}”', v),
+    'section_unarchived' => tr('unarchived the section “{{to}}”', v),
+    'section_deleted' => tr('deleted the section “{{to}}”', v),
+    'section_restored' => tr('restored the section “{{to}}”', v),
     _ => a.kind,
   };
 }
@@ -90,8 +105,8 @@ String describeActivity(AppStore store, Activity a, {bool inTask = false}) {
 String _when(int at, int now) {
   final day = startOfDay(at), today = startOfDay(now);
   final time = formatTime(at);
-  if (day == today) return 'Today $time';
-  if (day == addDays(today, -1)) return 'Yesterday $time';
+  if (day == today) return '${tr('Today')} $time';
+  if (day == addDays(today, -1)) return '${tr('Yesterday')} $time';
   return '${formatDateLong(at)} $time';
 }
 
@@ -137,7 +152,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
         PageHeader(
           title: project == null
               ? tr('Activity')
-              : 'Activity · ${project.name}',
+              : '${tr('Activity')} · ${project.name}',
         ),
         Expanded(
           child: ListView(
@@ -210,8 +225,10 @@ class _FeedRow extends StatelessWidget {
     final sentence = a != null
         ? describeActivity(store, a, inTask: inTask)
         : inTask
-        ? 'commented'
-        : 'commented on ${task == null ? tr('a task') : '“${task.title}”'}';
+        ? tr('commented')
+        : tr('commented on {{task}}', {
+            'task': task == null ? tr('a task') : '“${task.title}”',
+          });
     return InkWell(
       key: ValueKey('feed-${item.id}'),
       onTap: inTask || task == null || task.deletedAt != null

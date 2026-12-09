@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 
+import '../core/strings.dart';
 import '../sync/mapping.dart';
 import 'store.dart';
 
@@ -31,10 +32,10 @@ class BundleError implements Exception {
   /// invalid-json, invalid-bundle, not-atlas-bundle or unsupported-version.
   final String code;
   String get message => switch (code) {
-    'invalid-json' => 'The file is not JSON.',
-    'not-atlas-bundle' => 'The file is not an Atlas export.',
-    'unsupported-version' => 'The export is from a newer version.',
-    _ => 'The export is damaged.',
+    'invalid-json' => tr('The file is not JSON.'),
+    'not-atlas-bundle' => tr('The file is not an Atlas export.'),
+    'unsupported-version' => tr('The export is from a newer version.'),
+    _ => tr('The export is damaged.'),
   };
   @override
   String toString() => 'BundleError($code)';

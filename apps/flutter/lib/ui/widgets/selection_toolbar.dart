@@ -101,7 +101,11 @@ class SelectionToolbar extends StatelessWidget {
                             color: priorityColors[p] ?? c.faint,
                           ),
                           const SizedBox(width: 10),
-                          Text(p == 4 ? tr('No priority') : 'Priority $p'),
+                          Text(
+                            p == 4
+                                ? tr('No priority')
+                                : tr('Priority {{n}}', {'n': p}),
+                          ),
                         ],
                       ),
                     ),
@@ -173,10 +177,10 @@ class SelectionToolbar extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   sections.isNotEmpty
-                      ? '${sections.length == 1 ? '1 section' : '${sections.length} sections'} · ${tasks.length} selected'
+                      ? '${trn('{{count}} section', '{{count}} sections', sections.length)} · ${tr('{{count}} selected', {'count': tasks.length})}'
                       : none
                       ? tr('Select tasks')
-                      : '${tasks.length} selected',
+                      : tr('{{count}} selected', {'count': tasks.length}),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 if (sel.visible.isNotEmpty && sel.count < sel.visible.length)
@@ -217,7 +221,7 @@ class BulkActions {
 
   /// Read once: Undo runs after the toolbar (and its context) is gone.
   final AppStore store;
-  String get n => tasks.length == 1 ? '1 task' : '${tasks.length} tasks';
+  int get n => tasks.length;
   bool get allDone => tasks.isNotEmpty && tasks.every((t) => t.isCompleted);
 
   void _done(String msg, List<Map<String, dynamic>> before) {
@@ -236,7 +240,12 @@ class BulkActions {
     for (final t in tasks) {
       if (t.isCompleted == reopen) store.toggleTask(t);
     }
-    _done(reopen ? 'Reopened $n' : 'Completed $n', before);
+    _done(
+      reopen
+          ? trn('Reopened {{count}} task', 'Reopened {{count}} tasks', n)
+          : trn('Completed {{count}} task', 'Completed {{count}} tasks', n),
+      before,
+    );
   }
 
   Future<void> schedule() =>
@@ -249,13 +258,19 @@ class BulkActions {
     for (final t in tasks) {
       store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
     }
-    if (context.mounted) _done('Moved $n', before);
+    if (context.mounted) {
+      _done(trn('Moved {{count}} task', 'Moved {{count}} tasks', n), before);
+    }
   }
 
   Future<void> labels() => editLabels(context, tasks).then((_) => sel.clear());
 
   void priority(int p) => _done(
-    'Priority set for $n',
+    trn(
+      'Priority set for {{count}} task',
+      'Priority set for {{count}} tasks',
+      n,
+    ),
     store.bulkEdit(tasks, (t) => t.priority = p),
   );
 
@@ -269,8 +284,8 @@ class BulkActions {
     sel.clear();
     toast(
       context,
-      'Duplicated $n',
-      action: 'Undo',
+      trn('Duplicated {{count}} task', 'Duplicated {{count}} tasks', n),
+      action: tr('Undo'),
       onAction: () => store.removeTasks(copies),
     );
   }
@@ -287,11 +302,12 @@ class BulkActions {
   }
 
   String _what(List<Section> sections, List<Task> others) {
-    final s = sections.length == 1
-        ? '1 section'
-        : '${sections.length} sections';
+    final s = trn('{{count}} section', '{{count}} sections', sections.length);
     if (others.isEmpty) return s;
-    return '$s and ${others.length == 1 ? '1 task' : '${others.length} tasks'}';
+    return tr('{{sections}} and {{tasks}}', {
+      'sections': s,
+      'tasks': trn('{{count}} task', '{{count}} tasks', others.length),
+    });
   }
 
   void _sectionsDone(String msg) {
@@ -309,7 +325,9 @@ class BulkActions {
     for (final t in others) {
       store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
     }
-    if (context.mounted) _sectionsDone('Moved ${_what(sections, others)}');
+    if (context.mounted) {
+      _sectionsDone(tr('Moved {{what}}', {'what': _what(sections, others)}));
+    }
   }
 
   void archiveSections(List<Section> sections) {
@@ -320,7 +338,7 @@ class BulkActions {
     for (final t in others) {
       store.setTaskArchived(t, true);
     }
-    _sectionsDone('Archived ${_what(sections, others)}');
+    _sectionsDone(tr('Archived {{what}}', {'what': _what(sections, others)}));
   }
 
   void deleteSections(List<Section> sections) {
@@ -331,7 +349,7 @@ class BulkActions {
     for (final t in others) {
       if (t.deletedAt == null) store.deleteTask(t);
     }
-    _sectionsDone('Deleted ${_what(sections, others)}');
+    _sectionsDone(tr('Deleted {{what}}', {'what': _what(sections, others)}));
   }
 
   void delete() {
@@ -342,8 +360,8 @@ class BulkActions {
     sel.clear();
     toast(
       context,
-      'Deleted $n',
-      action: 'Undo',
+      trn('Deleted {{count}} task', 'Deleted {{count}} tasks', n),
+      action: tr('Undo'),
       onAction: () => store.restoreTasks(removed),
     );
   }
@@ -369,15 +387,15 @@ Future<void> showBulkMenu(
     v = await showActionSheet<String>(
       context,
       key: const ValueKey('bulk-sheet'),
-      title: '${tasks.length} selected',
+      title: tr('{{count}} selected', {'count': tasks.length}),
       actions: [
         SheetAction(
           'toggle',
           b.allDone ? Icons.undo : Icons.check_circle_outline,
           b.allDone ? tr('Reopen') : tr('Complete'),
         ),
-        SheetAction('schedule', Icons.edit_calendar_outlined, 'Schedule…'),
-        SheetAction('priority', Icons.flag_outlined, 'Priority…'),
+        SheetAction('schedule', Icons.edit_calendar_outlined, tr('Schedule…')),
+        SheetAction('priority', Icons.flag_outlined, tr('Priority…')),
         SheetAction('move', Icons.drive_file_move_outline, tr('Move to…')),
         SheetAction('labels', Icons.label_outline, tr('Labels…')),
         SheetAction('copy', Icons.content_copy_outlined, tr('Copy')),
@@ -453,7 +471,7 @@ Future<String?> _bulkPopup(
         enabled: false,
         height: 32,
         child: Text(
-          '$count selected',
+          tr('{{count}} selected', {'count': count}),
           key: const ValueKey('bulk-menu-count'),
           style: TextStyle(color: c.faint, fontWeight: FontWeight.w600),
         ),
@@ -467,10 +485,10 @@ Future<String?> _bulkPopup(
         item(
           'p$p',
           p == 4 ? Icons.outlined_flag : Icons.flag,
-          p == 4 ? 'No priority' : 'Priority $p',
+          p == 4 ? tr('No priority') : tr('Priority {{n}}', {'n': p}),
           color: priorityColors[p],
         ),
-      item('schedule', Icons.edit_calendar_outlined, 'Schedule…'),
+      item('schedule', Icons.edit_calendar_outlined, tr('Schedule…')),
       item('move', Icons.drive_file_move_outline, tr('Move to…')),
       item('labels', Icons.label_outline, tr('Labels…')),
       item('copy', Icons.content_copy_outlined, tr('Copy')),

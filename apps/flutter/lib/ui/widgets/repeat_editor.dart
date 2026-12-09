@@ -57,7 +57,7 @@ class RepeatEditor extends StatelessWidget {
             chip(tr('Does not repeat'), preset == null, () => onChanged(null)),
             chip(tr('Daily'), preset == 'daily', () => onChanged('FREQ=DAILY')),
             chip(
-              'Weekdays',
+              tr('Weekdays'),
               preset == 'weekdays',
               () => onChanged('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'),
             ),
@@ -76,7 +76,7 @@ class RepeatEditor extends StatelessWidget {
               preset == 'yearly',
               () => onChanged('FREQ=YEARLY'),
             ),
-            chip('Custom…', preset == 'custom', () async {
+            chip(tr('Custom…'), preset == 'custom', () async {
               final r = await promptText(
                 context,
                 title: tr('Custom repeat'),
@@ -136,10 +136,10 @@ class RepeatEditor extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(switch (rule.freq) {
-                Freq.daily => rule.interval == 1 ? 'day' : 'days',
-                Freq.weekly => rule.interval == 1 ? 'week' : 'weeks',
-                Freq.monthly => rule.interval == 1 ? 'month' : 'months',
-                Freq.yearly => rule.interval == 1 ? 'year' : 'years',
+                Freq.daily => trn('day', 'days', rule.interval),
+                Freq.weekly => trn('week', 'weeks', rule.interval),
+                Freq.monthly => trn('month', 'months', rule.interval),
+                Freq.yearly => trn('year', 'years', rule.interval),
               }, style: TextStyle(color: c.muted)),
             ],
           ),

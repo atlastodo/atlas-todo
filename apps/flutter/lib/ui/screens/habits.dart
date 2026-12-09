@@ -19,20 +19,7 @@ import '../icons.dart';
 import '../../core/strings.dart';
 import '../widgets/sheet.dart';
 
-const _monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
+List<String> get _monthNames => monthsLong;
 List<String> get _weekdayShort => [
   tr('Sun'),
   tr('Mon'),
@@ -45,12 +32,12 @@ List<String> get _weekdayShort => [
 
 /// "4 days" for a daily habit, "2 periods" for the rest, like the original's streakDays/streakPeriods.
 String streakLabel(Habit h, int n) => h.goal == HabitGoal.daily
-    ? (n == 1 ? '1 day' : '$n days')
-    : (n == 1 ? '1 period' : '$n periods');
+    ? trn('{{count}} day', '{{count}} days', n)
+    : trn('{{count}} period', '{{count}} periods', n);
 
 String _stateLabel(CheckinState? s) => switch (s) {
-  CheckinState.done => 'done',
-  CheckinState.skip => 'skipped',
+  CheckinState.done => tr('done'),
+  CheckinState.skip => tr('skipped'),
   null => tr('not recorded'),
 };
 
@@ -60,9 +47,9 @@ void cycleWithUndo(BuildContext context, Habit h, String day) {
   final r = store.cycleCheckin(h, day);
   r.next == CheckinState.done ? Haptics.success() : Haptics.selection();
   final what = switch (r.next) {
-    CheckinState.done => 'Checked in ${h.name}',
-    CheckinState.skip => 'Skipped ${h.name}',
-    null => 'Cleared ${h.name}',
+    CheckinState.done => tr('Checked in {{name}}', {'name': h.name}),
+    CheckinState.skip => tr('Skipped {{name}}', {'name': h.name}),
+    null => tr('Cleared {{name}}', {'name': h.name}),
   };
   toast(
     context,
@@ -209,7 +196,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
         PageHeader(
           title: tr('Habits'),
           subtitle: _yesterday
-              ? 'Yesterday, ${formatDayHeadingShort(shownMs)}'
+              ? tr('Yesterday, {{date}}', {
+                  'date': formatDayHeadingShort(shownMs),
+                })
               : formatDayHeadingShort(shownMs),
           // Phones have the Add habit button right under the toggles; a second + would be noise.
           actions: [
@@ -251,7 +240,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
                       EmptyState(
                         icon: Icons.local_fire_department_outlined,
                         title: tr('No habits yet'),
-                        message: 'Add one to start a streak. Check in from the list, or back-fill the last week.',
+                        message: tr(
+                          'Add one to start a streak. Check in from the list, or back-fill the last week.',
+                        ),
                       )
                     else if (rows.isEmpty)
                       Column(
@@ -316,8 +307,15 @@ class _HabitsScreenState extends State<HabitsScreen> {
                             toast(
                               context,
                               into == null
-                                  ? 'Took ${moving.name} out of its routine'
-                                  : 'Moved ${moving.name} into ${store.habits.firstWhere((g) => g.id == into).name}',
+                                  ? tr('Took {{name}} out of its routine', {
+                                      'name': moving.name,
+                                    })
+                                  : tr('Moved {{name}} into {{routine}}', {
+                                      'name': moving.name,
+                                      'routine': store.habits
+                                          .firstWhere((g) => g.id == into)
+                                          .name,
+                                    }),
                             );
                           }
                           siblings
@@ -338,9 +336,17 @@ class _HabitsScreenState extends State<HabitsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 2, bottom: 6),
                         child: Text(
-                          offToday == 1
-                              ? "1 habit isn't scheduled ${_yesterday ? 'yesterday' : 'today'}."
-                              : "$offToday habits aren't scheduled ${_yesterday ? 'yesterday' : 'today'}.",
+                          _yesterday
+                              ? trn(
+                                  "{{count}} habit isn't scheduled yesterday.",
+                                  "{{count}} habits aren't scheduled yesterday.",
+                                  offToday,
+                                )
+                              : trn(
+                                  "{{count}} habit isn't scheduled today.",
+                                  "{{count}} habits aren't scheduled today.",
+                                  offToday,
+                                ),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: c.faint, fontSize: 13),
                         ),
@@ -360,7 +366,11 @@ class _HabitsScreenState extends State<HabitsScreen> {
                           _showArchived ? Icons.expand_less : Icons.expand_more,
                           size: 18,
                         ),
-                        label: Text('Archived (${archived.length})'),
+                        label: Text(
+                          tr('Archived ({{count}})', {
+                            'count': archived.length,
+                          }),
+                        ),
                       ),
                       if (_showArchived)
                         for (final h in archived)
@@ -427,7 +437,9 @@ class _GroupCard extends StatelessWidget {
           children: [
             IconBtn(
               icon: expanded ? Icons.expand_more : Icons.chevron_right,
-              tooltip: '${expanded ? 'Collapse' : 'Expand'} ${g.name}',
+              tooltip: expanded
+                  ? tr('Collapse {{name}}', {'name': g.name})
+                  : tr('Expand {{name}}', {'name': g.name}),
               onTap: onToggle,
             ),
             Icon(iconFor(g.icon), size: 18, color: hex(g.color)),
@@ -462,7 +474,7 @@ class _GroupCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 3),
                             Text(
-                              streak == 1 ? '1 day' : '$streak days',
+                              trn('{{count}} day', '{{count}} days', streak),
                               style: TextStyle(fontSize: 12.5, color: c.muted),
                             ),
                           ],
@@ -471,8 +483,11 @@ class _GroupCard extends StatelessWidget {
                           memberCount == 0
                               ? tr('No habits yet')
                               : today == null || today.due == 0
-                              ? 'Nothing due today'
-                              : '${today.done} of ${today.due} today',
+                              ? tr('Nothing due today')
+                              : tr('{{done}} of {{due}} today', {
+                                  'done': today.done,
+                                  'due': today.due,
+                                }),
                           style: TextStyle(fontSize: 12.5, color: c.muted),
                         ),
                       ],
@@ -482,7 +497,7 @@ class _GroupCard extends StatelessWidget {
               ),
             ),
             PopupMenuButton<String>(
-              tooltip: 'Actions for ${g.name}',
+              tooltip: tr('Actions for {{name}}', {'name': g.name}),
               icon: Icon(Icons.more_vert, color: c.faint, size: 20),
               onSelected: (v) async {
                 switch (v) {
@@ -502,8 +517,8 @@ class _GroupCard extends StatelessWidget {
                     if (context.mounted) {
                       toast(
                         context,
-                        'Archived ${g.name}',
-                        action: 'Undo',
+                        tr('Archived {{name}}', {'name': g.name}),
+                        action: tr('Undo'),
                         onAction: () => store.archiveHabit(g, false),
                       );
                     }
@@ -512,8 +527,8 @@ class _GroupCard extends StatelessWidget {
                     if (context.mounted) {
                       toast(
                         context,
-                        'Deleted ${g.name}',
-                        action: 'Undo',
+                        tr('Deleted {{name}}', {'name': g.name}),
+                        action: tr('Undo'),
                         onAction: () => store.restoreHabit(d),
                       );
                     }
@@ -591,12 +606,12 @@ class _HabitCardState extends State<_HabitCard> {
     final target = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text('Move “${habit.name}” to'),
+        title: Text(tr('Move “{{name}}” to', {'name': habit.name})),
         children: [
           if (groups.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('No groups yet. Make one with New group.'),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(tr('No groups yet. Make one with New group.')),
             ),
           for (final g in groups)
             SimpleDialogOption(
@@ -626,11 +641,12 @@ class _HabitCardState extends State<_HabitCard> {
     final shownState = states[shown];
     final streak = currentStreak(h, states, dateKeyToMs(today), wso);
     final period = currentPeriod(h, states, dateKeyToMs(shown), wso);
-    final dayWord = yesterday ? 'yesterday' : 'today';
 
     final check = Semantics(
       container: true,
-      label: 'Mark ${h.name} done $dayWord',
+      label: yesterday
+          ? tr('Mark {{name}} done yesterday', {'name': h.name})
+          : tr('Mark {{name}} done today', {'name': h.name}),
       button: true,
       excludeSemantics: true,
       child: GestureDetector(
@@ -708,7 +724,10 @@ class _HabitCardState extends State<_HabitCard> {
             ),
             if (period != null && period.target > 0)
               Text(
-                '${period.done} of ${period.target}',
+                tr('{{done}} of {{target}}', {
+                  'done': period.done,
+                  'target': period.target,
+                }),
                 style: TextStyle(fontSize: 12.5, color: c.muted),
               ),
           ],
@@ -717,7 +736,7 @@ class _HabitCardState extends State<_HabitCard> {
     );
 
     final menu = PopupMenuButton<String>(
-      tooltip: 'Actions for ${h.name}',
+      tooltip: tr('Actions for {{name}}', {'name': h.name}),
       icon: Icon(Icons.more_vert, color: c.faint, size: 20),
       onSelected: (v) async {
         switch (v) {
@@ -731,15 +750,15 @@ class _HabitCardState extends State<_HabitCard> {
             store.archiveHabit(h, true);
             toast(
               context,
-              'Archived ${h.name}',
-              action: 'Undo',
+              tr('Archived {{name}}', {'name': h.name}),
+              action: tr('Undo'),
               onAction: () => store.archiveHabit(h, false),
             );
           case 'delete':
             if (await confirm(
               context,
-              title: 'Delete “${h.name}”?',
-              message: 'Its check-ins and streaks are deleted too.',
+              title: tr('Delete “{{name}}”?', {'name': h.name}),
+              message: tr('Its check-ins and streaks are deleted too.'),
             )) {
               store.deleteHabit(h);
             }
@@ -798,7 +817,9 @@ class _HabitCardState extends State<_HabitCard> {
             icon: _steps ? Icons.checklist : Icons.checklist_outlined,
             size: 19,
             color: _steps ? c.accentText : c.faint,
-            tooltip: '${_steps ? 'Hide' : tr('Show')} steps for ${h.name}',
+            tooltip: _steps
+                ? tr('Hide steps for {{name}}', {'name': h.name})
+                : tr('Show steps for {{name}}', {'name': h.name}),
             onTap: () => setState(() => _steps = !_steps),
           );
     final stepsList = !_steps || h.steps.isEmpty
@@ -1325,7 +1346,9 @@ class _HabitEditorState extends State<HabitEditor> {
                   children: [
                     for (var i = 0; i < 7; i++)
                       Semantics(
-                        label: 'Toggle ${_weekdayShort[(wso + i) % 7]}',
+                        label: tr('Toggle {{day}}', {
+                          'day': _weekdayShort[(wso + i) % 7],
+                        }),
                         excludeSemantics: true,
                         child: FilterChip(
                           label: Text(_weekdayShort[(wso + i) % 7]),
@@ -1344,7 +1367,7 @@ class _HabitEditorState extends State<HabitEditor> {
                 Text(
                   _days.isEmpty || _days.length == 7
                       ? tr('Every day')
-                      : 'Only on the chosen days',
+                      : tr('Only on the chosen days'),
                   style: TextStyle(color: c.faint, fontSize: 12.5),
                 ),
               ],
@@ -1354,14 +1377,14 @@ class _HabitEditorState extends State<HabitEditor> {
               1,
               7,
               (v) => setState(() => _weekly = v),
-              'times a week',
+              tr('times a week'),
             ),
             HabitGoal.interval => stepper(
               _interval,
               2,
               30,
               (v) => setState(() => _interval = v),
-              'days between',
+              tr('days between'),
             ),
           },
           const SizedBox(height: 16),
@@ -1399,7 +1422,7 @@ class _HabitEditorState extends State<HabitEditor> {
                     );
                   }
                 },
-                child: Text(_reminder ?? 'Off'),
+                child: Text(_reminder ?? tr('Off')),
               ),
               if (_reminder != null)
                 IconBtn(
@@ -1417,7 +1440,7 @@ class _HabitEditorState extends State<HabitEditor> {
             maxLines: 8,
             decoration: InputDecoration(
               labelText: tr('Steps'),
-              hintText: 'One per line: cleanse, moisturize…',
+              hintText: tr('One per line: cleanse, moisturize…'),
               helperText: tr('Shown as a checklist on the card'),
             ),
           ),
@@ -1583,9 +1606,15 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       HabitGoal.daily =>
         h.days.isEmpty || h.days.length == 7
             ? tr('Every day')
-            : 'On ${[for (final d in h.days) _weekdayShort[d]].join(', ')}',
-      HabitGoal.weekly => '${h.target} times a week',
-      HabitGoal.interval => 'Every ${h.target} days',
+            : tr('On {{days}}', {
+                'days': [for (final d in h.days) _weekdayShort[d]].join(', '),
+              }),
+      HabitGoal.weekly => trn(
+        '{{count}} time a week',
+        '{{count}} times a week',
+        h.target,
+      ),
+      HabitGoal.interval => trn('Every day', 'Every {{count}} days', h.target),
     };
 
     return Scaffold(
@@ -1633,7 +1662,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   [
                     goalText,
                     if (next != null && next != today)
-                      'next due ${formatDayHeadingShort(dateKeyToMs(next))}',
+                      tr('next due {{date}}', {
+                        'date': formatDayHeadingShort(dateKeyToMs(next)),
+                      }),
                   ].join(' · '),
                   style: TextStyle(color: c.muted),
                 ),
@@ -1666,13 +1697,13 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                           ),
                           tile(
                             '${(rate.rate * 100).round()}%',
-                            'Completion',
+                            tr('Completion'),
                             Icons.percent,
                             c.accent,
                           ),
                           tile(
                             '${totalCheckins(states)}',
-                            'Check-ins',
+                            tr('Check-ins'),
                             Icons.check_circle_outline,
                             const Color(0xFF10B981),
                           ),
@@ -1763,7 +1794,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   ),
                 ),
                 Text(
-                  'How established the habit is: recent check-ins count most.',
+                  tr(
+                    'How established the habit is: recent check-ins count most.',
+                  ),
                   style: TextStyle(color: c.faint, fontSize: 12.5),
                 ),
                 const SizedBox(height: 10),
@@ -1779,7 +1812,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${((strength.isEmpty ? 0 : strength.last.score) * 100).round()}% today',
+                  tr('{{percent}}% today', {
+                    'percent':
+                        ((strength.isEmpty ? 0 : strength.last.score) * 100)
+                            .round(),
+                  }),
                   style: TextStyle(color: c.muted, fontSize: 12.5),
                 ),
               ],
@@ -1889,7 +1926,7 @@ class HabitGroupDetailScreen extends StatelessWidget {
           final r = a.rate.compareTo(b.rate);
           return r != 0 ? r : a.habit.name.compareTo(b.habit.name);
         });
-    String days(int n) => n == 1 ? '1 day' : '$n days';
+    String days(int n) => trn('{{count}} day', '{{count}} days', n);
 
     Widget stat(String value, String label) => Expanded(
       child: Container(
@@ -1932,7 +1969,7 @@ class HabitGroupDetailScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            tooltip: 'Routine icon',
+            tooltip: tr('Routine icon'),
             icon: Icon(iconFor(g.icon)),
             onPressed: () async {
               final icon = await pickIcon(
@@ -1958,7 +1995,9 @@ class HabitGroupDetailScreen extends StatelessWidget {
             },
           ),
           IconButton(
-            tooltip: g.archivedAt == null ? 'Archive routine' : tr('Restore'),
+            tooltip: g.archivedAt == null
+                ? tr('Archive routine')
+                : tr('Restore'),
             icon: Icon(
               g.archivedAt == null
                   ? Icons.archive_outlined
@@ -1970,8 +2009,8 @@ class HabitGroupDetailScreen extends StatelessWidget {
               if (archiving) {
                 toast(
                   context,
-                  'Archived ${g.name}',
-                  action: 'Undo',
+                  tr('Archived {{name}}', {'name': g.name}),
+                  action: tr('Undo'),
                   onAction: () => store.archiveHabit(g, false),
                 );
                 Navigator.pop(context);
@@ -1998,14 +2037,17 @@ class HabitGroupDetailScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    stat('${(rate.rate * 100).round()}%', 'Last 90 days'),
+                    stat('${(rate.rate * 100).round()}%', tr('Last 90 days')),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Text(
                   today == null || today.due == 0
-                      ? 'Nothing due today'
-                      : '${today.done} of ${today.due} done today',
+                      ? tr('Nothing due today')
+                      : tr('{{done}} of {{due}} done today', {
+                          'done': today.done,
+                          'due': today.due,
+                        }),
                   style: TextStyle(color: c.muted),
                 ),
                 if (members.isNotEmpty)
@@ -2014,13 +2056,18 @@ class HabitGroupDetailScreen extends StatelessWidget {
                     child: Text(
                       broke == null || brokeNames.isEmpty
                           ? tr('Never broken')
-                          : 'Last broke on ${formatDayHeadingShort(dateKeyToMs(broke.date))}: $brokeNames',
+                          : tr('Last broke on {{date}}: {{names}}', {
+                              'date': formatDayHeadingShort(
+                                dateKeyToMs(broke.date),
+                              ),
+                              'names': brokeNames,
+                            }),
                       key: const ValueKey('routine-broke'),
                       style: TextStyle(color: c.faint, fontSize: 13),
                     ),
                   ),
                 if (members.isNotEmpty) ...[
-                  heading('How each habit is doing'),
+                  heading(tr('How each habit is doing')),
                   for (final s in standing)
                     InkWell(
                       onTap: () => openHabit(context, s.habit),
@@ -2060,7 +2107,7 @@ class HabitGroupDetailScreen extends StatelessWidget {
                       ),
                     ),
                 ],
-                heading('Habits in this routine'),
+                heading(tr('Habits in this routine')),
                 if (members.isEmpty)
                   Text(tr('No habits yet.'), style: TextStyle(color: c.faint)),
                 for (final m in members)
@@ -2113,7 +2160,9 @@ class HabitGroupDetailScreen extends StatelessWidget {
                         ),
                         IconBtn(
                           icon: Icons.close,
-                          tooltip: 'Take ${m.habit.name} out of the routine',
+                          tooltip: tr('Take {{name}} out of the routine', {
+                            'name': m.habit.name,
+                          }),
                           onTap: () => store.moveHabit(m.habit, null),
                         ),
                       ],
@@ -2121,7 +2170,7 @@ class HabitGroupDetailScreen extends StatelessWidget {
                   ),
                 const SizedBox(height: 6),
                 DashedAddButton(
-                  label: 'Add a habit to the routine',
+                  label: tr('Add a habit to the routine'),
                   onTap: () => showHabitEditor(context, groupId: g.id),
                 ),
               ],

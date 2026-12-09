@@ -32,7 +32,7 @@ class AccountScope extends InheritedNotifier<AccountController> {
 
 /// What went wrong, in words for the user.
 String describeAccountError(Object e) => switch (e) {
-  WrongPassword() => 'Wrong email or password.',
+  WrongPassword() => tr('Wrong email or password.'),
   PasskeyCancelled() => tr('The passkey prompt was dismissed.'),
   PasskeyPrfUnsupported() => tr(
     'This passkey cannot unlock your data: it does not support the PRF extension. Try another password manager, a security key or a newer browser.',
@@ -41,17 +41,19 @@ String describeAccountError(Object e) => switch (e) {
   PasskeyUnavailable() => tr(
     'This device cannot use passkeys here. Use the web app in a browser or the Android app.',
   ),
-  RecoveryPhraseMismatch() =>
+  RecoveryPhraseMismatch() => tr(
     'That recovery phrase doesn’t match this account.',
+  ),
   LegacyAccount() => e.toString(),
-  UpgradeRequired() => 'This server needs a newer version of the app.',
-  ApiError(status: 401 || 403) => 'Wrong email or password.',
-  ApiError(status: 409) => 'An account with this email already exists.',
-  ApiError(status: 429) => 'Too many attempts. Try again in a minute.',
+  UpgradeRequired() => tr('This server needs a newer version of the app.'),
+  ApiError(status: 401 || 403) => tr('Wrong email or password.'),
+  ApiError(status: 409) => tr('An account with this email already exists.'),
+  ApiError(status: 429) => tr('Too many attempts. Try again in a minute.'),
   ApiError(:final message) => message,
-  NetworkError() =>
+  NetworkError() => tr(
     'Can’t reach the server. Check the address and your connection.',
-  FormatException() => 'That server address doesn’t look right.',
+  ),
+  FormatException() => tr('That server address doesn’t look right.'),
   _ => '$e',
 };
 
@@ -98,21 +100,21 @@ class _SignInFormState extends State<_SignInForm> {
     final a = widget.account;
     final email = _email.text.trim(), password = _password.text;
     if (_server.text.trim().isEmpty) {
-      return setState(() => _error = 'Enter your server’s address.');
+      return setState(() => _error = tr('Enter your server’s address.'));
     }
     if (!email.contains('@')) {
-      return setState(() => _error = 'Enter your email address.');
+      return setState(() => _error = tr('Enter your email address.'));
     }
     final newPassword = _mode != _Mode.signIn;
     if (_mode == _Mode.recover &&
         _phrase.text.trim().split(RegExp(r'\s+')).length < 12) {
-      return setState(() => _error = 'Enter your recovery phrase.');
+      return setState(() => _error = tr('Enter your recovery phrase.'));
     }
     if (password.length < (newPassword ? 8 : 1)) {
       return setState(
         () => _error = newPassword
-            ? 'Use at least 8 characters.'
-            : 'Enter your password.',
+            ? tr('Use at least 8 characters.')
+            : tr('Enter your password.'),
       );
     }
     setState(() {
@@ -158,7 +160,7 @@ class _SignInFormState extends State<_SignInForm> {
     final a = widget.account;
     final email = _email.text.trim();
     if (email.isEmpty) {
-      return setState(() => _error = 'Enter your email address.');
+      return setState(() => _error = tr('Enter your email address.'));
     }
     setState(() {
       _busy = true;
@@ -226,15 +228,21 @@ class _SignInFormState extends State<_SignInForm> {
               switch (_mode) {
                 _Mode.create => tr('Create an account'),
                 _Mode.signIn => tr('Sign in'),
-                _Mode.recover => 'Recover your account',
+                _Mode.recover => tr('Recover your account'),
               },
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
             Text(switch (_mode) {
-              _Mode.create => 'Your tasks sync end-to-end encrypted: the server stores only what it can’t read. What is on this device becomes the new account’s.',
-              _Mode.signIn => 'Sync with your Atlas account. The account’s data replaces what is on this device.',
-              _Mode.recover => 'Your recovery phrase opens your encrypted data again; choose a new password for it.',
+              _Mode.create => tr(
+                'Your tasks sync end-to-end encrypted: the server stores only what it can’t read. What is on this device becomes the new account’s.',
+              ),
+              _Mode.signIn => tr(
+                'Sync with your Atlas account. The account’s data replaces what is on this device.',
+              ),
+              _Mode.recover => tr(
+                'Your recovery phrase opens your encrypted data again; choose a new password for it.',
+              ),
             }, style: TextStyle(color: c.muted, fontSize: 13)),
             const SizedBox(height: 16),
             TextField(
@@ -249,7 +257,7 @@ class _SignInFormState extends State<_SignInForm> {
             if (_creating) ...[
               TextField(
                 controller: _name,
-                decoration: deco('Name (optional)'),
+                decoration: deco(tr('Name (optional)')),
                 autofillHints: const [AutofillHints.name],
                 readOnly: _busy,
               ),
@@ -281,7 +289,7 @@ class _SignInFormState extends State<_SignInForm> {
               if (_mode == _Mode.recover) ...[
                 TextField(
                   controller: _phrase,
-                  decoration: deco(tr('Recovery phrase'), hint: '24 words'),
+                  decoration: deco(tr('Recovery phrase'), hint: tr('24 words')),
                   autofillHints: null,
                   minLines: 2,
                   maxLines: 3,
@@ -332,7 +340,7 @@ class _SignInFormState extends State<_SignInForm> {
                       : Text(switch (_mode) {
                           _Mode.create => tr('Create account'),
                           _Mode.signIn => tr('Sign in'),
-                          _Mode.recover => 'Recover',
+                          _Mode.recover => tr('Recover'),
                         }),
                 ),
                 if (_mode == _Mode.create && widget.account.passkeys != null)
@@ -350,9 +358,9 @@ class _SignInFormState extends State<_SignInForm> {
                     label: Text(tr('Sign in with a passkey')),
                   ),
                 for (final (mode, label) in [
-                  (_Mode.signIn, 'I have an account'),
+                  (_Mode.signIn, tr('I have an account')),
                   (_Mode.create, tr('Create an account')),
-                  (_Mode.recover, 'Forgot password?'),
+                  (_Mode.recover, tr('Forgot password?')),
                 ])
                   if (mode != _mode)
                     TextButton(
@@ -383,14 +391,17 @@ class _SignedIn extends StatelessWidget {
     final s = account.session!;
     final e = account.engine;
     final status = switch (e?.phase) {
-      SyncPhase.syncing => 'Syncing…',
-      SyncPhase.offline => 'Offline — changes will sync when you’re back',
-      SyncPhase.error =>
-        'Sync failed: ${e?.lastError == null ? '' : describeAccountError(e!.lastError!)}',
+      SyncPhase.syncing => tr('Syncing…'),
+      SyncPhase.offline => tr('Offline — changes will sync when you’re back'),
+      SyncPhase.error => tr('Sync failed: {{reason}}', {
+        'reason': e?.lastError == null
+            ? ''
+            : describeAccountError(e!.lastError!),
+      }),
       _ =>
         e?.lastSynced == null
-            ? 'Not synced yet'
-            : 'Synced ${formatAgo(e!.lastSynced!)}',
+            ? tr('Not synced yet')
+            : tr('Synced {{when}}', {'when': formatAgo(e!.lastSynced!)}),
     };
     Widget row(String label, Widget control, {String? description}) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -434,15 +445,25 @@ class _SignedIn extends StatelessWidget {
           ),
           Divider(color: c.divider, height: 1),
           row(
-            'Sync',
+            tr('Sync'),
             OutlinedButton(
               onPressed: e?.phase == SyncPhase.syncing ? null : account.syncNow,
               child: Text(tr('Sync now')),
             ),
             description: [
               status,
-              if ((e?.pending ?? 0) > 0) '${e!.pending} changes waiting',
-              if ((e?.locked ?? 0) > 0) '${e!.locked} values locked',
+              if ((e?.pending ?? 0) > 0)
+                trn(
+                  '{{count}} change waiting',
+                  '{{count}} changes waiting',
+                  e!.pending,
+                ),
+              if ((e?.locked ?? 0) > 0)
+                trn(
+                  '{{count}} value locked',
+                  '{{count}} values locked',
+                  e!.locked,
+                ),
             ].join(' · '),
           ),
           Divider(color: c.divider, height: 1),
@@ -452,7 +473,9 @@ class _SignedIn extends StatelessWidget {
               onPressed: () => _changePassword(context, account),
               child: Text(tr('Change')),
             ),
-            description: 'Your keys stay the same; other devices sign in with the new one.',
+            description: tr(
+              'Your keys stay the same; other devices sign in with the new one.',
+            ),
           ),
           Divider(color: c.divider, height: 1),
           row(
@@ -483,8 +506,13 @@ class _SignedIn extends StatelessWidget {
 String formatAgo(DateTime t) {
   final d = DateTime.now().difference(t);
   if (d.inSeconds < 60) return tr('just now');
-  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-  return 'at ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  if (d.inMinutes < 60) {
+    return tr('{{count}} min ago', {'count': d.inMinutes});
+  }
+  return tr('at {{time}}', {
+    'time':
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
+  });
 }
 
 /// SY-S-9: after signing in on a device that holds data: merge it into the account, or discard it
@@ -584,7 +612,9 @@ Future<void> showRecoveryPhrase(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'If you forget your password, these 24 words are the only way back into your encrypted data. Write them down and keep them somewhere safe. They won’t be shown again.',
+                tr(
+                  'If you forget your password, these 24 words are the only way back into your encrypted data. Write them down and keep them somewhere safe. They won’t be shown again.',
+                ),
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
               const SizedBox(height: 16),
@@ -658,7 +688,7 @@ Future<void> _changePassword(
       builder: (ctx, setState) {
         Future<void> submit() async {
           if (next.text.length < 8) {
-            return setState(() => error = 'Use at least 8 characters.');
+            return setState(() => error = tr('Use at least 8 characters.'));
           }
           setState(() => (busy, error) = (true, null));
           try {

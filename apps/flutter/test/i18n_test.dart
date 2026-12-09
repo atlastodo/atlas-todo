@@ -50,14 +50,20 @@ void main() {
   test(
     'the supplement catalogs translate the same strings in every language',
     () {
-      final keys = (jsonDecode(
-        File('assets/locales/extra/da.json').readAsStringSync(),
-      ) as Map).keys.toSet();
+      // Polish alone adds plural forms (`<other text>#few`/`#many`, L10N-2).
+      Set<Object?> plain(Map m) => {
+        for (final k in m.keys)
+          if (!'$k'.endsWith('#few') && !'$k'.endsWith('#many')) k,
+      };
+      final keys = plain(
+        jsonDecode(File('assets/locales/extra/da.json').readAsStringSync())
+            as Map,
+      );
       for (final lang in appLanguages.keys.where((l) => l != 'en')) {
         final m = jsonDecode(
           File('assets/locales/extra/$lang.json').readAsStringSync(),
         ) as Map;
-        expect(m.keys.toSet(), keys, reason: lang);
+        expect(plain(m), keys, reason: lang);
         expect(
           m.values.every((v) => v is String && v.isNotEmpty),
           isTrue,
@@ -89,4 +95,73 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  test('a count takes the language’s plural form (L10N-2)', () {
+    Strings.use('pl', {
+      '{{count}} task': '{{count}} zadanie',
+      '{{count}} tasks': '{{count}} zadań',
+      '{{count}} tasks#few': '{{count}} zadania',
+      '{{count}} tasks#many': '{{count}} zadań',
+    });
+    String n(int k) => trn('{{count}} task', '{{count}} tasks', k);
+    expect(n(1), '1 zadanie');
+    expect(n(3), '3 zadania');
+    expect(n(22), '22 zadania');
+    expect(n(5), '5 zadań');
+    expect(n(12), '12 zadań');
+    Strings.use('fr', {
+      '{{count}} task': '{{count}} tâche',
+      '{{count}} tasks': '{{count}} tâches',
+    });
+    expect(n(0), '0 tâche');
+    expect(n(2), '2 tâches');
+    Strings.use('en', const {});
+    expect(n(0), '0 tasks');
+    expect(n(1), '1 task');
+  });
+
+  test('every string the app shows has a translation in every language, with its placeholders (L10N-3)', () async {
+    // Every literal passed to tr() or trn() in lib/.
+    const lit = r'''(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")''';
+    String text(RegExpMatch m, int i) => (m.group(i) ?? m.group(i + 1)!)
+        .replaceAllMapped(RegExp(r'\\(.)'), (e) => e[1]!);
+    final keys = <String>{}, plurals = <String>{};
+    for (final f in Directory('lib').listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.dart')) continue;
+      final src = f.readAsStringSync();
+      for (final m in RegExp('\\btr\\(\\s*$lit').allMatches(src)) {
+        keys.add(text(m, 1));
+      }
+      for (final m in RegExp(
+        '\\btrn\\(\\s*$lit\\s*,\\s*$lit',
+      ).allMatches(src)) {
+        keys.add(text(m, 1));
+        keys.add(text(m, 3));
+        plurals.add(text(m, 3));
+      }
+    }
+    expect(keys.length, greaterThan(500));
+    Set<String> holes(String s) => {
+      for (final m in RegExp(r'\{\{(\w+)\}\}').allMatches(s)) m[1]!,
+    };
+    for (final lang in appLanguages.keys.where((l) => l != 'en')) {
+      await Strings.load(lang, readAsset);
+      final missing = [
+        for (final k in keys)
+          if (!Strings.has(k)) k,
+        if (lang == 'pl')
+          for (final p in plurals)
+            for (final form in ['few', 'many'])
+              if (!Strings.has('$p#$form')) '$p#$form',
+      ];
+      expect(missing, isEmpty, reason: '$lang has no translation for these');
+      for (final k in keys) {
+        expect(
+          holes(Strings.lookup(k)),
+          holes(k),
+          reason: '$lang: “$k” → “${Strings.lookup(k)}”',
+        );
+      }
+    }
+  });
 }

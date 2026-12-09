@@ -316,9 +316,12 @@ class _TaskDetailState extends State<TaskDetail> {
       const SizedBox(height: 20),
       Text(
         [
-          'Created ${formatDateLong(t.createdAt)}',
+          tr('Created {{date}}', {'date': formatDateLong(t.createdAt)}),
           if (t.completedAt != null)
-            'completed ${formatDateLong(t.completedAt!)}, ${formatTime(t.completedAt!)}',
+            tr('completed {{date}}, {{time}}', {
+              'date': formatDateLong(t.completedAt!),
+              'time': formatTime(t.completedAt!),
+            }),
         ].join(' · '),
         style: TextStyle(color: c.faint, fontSize: 12.5),
       ),
@@ -729,7 +732,7 @@ class _Properties extends StatelessWidget {
                     Icon(Icons.schedule, size: 17, color: c.muted),
                     const SizedBox(width: 8),
                     Text(
-                      isAllDay(t.dueAt!) ? 'Time' : formatTime(t.dueAt!),
+                      isAllDay(t.dueAt!) ? tr('Time') : formatTime(t.dueAt!),
                       style: TextStyle(
                         color: isAllDay(t.dueAt!) ? c.faint : null,
                       ),
@@ -816,7 +819,9 @@ class _Properties extends StatelessWidget {
                     Icon(Icons.schedule, size: 17, color: c.muted),
                     const SizedBox(width: 8),
                     Text(
-                      isAllDay(t.startAt!) ? 'All day' : formatTime(t.startAt!),
+                      isAllDay(t.startAt!)
+                          ? tr('All day')
+                          : formatTime(t.startAt!),
                       style: TextStyle(
                         color: isAllDay(t.startAt!) ? c.faint : null,
                       ),
@@ -834,7 +839,7 @@ class _Properties extends StatelessWidget {
             children: [
               if (!isAllDay(t.startAt!))
                 chip(
-                  'All day',
+                  tr('All day'),
                   false,
                   () => editScoped(
                     context,
@@ -843,7 +848,7 @@ class _Properties extends StatelessWidget {
                   ),
                 ),
               chip(
-                'Clear start',
+                tr('Clear start'),
                 false,
                 () => editScoped(context, t, (x) => x.startAt = null),
               ),
@@ -884,11 +889,11 @@ class _Properties extends StatelessWidget {
           children: [
             for (final (min, label) in [
               (null, tr('None')),
-              (15, '15 min'),
-              (30, '30 min'),
-              (45, '45 min'),
-              (60, '1 h'),
-              (120, '2 h'),
+              (15, tr('{{count}} min', {'count': 15})),
+              (30, tr('{{count}} min', {'count': 30})),
+              (45, tr('{{count}} min', {'count': 45})),
+              (60, tr('{{count}} h', {'count': 1})),
+              (120, tr('{{count}} h', {'count': 2})),
             ])
               chip(
                 label,
@@ -898,8 +903,8 @@ class _Properties extends StatelessWidget {
             chip(
               t.estimateMin != null &&
                       ![15, 30, 45, 60, 120].contains(t.estimateMin)
-                  ? '${t.estimateMin} min'
-                  : 'Custom…',
+                  ? tr('{{count}} min', {'count': t.estimateMin})
+                  : tr('Custom…'),
               t.estimateMin != null &&
                   ![15, 30, 45, 60, 120].contains(t.estimateMin),
               () async {
@@ -926,12 +931,13 @@ class _Properties extends StatelessWidget {
                 child: Text(
                   () {
                     final ms = store.focus.focusedMs(taskId: t.id);
-                    final est = t.estimateMin != null
-                        ? ' of ${t.estimateMin} min estimated'
-                        : '';
-                    return ms == 0
-                        ? 'Nothing tracked yet'
-                        : 'Tracked ${formatFocused(ms)}$est';
+                    if (ms == 0) return tr('Nothing tracked yet');
+                    return t.estimateMin != null
+                        ? tr('Tracked {{time}} of {{count}} min estimated', {
+                            'time': formatFocused(ms),
+                            'count': t.estimateMin,
+                          })
+                        : tr('Tracked {{time}}', {'time': formatFocused(ms)});
                   }(),
                   key: const ValueKey('focus-tracked'),
                   style: TextStyle(color: c.muted),
@@ -941,7 +947,10 @@ class _Properties extends StatelessWidget {
                 TextButton.icon(
                   onPressed: () {
                     store.focus.start(t.id);
-                    toast(context, 'Focusing on “${t.title}”');
+                    toast(
+                      context,
+                      tr('Focusing on “{{title}}”', {'title': t.title}),
+                    );
                   },
                   icon: const Icon(Icons.play_arrow, size: 18),
                   label: Text(tr('Start focus')),
@@ -955,7 +964,13 @@ class _Properties extends StatelessWidget {
           onChanged: setRule,
           footer: t.recurrence != null && t.dueAt != null
               ? Text(
-                  'Next: ${formatDueRelative(nextOccurrence(t.recurrence!, t.dueAt!, store.now) ?? t.dueAt!, store.now)}',
+                  tr('Next: {{date}}', {
+                    'date': formatDueRelative(
+                      nextOccurrence(t.recurrence!, t.dueAt!, store.now) ??
+                          t.dueAt!,
+                      store.now,
+                    ),
+                  }),
                   style: TextStyle(color: c.faint, fontSize: 12.5),
                 )
               : null,

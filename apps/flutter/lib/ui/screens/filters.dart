@@ -48,7 +48,9 @@ class FiltersScreen extends StatelessWidget {
                           EmptyState(
                             icon: Icons.filter_list,
                             title: tr('No saved filters yet'),
-                            message: 'A filter is a saved query, like “p1 & due:week” or “@errand | #Home”.',
+                            message: tr(
+                              'A filter is a saved query, like “p1 & due:week” or “@errand | #Home”.',
+                            ),
                           ),
                           FilledButton.icon(
                             onPressed: () => showFilterEditor(context),
@@ -161,8 +163,8 @@ class _FilterRow extends StatelessWidget {
                   final at = store.deleteFilter(f);
                   toast(
                     context,
-                    'Deleted “${f.name}”',
-                    action: 'Undo',
+                    tr('Deleted “{{name}}”', {'name': f.name}),
+                    action: tr('Undo'),
                     onAction: () => store.restoreFilter(f, at),
                   );
                 },
@@ -372,7 +374,7 @@ class _FilterEditorState extends State<FilterEditor> {
                   Expanded(child: Caps(tr('Preview'), color: c.faint)),
                   if (valid)
                     Text(
-                      '${matches.length} matching',
+                      tr('{{count}} matching', {'count': matches.length}),
                       style: TextStyle(color: c.muted, fontSize: 13),
                     ),
                 ],
@@ -447,15 +449,15 @@ class FilterHelp extends StatelessWidget {
 
   static List<(String, String)> get rows => [
     ('p1 … p4', tr('Priority')),
-    ('@errand', 'Has the label'),
-    ('#Home', 'In the project'),
-    ('due:today', 'Also tomorrow, week, overdue, none'),
-    ('due before:2027-01-31', 'Due before a date'),
-    ('dentist', 'Title contains the text'),
-    ('a & b', 'Both'),
-    ('a | b', 'Either'),
-    ('!a', 'Not'),
-    ('(a | b) & c', 'Grouping'),
+    ('@errand', tr('Has the label')),
+    ('#Home', tr('In the project')),
+    ('due:today', tr('Also tomorrow, week, overdue, none')),
+    ('due before:2027-01-31', tr('Due before a date')),
+    ('dentist', tr('Title contains the text')),
+    ('a & b', tr('Both')),
+    ('a | b', tr('Either')),
+    ('!a', tr('Not')),
+    ('(a | b) & c', tr('Grouping')),
   ];
 
   @override

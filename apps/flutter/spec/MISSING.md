@@ -28,7 +28,7 @@ Legend: ⬜ to do · 🟡 in progress / partial · ✅ done · ➖ decided again
   blobs on the server.
 - ✅ (PF-1…3, IC-1) Nested projects / folders (`projectTree.ts`, `FolderPicker`) and project icons (`StyleEditor`).
 - ✅ (IM-1…3) Import from Todoist and TickTick (`importTodoist.ts`, `importTicktick.ts`).
-- ✅ (L10N-1) UI translations (`todo-core/src/locales/*.json`), with the original catalogs plus this port’s own strings in `assets/locales/extra`. Some long or composed sentences (activity lines, counts) are still English.
+- ✅ (L10N-1) UI translations (`todo-core/src/locales/*.json`), with the original catalogs plus this port’s own strings in `assets/locales/extra`.
 - ✅ (OB-1…3) Onboarding tour (the setup wizard, `OnboardingModal`).
 
 ## 1b. Parity gaps found by review ([INBOX.md](INBOX.md))

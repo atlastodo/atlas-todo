@@ -18,36 +18,57 @@ import '../../core/strings.dart';
 
 enum ImportSource { todoist, ticktick }
 
-String importWarningText(ImportWarning w) => switch (w.code) {
-  'notTodoist' => '“${w.detail}” is not a Todoist export and was skipped.',
-  'recurrence' => 'A repeat Atlas cannot follow was left out: “${w.detail}”.',
-  'date' => 'A date that could not be read was left out: “${w.detail}”.',
-  'deadline' => 'Tasks with both a date and a deadline keep only the date.',
-  'duration' => 'Durations in days were left out.',
-  'assignee' => 'Assignees were left out.',
-  'projectNote' => 'Project comments were left out.',
-  'timezone' => 'Unknown time zone “${w.detail}”: its dates use yours.',
-  'folder' =>
-    'Folders are not kept: “${w.detail}”’s lists become plain projects.',
-  'noTaskId' => 'Rows without a task id were skipped.',
-  'missingParent' => 'Some subtasks lost a parent that was not in the file.',
-  'repeat' => 'A repeat Atlas cannot follow was left out: “${w.detail}”.',
-  'reminders' => 'Reminders were left out.',
-  'checklist' => 'Checklist items stay in the task’s notes.',
-  _ => w.toString(),
-};
+String importWarningText(ImportWarning w) {
+  final d = {'detail': w.detail};
+  return switch (w.code) {
+    'notTodoist' => tr(
+      '“{{detail}}” is not a Todoist export and was skipped.',
+      d,
+    ),
+    'recurrence' || 'repeat' => tr(
+      'A repeat Atlas cannot follow was left out: “{{detail}}”.',
+      d,
+    ),
+    'date' => tr(
+      'A date that could not be read was left out: “{{detail}}”.',
+      d,
+    ),
+    'deadline' => tr(
+      'Tasks with both a date and a deadline keep only the date.',
+    ),
+    'duration' => tr('Durations in days were left out.'),
+    'assignee' => tr('Assignees were left out.'),
+    'projectNote' => tr('Project comments were left out.'),
+    'timezone' => tr('Unknown time zone “{{detail}}”: its dates use yours.', d),
+    'folder' => tr(
+      'Folders are not kept: “{{detail}}”’s lists become plain projects.',
+      d,
+    ),
+    'noTaskId' => tr('Rows without a task id were skipped.'),
+    'missingParent' => tr(
+      'Some subtasks lost a parent that was not in the file.',
+    ),
+    'reminders' => tr('Reminders were left out.'),
+    'checklist' => tr('Checklist items stay in the task’s notes.'),
+    _ => w.toString(),
+  };
+}
 
 String _countsText(Map<String, int> c) {
-  String n(String k, String one, String many) =>
-      c[k] == 1 ? '1 $one' : '${c[k] ?? 0} $many';
+  int n(String k) => c[k] ?? 0;
   return [
-    n('tasks', 'task', 'tasks'),
-    n('projects', 'project', 'projects'),
-    n('sections', 'section', 'sections'),
-    n('labels', 'label', 'labels'),
-    if ((c['comments'] ?? 0) > 0) n('comments', 'comment', 'comments'),
-    if ((c['completed'] ?? 0) > 0)
-      n('completed', 'completed task', 'completed tasks'),
+    trn('{{count}} task', '{{count}} tasks', n('tasks')),
+    trn('{{count}} project', '{{count}} projects', n('projects')),
+    trn('{{count}} section', '{{count}} sections', n('sections')),
+    trn('{{count}} label', '{{count}} labels', n('labels')),
+    if (n('comments') > 0)
+      trn('{{count}} comment', '{{count}} comments', n('comments')),
+    if (n('completed') > 0)
+      trn(
+        '{{count}} completed task',
+        '{{count}} completed tasks',
+        n('completed'),
+      ),
   ].join(' · ');
 }
 
@@ -89,7 +110,7 @@ Future<void> importFromOtherApp(
   try {
     file = await fileIo.openBytes(
       source == ImportSource.todoist ? const ['csv', 'zip'] : const ['csv'],
-      '$label export',
+      tr('{{app}} export', {'app': label}),
     );
   } on UnsupportedError {
     if (context.mounted) {
@@ -109,7 +130,7 @@ Future<void> importFromOtherApp(
       now: store.now,
     );
   } on ImportFailure {
-    toast(context, 'That file is not a $label export.');
+    toast(context, tr('That file is not a {{app}} export.', {'app': label}));
     return;
   }
   final c = context.c;
@@ -117,7 +138,7 @@ Future<void> importFromOtherApp(
     context: context,
     builder: (ctx) => AlertDialog(
       key: const ValueKey('import-preview'),
-      title: Text('Import from $label'),
+      title: Text(tr('Import from {{app}}', {'app': label})),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
@@ -136,7 +157,7 @@ Future<void> importFromOtherApp(
               if (r.warnings.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Not carried over',
+                  tr('Not carried over'),
                   style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
                 ),
                 for (final w in r.warnings)
@@ -168,8 +189,8 @@ Future<void> importFromOtherApp(
   final n = importBundle(store, r.bundle);
   toast(
     context,
-    n == 1 ? 'Imported 1 item' : 'Imported $n items',
-    action: n > 0 ? 'Undo' : null,
+    trn('Imported {{count}} item', 'Imported {{count}} items', n),
+    action: n > 0 ? tr('Undo') : null,
     onAction: n > 0 ? store.undo : null,
   );
 }

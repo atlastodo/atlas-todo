@@ -4,6 +4,8 @@
 // `MODE=COMPLETION` (next occurrence based on the completion time). The engine steps wall-clock
 // dates and keeps the time of day, so "every day at 23:59" does not drift across DST.
 
+import 'format.dart' show weekdaysShortSun0;
+import 'strings.dart';
 import 'zoned_time.dart';
 
 enum Freq { daily, weekly, monthly, yearly }
@@ -64,7 +66,11 @@ const _weekdayTokens = {
   'SA': 5,
   'SU': 6,
 };
-const weekdayShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// Mon … Sun, in the app's language.
+List<String> get weekdayShort => [
+  for (var i = 1; i <= 7; i++) weekdaysShortSun0[i % 7],
+];
 
 const int maxInterval = 1000;
 
@@ -249,27 +255,31 @@ String _withMonthDay(
   return ruleToString(parsed.copyWith(bymonthday: p.day));
 }
 
-/// "Every 2 weeks on Mon, Wed" (English).
+/// "Every 2 weeks on Mon, Wed", in the app's language.
 String? formatRule(String input) {
   final rule = parseRule(input);
   if (rule == null) return null;
   final n = rule.interval;
-  final unit = switch (rule.freq) {
-    Freq.daily => 'day',
-    Freq.weekly => 'week',
-    Freq.monthly => 'month',
-    Freq.yearly => 'year',
+  var summary = switch (rule.freq) {
+    Freq.daily => trn('Every day', 'Every {{count}} days', n),
+    Freq.weekly => trn('Every week', 'Every {{count}} weeks', n),
+    Freq.monthly => trn('Every month', 'Every {{count}} months', n),
+    Freq.yearly => trn('Every year', 'Every {{count}} years', n),
   };
-  var summary = n == 1 ? 'Every $unit' : 'Every $n ${unit}s';
   if (rule.freq == Freq.weekly && rule.byday.isNotEmpty) {
-    summary =
-        '$summary on ${rule.byday.map((d) => weekdayShort[d]).join(', ')}';
+    summary = tr('{{rule}} on {{days}}', {
+      'rule': summary,
+      'days': rule.byday.map((d) => weekdayShort[d]).join(', '),
+    });
   }
   if (_monthDayApplies(rule) && rule.freq == Freq.monthly) {
-    summary = '$summary on day ${rule.bymonthday}';
+    summary = tr('{{rule}} on day {{day}}', {
+      'rule': summary,
+      'day': rule.bymonthday,
+    });
   }
   if (rule.mode == RecurMode.afterCompletion) {
-    summary = '$summary (after completion)';
+    summary = tr('{{rule}} (after completion)', {'rule': summary});
   }
   return summary;
 }

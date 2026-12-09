@@ -66,7 +66,7 @@ class _PlanDayState extends State<_PlanDay> {
     final before = store.applyPlanDay(writes);
     toast(
       context,
-      writes.length == 1 ? 'Planned 1 task' : 'Planned ${writes.length} tasks',
+      trn('Planned {{count}} task', 'Planned {{count}} tasks', writes.length),
       action: tr('Undo'),
       onAction: () => store.restoreSnapshots(before),
     );
@@ -102,9 +102,11 @@ class _PlanDayState extends State<_PlanDay> {
                       ),
                     ),
                     Text(
-                      items.length == 1
-                          ? '1 task to review'
-                          : '${items.length} tasks to review',
+                      trn(
+                        '{{count}} task to review',
+                        '{{count}} tasks to review',
+                        items.length,
+                      ),
                       style: TextStyle(color: c.muted),
                     ),
                   ],
@@ -185,7 +187,9 @@ class _PlanDayState extends State<_PlanDay> {
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
             child: Text(
-              changes == 0 ? tr('Apply changes') : 'Apply changes ($changes)',
+              changes == 0
+                  ? tr('Apply changes')
+                  : tr('Apply changes ({{count}})', {'count': changes}),
             ),
           ),
         ),
@@ -212,7 +216,9 @@ class _PlanRow extends StatelessWidget {
     final t = item.task;
     final overdue = item.bucket == PlanDayBucket.overdue;
     final String status = switch (decision) {
-      Postpone(:final dueAt) => 'Moves to ${formatDueRelative(dueAt, now)}',
+      Postpone(:final dueAt) => tr('Moves to {{date}}', {
+        'date': formatDueRelative(dueAt, now),
+      }),
       Keep() when item.bucket == PlanDayBucket.upcoming => tr(
         'Added from upcoming',
       ),

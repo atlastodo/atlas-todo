@@ -2,17 +2,18 @@
 // packages/todo-core/src/quickSchedule.ts. Tests: test/quick_schedule_test.dart.
 // Each lands on 23:59 of its day, so the task is all-day.
 
+import 'strings.dart';
 import 'zoned_time.dart';
 
 enum QuickScheduleKey { today, tomorrow, weekend, nextWeek }
 
 typedef QuickScheduleOption = ({QuickScheduleKey key, int dueAt});
 
-const quickScheduleLabels = {
-  QuickScheduleKey.today: 'Today',
-  QuickScheduleKey.tomorrow: 'Tomorrow',
-  QuickScheduleKey.weekend: 'This weekend',
-  QuickScheduleKey.nextWeek: 'Next week',
+Map<QuickScheduleKey, String> get quickScheduleLabels => {
+  QuickScheduleKey.today: tr('Today'),
+  QuickScheduleKey.tomorrow: tr('Tomorrow'),
+  QuickScheduleKey.weekend: tr('This weekend'),
+  QuickScheduleKey.nextWeek: tr('Next week'),
 };
 
 /// Days to "this weekend": the coming Saturday, or today once the weekend has started.

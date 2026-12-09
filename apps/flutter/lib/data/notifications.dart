@@ -13,6 +13,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
 import '../core/habits.dart';
+import '../core/strings.dart';
 import '../core/reminders.dart';
 import '../core/zoned_time.dart';
 import 'models.dart';
@@ -83,12 +84,12 @@ class LocalNotifier implements Notifier {
           actions: [
             DarwinNotificationAction.plain(
               reminderCompleteAction,
-              'Complete',
+              tr('Complete'),
               options: {DarwinNotificationActionOption.foreground},
             ),
             DarwinNotificationAction.plain(
               reminderSnoozeAction,
-              'Snooze 1 hour',
+              tr('Snooze 1 hour'),
             ),
           ],
         ),
@@ -103,9 +104,7 @@ class LocalNotifier implements Notifier {
               ),
               iOS: darwin,
               macOS: darwin,
-              linux: const LinuxInitializationSettings(
-                defaultActionName: 'Open',
-              ),
+              linux: LinuxInitializationSettings(defaultActionName: tr('Open')),
             ),
             onDidReceiveNotificationResponse: (r) {
               final id = r.payload;
@@ -121,21 +120,21 @@ class LocalNotifier implements Notifier {
   NotificationDetails _details(bool withActions) => NotificationDetails(
     android: AndroidNotificationDetails(
       'reminders',
-      'Reminders',
-      channelDescription: 'Task and habit reminders',
+      tr('Reminders'),
+      channelDescription: tr('Task and habit reminders'),
       color: const Color(0xFF6366F1), // N-12: the brand indigo behind the icon
       importance: Importance.high,
       priority: Priority.high,
       actions: withActions
-          ? const [
+          ? [
               AndroidNotificationAction(
                 reminderCompleteAction,
-                'Complete',
+                tr('Complete'),
                 showsUserInterface: true,
               ),
               AndroidNotificationAction(
                 reminderSnoozeAction,
-                'Snooze 1 hour',
+                tr('Snooze 1 hour'),
                 showsUserInterface: true,
               ),
             ]

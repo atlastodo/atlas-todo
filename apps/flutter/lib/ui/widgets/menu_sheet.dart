@@ -382,7 +382,7 @@ void _projectActions(BuildContext context, Project p) {
     ),
     (
       p.isFavorite ? Icons.star : Icons.star_border,
-      p.isFavorite ? 'Remove from favourites' : 'Add to favourites',
+      p.isFavorite ? tr('Remove from favourites') : tr('Add to favourites'),
       () => store.updateProject(p, (x) => x.isFavorite = !x.isFavorite),
       false,
     ),
@@ -405,7 +405,9 @@ void _projectActions(BuildContext context, Project p) {
         if (await confirm(
           context,
           title: tr('Delete project?'),
-          message: '“${p.name}” and all its tasks will be deleted.',
+          message: tr('“{{name}}” and all its tasks will be deleted.', {
+            'name': p.name,
+          }),
         )) {
           store.deleteProject(p);
         }
@@ -426,7 +428,7 @@ void _filterActions(BuildContext context, SavedFilter f) {
     ),
     (
       f.isFavorite ? Icons.star : Icons.star_border,
-      f.isFavorite ? 'Remove from favourites' : 'Add to favourites',
+      f.isFavorite ? tr('Remove from favourites') : tr('Add to favourites'),
       () => store.updateFilter(f, (x) => x.isFavorite = !x.isFavorite),
       false,
     ),
@@ -437,8 +439,8 @@ void _filterActions(BuildContext context, SavedFilter f) {
         final at = store.deleteFilter(f);
         toast(
           context,
-          'Deleted “${f.name}”',
-          action: 'Undo',
+          tr('Deleted “{{name}}”', {'name': f.name}),
+          action: tr('Undo'),
           onAction: () => store.restoreFilter(f, at),
         );
       },

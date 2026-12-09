@@ -20,20 +20,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../../core/strings.dart';
 
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
+List<String> get _months => monthsLong;
 const _hourHeight = 48.0;
 
 /// [task] moved onto [day] (midnight), keeping its time of day; an undated task lands at the
@@ -79,7 +66,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() => _moving = null);
     toast(
       context,
-      'Moved to ${formatDueRelative(due, store.now)}',
+      tr('Moved to {{date}}', {'date': formatDueRelative(due, store.now)}),
       action: tr('Undo'),
       onAction: () => store.updateTask(t, (x) => x.dueAt = before),
     );
@@ -103,7 +90,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final title = _week
         ? [
             '${_months[zonedParts(week.first.date).month]} ${zonedParts(week.first.date).year}',
-            if (store.prefs.showWeekNumbers) 'Week ${isoWeek(week[3].date)}',
+            if (store.prefs.showWeekNumbers)
+              tr('Week {{n}}', {'n': isoWeek(week[3].date)}),
           ].join(' · ')
         : '${_months[p.month]} ${p.year}';
 
@@ -159,7 +147,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Moving “${_moving!.title}”: tap a ${_week ? 'time slot' : 'day'}',
+                    _week
+                        ? tr('Moving “{{title}}”: tap a time slot', {
+                            'title': _moving!.title,
+                          })
+                        : tr('Moving “{{title}}”: tap a day', {
+                            'title': _moving!.title,
+                          }),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: c.accentText),
@@ -357,7 +351,7 @@ class _MonthGrid extends StatelessWidget {
                   ),
               ],
             );
-      final count = tasks.length == 1 ? '1 task' : '${tasks.length} tasks';
+      final count = trn('{{count}} task', '{{count}} tasks', tasks.length);
       return Expanded(
         child: DragTarget<Task>(
           onAcceptWithDetails: (det) => onDrop(det.data, d.date),
@@ -412,7 +406,7 @@ class _MonthGrid extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (weekNumbers) _weekNumberCell(context, 'Wk', 28),
+              if (weekNumbers) _weekNumberCell(context, tr('Wk'), 28),
               for (final l in labels)
                 Expanded(
                   child: Container(
@@ -573,7 +567,7 @@ class _Agenda extends StatelessWidget {
               child: Text(
                 day == null
                     ? tr('Agenda')
-                    : 'Agenda · ${formatDayHeading(day!, store.now)}',
+                    : '${tr('Agenda')} · ${formatDayHeading(day!, store.now)}',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,

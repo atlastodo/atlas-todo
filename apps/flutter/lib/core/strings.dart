@@ -71,6 +71,17 @@ class Strings {
       final t = target[e.key];
       if (t != null && t.isNotEmpty) table.putIfAbsent(e.value, () => t);
     }
+    // L10N-2: a plural's extra forms (Polish few/many), under its English "other" text.
+    for (final e in _english.entries) {
+      if (!e.key.endsWith('_other')) continue;
+      final base = e.key.substring(0, e.key.length - '_other'.length);
+      for (final form in const ['few', 'many']) {
+        final t = target['${base}_$form'];
+        if (t != null && t.isNotEmpty) {
+          table.putIfAbsent('${e.value}#$form', () => t);
+        }
+      }
+    }
     try {
       final extra = jsonDecode(
         await b.loadString('assets/locales/extra/$lang.json'),
@@ -94,13 +105,49 @@ class Strings {
   }
 
   static String lookup(String en) => _table[en] ?? en;
+
+  /// Whether [en] has a translation in the current language (English always has).
+  static bool has(String en) => _lang == 'en' || _table.containsKey(en);
+
+  /// The plural form [n] takes in the current language: one, few, many or other (L10N-2).
+  static String pluralForm(int n) {
+    switch (_lang) {
+      case 'fr' || 'pt':
+        return n == 0 || n == 1 ? 'one' : 'other';
+      case 'pl':
+        if (n == 1) return 'one';
+        final d = n % 10, h = n % 100;
+        return d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'few' : 'many';
+      default:
+        return n == 1 ? 'one' : 'other';
+    }
+  }
 }
 
 /// [en] in the app's language; `{{name}}` placeholders take [args].
-String tr(String en, [Map<String, Object?> args = const {}]) {
-  var s = Strings.lookup(en);
+String tr(String en, [Map<String, Object?> args = const {}]) =>
+    _fill(Strings.lookup(en), args);
+
+String _fill(String s, Map<String, Object?> args) {
   for (final e in args.entries) {
     s = s.replaceAll('{{${e.key}}}', '${e.value}');
   }
   return s;
+}
+
+/// A count in the app's language: [one] or [other] (English, with `{{count}}`), in the form the
+/// language's plural rules give [n] (L10N-2); [args] fill the other placeholders.
+String trn(
+  String one,
+  String other,
+  int n, [
+  Map<String, Object?> args = const {},
+]) {
+  final form = Strings.pluralForm(n);
+  final s = switch (form) {
+    'one' => Strings.lookup(one),
+    'few' || 'many' => Strings._table['$other#$form'] ?? Strings.lookup(other),
+    _ => Strings.lookup(other),
+  };
+  return _fill(s, {...args, 'count': n});
 }

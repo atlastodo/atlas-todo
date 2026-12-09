@@ -52,8 +52,9 @@ class _StatsScreenState extends State<StatsScreen> {
         ? [
             for (final w in completionsByWeek(tasks, from, to, wso))
               (
-                label:
-                    'Week of ${formatDayHeadingShort(dateKeyToMs(w.weekStart))}',
+                label: tr('Week of {{date}}', {
+                  'date': formatDayHeadingShort(dateKeyToMs(w.weekStart)),
+                }),
                 count: w.count,
               ),
           ]
@@ -148,7 +149,9 @@ class _StatsScreenState extends State<StatsScreen> {
                               width: w,
                               child: _StatCard(
                                 value: '$completed',
-                                label: 'Completed in $_days days',
+                                label: tr('Completed in {{count}} days', {
+                                  'count': _days,
+                                }),
                                 icon: Icons.check_circle,
                                 color: c.success,
                               ),
@@ -156,7 +159,11 @@ class _StatsScreenState extends State<StatsScreen> {
                             SizedBox(
                               width: w,
                               child: _StatCard(
-                                value: streak == 1 ? '1 day' : '$streak days',
+                                value: trn(
+                                  '{{count}} day',
+                                  '{{count}} days',
+                                  streak,
+                                ),
                                 label: tr('Current streak'),
                                 icon: Icons.local_fire_department,
                                 color: const Color(0xFFF97316),
@@ -169,8 +176,8 @@ class _StatsScreenState extends State<StatsScreen> {
                                     ? '—'
                                     : streakLabel(bestHabitOf, bestHabit),
                                 label: bestHabitOf == null
-                                    ? 'Best habit streak'
-                                    : 'Best habit streak · ${bestHabitOf.name}',
+                                    ? tr('Best habit streak')
+                                    : '${tr('Best habit streak')} · ${bestHabitOf.name}',
                                 icon: Icons.emoji_events_outlined,
                                 color: const Color(0xFFF59E0B),
                               ),
@@ -187,7 +194,9 @@ class _StatsScreenState extends State<StatsScreen> {
                                       ),
                                     ),
                                   ),
-                                  label: 'Focused in $_days days',
+                                  label: tr('Focused in {{count}} days', {
+                                    'count': _days,
+                                  }),
                                   icon: Icons.timer_outlined,
                                   color: c.accent,
                                 ),
@@ -201,7 +210,7 @@ class _StatsScreenState extends State<StatsScreen> {
                           ? tr('Completed per week')
                           : tr('Completed per day'),
                       trailing: Text(
-                        'Peak $peak',
+                        tr('Peak {{count}}', {'count': peak}),
                         style: TextStyle(color: c.muted, fontSize: 12.5),
                       ),
                       Column(
@@ -274,7 +283,8 @@ class _StatsScreenState extends State<StatsScreen> {
                                 color: hex(r.habit.color),
                                 count: r.count,
                                 fraction: r.count / _days,
-                                suffix: ' of $_days',
+                                suffix:
+                                    ' ${tr('of {{count}}', {'count': _days})}',
                               ),
                           ],
                         ),

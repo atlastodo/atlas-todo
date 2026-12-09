@@ -1,6 +1,7 @@
 // Grouping and sorting for task-list views, after packages/todo-core/src/grouping.ts
 // (Atlas Todo, AGPL-3.0-only). The engine returns stable keys; the view maps a key to a title.
 
+import 'strings.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import 'zoned_time.dart';
@@ -73,13 +74,13 @@ String _dateBucket(Task t, int now) {
   return 'later';
 }
 
-const _dateTitles = {
-  'overdue': 'Overdue',
-  'today': 'Today',
-  'tomorrow': 'Tomorrow',
-  'week': 'This week',
-  'later': 'Later',
-  'none': 'No date',
+Map<String, String> get _dateTitles => {
+  'overdue': tr('Overdue'),
+  'today': tr('Today'),
+  'tomorrow': tr('Tomorrow'),
+  'week': tr('This week'),
+  'later': tr('Later'),
+  'none': tr('No date'),
 };
 
 /// Empty groups are omitted. Only label grouping lists a task more than once.
@@ -110,10 +111,10 @@ List<TaskGroup> groupTasks(
         push(t.priority == 4 ? 'none' : 'p${t.priority}', t);
       }
       order = [
-        ('p1', 'Priority 1', '#ef4444'),
-        ('p2', 'Priority 2', '#f97316'),
-        ('p3', 'Priority 3', '#3b82f6'),
-        ('none', 'No priority', null),
+        ('p1', tr('Priority 1'), '#ef4444'),
+        ('p2', tr('Priority 2'), '#f97316'),
+        ('p3', tr('Priority 3'), '#3b82f6'),
+        ('none', tr('No priority'), null),
       ];
     case GroupBy.project:
       for (final t in tasks) {
@@ -121,7 +122,7 @@ List<TaskGroup> groupTasks(
       }
       order = [
         for (final p in store.activeProjects) (p.id, p.name, p.color),
-        ('inbox', 'Inbox', null),
+        ('inbox', tr('Inbox'), null),
       ];
     case GroupBy.label:
       for (final t in tasks) {
@@ -135,7 +136,7 @@ List<TaskGroup> groupTasks(
       }
       order = [
         for (final l in store.labels) (l.id, l.name, l.color),
-        ('none', 'No label', null),
+        ('none', tr('No label'), null),
       ];
     case GroupBy.none:
       order = [];
@@ -156,11 +157,11 @@ List<TaskGroup> groupTasks(
 
 /// Completed view: by completion recency, newest first.
 List<TaskGroup> groupCompleted(List<Task> tasks, int now) {
-  const titles = {
-    'today': 'Today',
-    'thisWeek': 'This week',
-    'thisMonth': 'This month',
-    'older': 'Older',
+  final titles = {
+    'today': tr('Today'),
+    'thisWeek': tr('This week'),
+    'thisMonth': tr('This month'),
+    'older': tr('Older'),
   };
   final buckets = <String, List<Task>>{};
   for (final t in tasks) {
