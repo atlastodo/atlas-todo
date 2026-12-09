@@ -29,7 +29,7 @@ defaults:
 env:
   NODE_VERSION: "26"
   # The Flutter the devenv's nixpkgs ships, as ci.yml.
-  FLUTTER_VERSION: "3.50.1"
+  FLUTTER_VERSION: "3.50.2"
 
 jobs:
   ci:

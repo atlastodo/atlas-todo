@@ -28,8 +28,8 @@ defaults:
 
 env:
   NODE_VERSION: "26"
-  # The Flutter the devenv's nixpkgs ships (`flutter --version` in devenv shell).
-  FLUTTER_VERSION: "3.50.1"
+  # The Flutter the devenv ships (`flutter --version` in devenv shell; nixpkgs-flutter, spec N-13).
+  FLUTTER_VERSION: "3.50.2"
 
 jobs:
   # Decides which jobs run. A tag, a manual run or a call from release.yml runs everything; the

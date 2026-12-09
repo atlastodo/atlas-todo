@@ -81,13 +81,13 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
 
 - **N-13** The Linux app works under any compositor: tiled or floating, at fractional scales,
-  resizable and responsive from its first frame, with the title bar the desktop draws (so it
-  follows the system's dark or light theme). Flutter's GTK embedder deadlocks under Wayland when
-  the compositor resizes the window (seen on COSMIC: its raster thread stuck in Mesa's
-  `eglSwapBuffers`, GTK's main thread waiting on it), so the app runs through XWayland
-  (`GDK_BACKEND=x11,wayland`, set in `linux/runner/main.cc` over the session's own value, which is
-  often `wayland,x11`), keeping Wayland only where there is no X server; `ATLAS_DESKTOP_WAYLAND=1`
-  keeps Wayland, to test it.
+  resizable and responsive from its first frame, natively on Wayland (sharp at fractional scales)
+  or on X11. Its title bar follows the desktop's dark or light preference (the XDG portal's
+  `org.freedesktop.appearance` `color-scheme`, read in `linux/runner/my_application.cc` and
+  followed as it changes), since GTK 3 draws it under Wayland and doesn't read that preference
+  itself. It needs Flutter 3.50.2 or later: 3.50.1's GTK embedder deadlocks under Wayland when the
+  compositor resizes the window (flutter#196663), so every build pins Flutter 3.50.2 (Nix and the
+  dev shell take it from the `nixpkgs-flutter` input until nixpkgs' own Flutter has it).
 
 - **N-14** The web app loads everything from its own origin and runs under the server's
   Content-Security-Policy (`script-src 'self' 'wasm-unsafe-eval'`, set by atlas-server): no inline

@@ -9,6 +9,9 @@ inputs:
     url: path:.
   nixpkgs:
     follows: atlas-todo/nixpkgs
+  # Flutter 3.50.2, as the flake's packages build with (spec N-13).
+  nixpkgs-flutter:
+    follows: atlas-todo/nixpkgs-flutter
 
 # The Android SDK is unfree.
 allow_unfree: true
