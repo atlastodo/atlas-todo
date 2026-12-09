@@ -1,0 +1,300 @@
+# Account and sync
+
+After atlas-todo's account and sync (`@atlastodo/client-core` 0.1.21, `apps/mobile/src/auth`), talking
+to the same server (atlastodo/atlas, sync protocol 7), so the port and the original can share one
+account. End-to-end encrypted: the server stores sealed values it cannot read. `devenv up` runs a
+local server (Postgres plus atlas-server on :8787; the emulator reaches it at http://10.0.2.2:8787).
+
+The client is a Dart port of client-core's crypto and wire format, held to the core repo's test
+vectors (`test/vectors/core`), so bytes match the TypeScript and Rust clients exactly.
+
+## Crypto (SY-E)
+
+- **SY-E-1** JSON that is hashed or authenticated (field tags, associated data, sealed plaintexts) is
+  written exactly as JavaScript's `JSON.stringify` writes it (`js_json.dart`).
+- **SY-E-2** Field values are sealed in v3 envelopes: AES-256-GCM over `[kind, field, value]`, padded
+  (ISO 7816-4, 64-byte minimum, powers of two to 1 KiB, then whole KiB), bound by associated data to
+  envelope version, wire kind, entity id, wire field, key scope and key id. v2 and v1 envelopes open
+  for reading.
+- **SY-E-3** A sealed field travels under an opaque tag: the first 16 bytes of
+  HMAC-SHA256(HKDF(key, "atlas-field-tag-v1"), `["atlas-field-tag",1,id,kind,field]`), as hex.
+- **SY-E-4** Passwords: KDF v1 PBKDF2-SHA256 (600 000 rounds) or v2 Argon2id (64 MiB, 3 passes, 1
+  lane, NFC-normalised password); HKDF splits the master key into the auth hash sent to the server
+  and the MEK, which never leaves the device. Parameters a server names outside the known bounds
+  are refused.
+- **SY-E-5** Recovery phrase: 24 BIP-39 words; PBKDF2-SHA512 seed, HKDF into the recovery wrapping
+  key and an X25519 keypair.
+- **SY-E-6** Root key: a random key wrapped per unlock slot (`password`, `recovery`,
+  `passkey:<id>`), each wrap bound to the account id and slot; the todo app key (the DEK) and the
+  X25519 identity under it.
+- **SY-E-7** Project keys (wrapped under the DEK, bound to the project), sealed boxes (X25519 +
+  HKDF "atlas-seal-v1"), Ed25519 delivery signatures and safety numbers, as the vectors say.
+
+Checklist: ✅ SY-E-1…7 (`sync_crypto_test`, all core envelope, identity, KDF, recovery and root key vectors)
+
+## Clock and merge (SY-C)
+
+- **SY-C-1** Every op carries a hybrid logical clock stamp, ordered by (wall ms, counter, device id).
+  The clock never goes backwards, moves past every remote stamp it sees, and carries a counter past
+  65535 into the next millisecond.
+- **SY-C-2** Merge is per field, last writer wins: each field keeps the value with the greatest
+  stamp. A delete hides the fields written before it; a field written after it brings the entity
+  back. Applying the same ops in any order, any number of times, gives the same state.
+
+Checklist: ✅ SY-C-1…2 (`sync_hlc_test`, the core conflict vectors)
+
+## Policy (SY-P)
+
+- **SY-P-1** What travels how comes from the bundled app manifests (todo, journal, vault) the server
+  also compiles in: the wire kind of each kind (`todo.project` for projects, `todo.sealed` for the
+  rest), which fields keep their names, which stay plaintext.
+- **SY-P-2** The scope of an entity (which key encrypts it) follows Atlas Todo's app definition: a
+  project is its own scope; a task or section is its project's; a comment, attachment or activity
+  entry is its task's; everything else is personal. A link to something not seen yet makes the
+  scope unknown.
+- **SY-P-3** API token policies are the strictest of the apps they name.
+
+Checklist: ✅ SY-P-1…3 (`sync_policy_test`, the core field policy and scope rule vectors)
+
+## Wire (SY-W)
+
+- **SY-W-1** An op goes out as `{id, entity: <wire kind>, entity_id, scope, ts, op, field, value}`:
+  the field its tag (or name when public), the value sealed (unless plaintext), `scope` the project
+  whose key sealed it or null for the account's own key.
+- **SY-W-2** An incoming value opens only with a held key of the scope it claims, at the place it
+  claims, naming a kind of its wire kind, under the tag of the field it names. Anything else is
+  dropped; a value no held key opens is kept aside (a shared project's key may come later).
+- **SY-W-3** An entry naming a writer (`actor_field`) must name the account that pushed it.
+- **SY-W-4** A delete names no real kind: it takes the kind of the entity this device or the same
+  page knows by its id.
+
+Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
+
+## Account (SY-A)
+
+- **SY-A-1** Sign up: email, password, optional name. The device makes the salt, the keys, the
+  recovery phrase and the root key, and sends only the auth hash and wrapped keys. The recovery
+  phrase is shown once, to write down.
+- **SY-A-2** Sign in: the server's salt and KDF derive the auth hash and MEK; the keys open through the
+  root key's password slot, else the legacy MEK wraps. A wrong password fails without a hint.
+- **SY-A-3** Requests carry `x-atlas-sync-protocol: 7`; a 426 means the app is too old. An expired
+  access token is rotated once with the refresh token; a refused refresh ends the session.
+- **SY-A-4** The session (tokens and opened keys) persists on the device, so the app opens unlocked.
+  Signing out ends it on the server and forgets the keys and the synced state. Local data stays.
+- **SY-A-5** The server is configurable (Settings → Account): a self-hosted server's URL.
+- **SY-A-6** Forgot password: the recovery phrase opens the account's recovery-wrapped keys, answers
+  the server's challenge, and re-wraps the keys under a new password; the root key comes back from
+  the recovery slot only if it opens to the very DEK the phrase recovered. A phrase that opens
+  nothing is refused before anything is sent.
+- **SY-A-7** Change password (signed in): the current password proves itself, the keys and the root
+  key's password slot are re-wrapped under the new one with the current KDF. The keys never change,
+  so other devices keep syncing once they sign in again.
+- **SY-A-8** On the web, Argon2id runs in hash-wasm's WASM build (`web/argon2.umd.min.js`, MIT,
+  loaded by `index.html`), as atlas-todo's web app does: under a second instead of ~30 s. Where it
+  did not load, and on other platforms, the Dart implementation runs. Checked in a browser with a
+  `--dart-define=ATLAS_SELFTEST=argon2` build against the core's 64 MiB vector.
+
+- **SY-A-9** Sign-in brings an older account up to date, best effort (it works as it is meanwhile;
+  the next sign-in retries): an account on an older KDF moves to the current one (`kdf_upgrade`,
+  the same password re-wrapped), and one from before root keys gets a root under the password with
+  the DEK as the todo app key, sealed to the recovery X-Wing key too where the server takes the seal
+  (atlas-server 0.1.22 caps wraps at 1 KiB and refuses it; the recovery slot then waits for the
+  phrase). Another device migrating first wins.
+- **SY-A-10** Settings → Account → Devices & sessions lists every signed-in device (this one
+  marked, first), with Rename, Sign out for each other device, and Sign out other devices
+  (confirmed).
+- **SY-A-11** Recovery phrase → Create new recovery phrase (the password proves it): a new phrase,
+  shown once as at sign-up; the old one stops working.
+- **SY-A-12** Delete account (the password confirms): the server schedules the account and its data
+  for deletion (signing back in within 30 days cancels); this device signs out and clears its copy.
+
+Checklist: ✅ SY-A-1…12 (`sync_server_test`, `account_ui_test`, `account_security_test`)
+
+## Sync (SY-S)
+
+- **SY-S-1** The account's entities are merged on the device (SY-C-2) and persisted with the pull
+  cursor and the ops not yet pushed.
+- **SY-S-2** Local changes are found by comparing the app's data with what it held at the last
+  sync (its baseline): each changed field is one op, each entity gone one delete. Fields the port
+  does not model stay as the other clients wrote them.
+- **SY-S-3** Concurrent edits of different fields on different devices both survive.
+- **SY-S-4** Offline, changes queue and go out with their original stamps when the server is back.
+- **SY-S-5** When a pull changes what the app shows, the app's data is rebuilt from the merged state;
+  the undo history restarts (undoing past another device's change would revert it there too).
+- **SY-S-6** A sync runs shortly after each change, on start, every minute, and whenever the server
+  says something changed (the realtime socket).
+- **SY-S-7** The first sync of a device that signed in to an account with data takes the account's
+  data; local data is kept only when the device signs up (it becomes the new account's) or merges
+  (SY-S-9).
+- **SY-S-8** When the server has purged ops past this device's cursor (HTTP 410, or the socket
+  closing with 4410), the merged state is rebuilt from a snapshot with the unpushed ops on top, so
+  a delete purged before this device saw it leaves nothing behind. A socket closed with 4403 (the
+  session was revoked) does not reconnect.
+- **SY-S-9** Signing in (or recovering) on a device that holds data asks first: "Bring your local
+  data?" with the item count and the account, "Merge into my account" or "Discard local data"
+  (confirmed, else back to the question). Merged items go up with the account's; the account keeps
+  its own settings either way.
+- **SY-S-10** Asking for a sync while one runs waits for a round that starts after it (what changed
+  meanwhile is in it).
+- **SY-S-11** A clock running fast: the server refuses ops stamped more than five minutes past its
+  clock (`400 clock_skew` with `server_time`). The device then takes the server's clock (the offset
+  is kept), gives the refused ops new stamps in their old order above every stamp it holds (so each
+  still beats what it beat before, and later edits elsewhere beat it), and pushes again, once.
+- **SY-S-12** The sync state is kept compactly: stamps as `[wall, counter, node#]` against one table
+  of device nodes (the older form still reads), in its own file on phones and desktops (written
+  whole, then swapped in; moved over from shared_preferences once), in browser storage on the web.
+
+Checklist: ✅ SY-S-1…5, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7 (`AccountController`; untested beyond the engine) · ✅ SY-S-9 (`account_security_test`)
+
+## Mapping (SY-M)
+
+- **SY-M-1** The port's models are written as atlas-todo's entities with its field names: `project`,
+  `section`, `task`, `label`, `saved_filter` (`pinned` is the port's favourite), `habit`,
+  `habit_checkin` (one per habit and day, its id derived from both as todo-core does).
+- **SY-M-2** Every kind round-trips between two devices.
+- **SY-M-3** What the port cannot show is left alone: folders, trashed projects, sections, labels,
+  filters and habits, and fields it has no model for (icons, units, …).
+- **SY-M-4** Reminders and attachments sync too (attachments once released, AT-2).
+- **SY-M-6** Preferences sync as the one `preference` entity (todo-core's `PREFERENCES_ID`), with
+  atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`, …): the
+  theme, accent, week start, formats, region and language (an empty one keeps the device's),
+  default view, features on or off, time zones, focus timings, swipe actions and which projects
+  show done tasks. Device-local settings (last view, sidebar, hidden navigation) stay here. Each
+  setting is its own field, so different settings changed on two devices both survive; a synced
+  language change loads its strings.
+
+Checklist: ✅ SY-M-1…4, 6 (`sync_engine_test`)
+
+## Passkeys (SY-P)
+
+- **SY-P-1** Settings → Account → Passkeys → Add a passkey (a name, then the password): the
+  platform creates a passkey with the PRF extension (the browser's WebAuthn on the web, Android's
+  Credential Manager on Android); its PRF output (the same input for every passkey,
+  `atlas-passkey-prf-v1`) derives the key of a root key slot `passkey:<credential id>`. The output
+  never leaves the device. A passkey without PRF is refused: it could not unlock anything.
+- **SY-P-2** Sign in with a passkey (any of this device's, or the typed email's): the passkey's PRF
+  opens its slot, the root key the todo app key; then as a password sign-in (SY-S-9 asks about local
+  data).
+- **SY-P-3** The list shows each passkey's name, when it was added and last used, and whether it is
+  synced; Rename; Remove (the password confirms; the account's last way in is refused). A server
+  without passkeys (`WEBAUTHN_RP_ID` unset) says so; a device without them says where they work.
+
+- **SY-P-4** Create account with a passkey: no password; the passkey's slot holds the root key, the
+  recovery phrase is shown as at any sign-up. Such an account signs in with its passkeys (and its
+  phrase recovers it, setting a password).
+- **SY-P-5** Where the password confirms it is the owner (adding or removing a passkey, a new
+  recovery phrase, deleting the account), a passkey-only account confirms with a passkey instead
+  (a single-use re-authentication whose PRF also opens the root key). An account with a password
+  and a passkey can remove its password (confirmed; refused while no passkey exists); one with a
+  single passkey and no password is warned to add another.
+
+Checklist: ✅ SY-P-1…5 (`passkeys_test`: client-core's vectors, and against a server with passkeys on
+through a software authenticator). The browser and Android ceremonies are untested on real devices
+(Android needs the server's `assetlinks.json` to name this app).
+
+## Protocol 6 rows (SY-L)
+
+- **SY-L-1** Rows written before sync protocol 7 (their real kind on the wire, links in plaintext,
+  values in version 1 or 2 envelopes) are read by the old rules: version 2 bound to its place and
+  scope, version 1 under the personal key or a project key. A plaintext value in a field that kind
+  encrypted is taken only until the account's key-trust state (`…e2ee`) records the migration
+  finished, or the same page says so; after that it can only be a forgery and is dropped. The
+  key-trust state is never deleted and never read from plaintext.
+- **SY-L-2** After each round, at most hourly until nothing is left, the device lists the legacy
+  entities the server still holds, re-encodes each one it has (every visible field and the
+  tombstone, with their original stamps, so nothing changes anywhere), pushes them and drops the
+  originals; one a current copy covers is dropped as it is. Left for later: values no key opened,
+  another member's entries, ops the server defers. A server without the routes has nothing to do.
+
+Checklist: ✅ SY-L-1…2 (`sync_engine_test`)
+
+## Post-quantum (SY-Q)
+
+Atlas core 0.1.22 adds hybrid post-quantum keys (atlas `docs/decisions/0007`). This client follows
+it in pure Dart (`lib/sync/crypto/keccak.dart`, `mlkem.dart`, `mldsa.dart`, `pq.dart`), held to the
+core's `pq_vectors.json` (`test/sync_pq_test.dart`).
+
+- **SY-Q-1** Sign-up publishes the account's X-Wing (ML-KEM-768 + X25519) and ML-DSA-65 public
+  keys, derived from the DEK (`atlas-xwing-identity-v1`, `atlas-mldsa65-identity-v1`), and the
+  phrase's X-Wing key (`atlas-recovery-kem-v1`). Never derived from an X25519 or Ed25519 secret.
+- **SY-Q-2** Signing in publishes them once for an account that has none (`PUT /auth/pq-identity`,
+  the sign-in being the proof). A server holding other keys is reported as a mismatch and nothing is
+  signed with them; a server without the route is skipped.
+- **SY-Q-3** Recovery answers a version 3 challenge (sealed with X-Wing to the phrase's key) as well
+  as versions 1 and 2, and registers the phrase's X-Wing key when recovering. A recovery slot opens
+  in any form: sealed with X-Wing, sealed with X25519, or the phrase form; the server pads every
+  slot with stand-ins, so each is tried.
+- **SY-Q-4** Everything symmetric was already quantum-resistant: AES-256-GCM, HKDF/HMAC-SHA256,
+  Argon2id, PBKDF2. The DEK sits only under password- and phrase-derived keys.
+- **SY-Q-5** For sharing: deliveries seal with X-Wing to members who published a key
+  (`sealKeyPq`), signatures are hybrid Ed25519 ‖ ML-DSA-65 over the version 2 delivery message, and
+  once a member's post-quantum keys are pinned only a hybrid signature counts. Safety numbers use
+  version 2 with the post-quantum fingerprint. The primitives are built and tested; sharing itself
+  is not (MISSING.md §3).
+
+
+## API tokens (SY-T)
+
+- **SY-T-1** Settings → Account (signed in) → API tokens lists the account's tokens (name, created,
+  last used) with Revoke (confirmed; "Anything using … stops working right away"), and Create
+  token: a name ("e.g. n8n at home"), then the token `atlas_pat_…`, shown once with Copy token.
+  The token is made on this device: a random id and secret; HKDF over the secret (salted with the
+  id) gives the auth value the server keeps (hashed) and the key that wraps copies of the DEK and
+  the X25519 private key, bound to the account, the token id and the slot. The server never sees
+  the secret. A server refusing because the account has no recovery phrase says so. Tests
+  `api_tokens_test` (the core's `api_token_vectors`; create, session, unwrap and revoke against a
+  running server).
+
+## Sharing (SH)
+
+After client-core's `projectKeys.ts`, `trust.ts`, `rotation.ts` and atlas-todo's `ShareDialog`.
+
+- **SH-1** A shared project's content is sealed under its own key. Each round fetches the account's
+  project key rows (`GET /project-keys`) and opens what it trusts: its own copies (wrapped under
+  the DEK, bound to the project), and keys delivered to it (sealed to its X25519 or X-Wing key),
+  only for projects whose invite it accepted, or for its own projects from a co-owner it pinned.
+  A delivery must be signed (Ed25519, plus ML-DSA-65 once the signer published post-quantum keys)
+  by an identity that matches what this account pinned at first sight; changed keys are refused.
+  Each opened delivery is stored back as the account's own wrapped copy. The server's canonical
+  key is used unless the account retired it. Values under a key not held yet are kept (counted
+  as locked) and opened in the round the key arrives. Hydration runs again after a pull that
+  changed membership.
+- **SH-2** What the account trusts (accepted invites, keys it minted, pinned identities and
+  post-quantum fingerprints, verified safety numbers, retired keys) is the key-trust preference
+  entity, one field per fact, synced under the personal key. Once per account, after its first
+  pull, the keys it holds are recorded as its baseline (minted where it owns the project, else
+  accepted); until then nothing else is.
+- **SH-3** Sharing a project for the first time mints its key (stored wrapped, recorded as
+  minted) and re-writes everything in the project at the next stamp up under that key. An
+  entity whose scope changes (a task moved into or out of a shared project) is re-written with
+  everything taking its scope from it; what someone else wrote (comments, activity) is left.
+- **SH-4** Project menu → Share (Members once shared): invite by email as Editor or Commenter.
+  The invite carries a preview (name, icon, colour) sealed under the project key, and the key is
+  delivered sealed to the invitee and signed. Members list with role, pending state and "Key
+  pending" (Retry sends it again); owners change roles and remove members; others can leave.
+  "Already a member", no such account, and changed keys say so.
+- **SH-5** Removing a member rotates the key: a new key, delivered to every remaining member whose
+  key is pinned, made canonical once the server records the rotation; the old keys are retired
+  (still read, never written). What is written after reaches only the remaining members.
+- **SH-6** Notifications (sidebar, signed in) lists invites: the project's name when its preview
+  opens ("A shared project" otherwise), who invited, the role and when; Accept records the
+  project as accepted and syncs it in, Decline drops it.
+- **SH-7** Each member row shows the safety number both sides compute from their identity keys
+  (and post-quantum fingerprints), to compare out of band; Mark as verified records it.
+- **SH-8** In a shared project a task has an Assignee (the project's active editors and owners,
+  or Unassigned); "Assigned to me" (sidebar, once a project is shared) lists open tasks assigned
+  to this account. A commenter sees the project's tasks read only ("You can comment in this
+  project, but not edit it.") and can comment.
+- **SH-9** Comments and activity in a shared project travel under its key; authors and actors
+  show by the member's display name or email ("You" for this account, "Someone" for an unknown
+  id).
+
+Checklist: ✅ SH-1…9 (`sharing_test`: a live two-account share, accept, edits both ways,
+assignment, comments, role change, safety numbers, removal with rotation, a second device of the
+owner, and refusal of a key for an invite not accepted; locked values reopening and rescoping
+against the fake server. `sharing_ui_test`: membership, the assignee picker, Assigned to me, the
+commenter's read-only task, Notifications)
+
+## Not yet
+
+Nothing: attachments are tasks.md AT-*; comments and activity sync as AC-*, shared as SH-9.

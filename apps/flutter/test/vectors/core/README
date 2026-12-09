@@ -1,0 +1,3 @@
+# Vectors from the core repo (atlastodo/atlas, v0.1.21, test-vectors/), AGPL-3.0-only.
+# The Dart sync client (lib/sync) is held to them, as the TypeScript and Rust clients are.
+# pq_vectors.json comes from the core's post-quantum work (docs/decisions/0007), after v0.1.21.

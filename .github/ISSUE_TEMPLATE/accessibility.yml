@@ -36,7 +36,7 @@ body:
       options:
         - Android app
         - Web app (browser)
-        - Desktop app (Electron)
+        - Linux desktop app
     validations:
       required: true
   - type: input

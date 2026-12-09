@@ -1,5 +1,4 @@
-//! `TodoClient` against the fake server, as `packages/todo-core/src/sdk/client.test.ts` runs the TypeScript
-//! one.
+//! `TodoClient` against the fake server, as the TypeScript client's tests ran it up to 0.1.
 
 use atlas_client::session::ConnectOptions;
 use atlas_client::testing::{FakeServer, USER_ID};

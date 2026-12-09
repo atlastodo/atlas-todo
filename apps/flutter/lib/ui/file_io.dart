@@ -1,0 +1,105 @@
+// Saving and opening a text file (DT-1, DT-3) through the platform's file dialogs. Where there is
+// no save dialog (phones, the web, tests) `saveTextFile` returns false and callers fall back to the
+// clipboard. Tests replace [fileIo].
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'package:file_selector/file_selector.dart';
+
+class FileIo {
+  const FileIo();
+
+  /// Asks where to save, then writes. False when cancelled or not possible here.
+  Future<bool> saveText(String name, String text) async {
+    try {
+      final loc = await getSaveLocation(
+        suggestedName: name,
+        acceptedTypeGroups: const [_json],
+      );
+      if (loc == null) return false;
+      await XFile.fromData(
+        utf8.encode(text),
+        mimeType: 'application/json',
+        name: name,
+      ).saveTo(loc.path);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// A picked file's text; null when cancelled. Throws [UnsupportedError] where files cannot be opened.
+  Future<String?> openText() async {
+    final XFile? f;
+    try {
+      f = await openFile(acceptedTypeGroups: const [_json]);
+    } on Object {
+      throw UnsupportedError('no file dialog here');
+    }
+    return f?.readAsString();
+  }
+
+  /// A picked file's name and bytes, of one of [extensions]; null when cancelled. Throws
+  /// [UnsupportedError] where files cannot be opened.
+  Future<({String name, List<int> bytes})?> openBytes(
+    List<String> extensions,
+    String label,
+  ) async {
+    final XFile? f;
+    try {
+      f = await openFile(
+        acceptedTypeGroups: [XTypeGroup(label: label, extensions: extensions)],
+      );
+    } on Object {
+      throw UnsupportedError('no file dialog here');
+    }
+    if (f == null) return null;
+    return (name: f.name, bytes: await f.readAsBytes());
+  }
+
+  /// AT-1: any picked file's name, bytes and type; null when cancelled. Throws [UnsupportedError]
+  /// where files cannot be opened.
+  Future<({String name, List<int> bytes, String? mime})?> openAny() async {
+    final XFile? f;
+    try {
+      f = await openFile();
+    } on Object {
+      throw UnsupportedError('no file dialog here');
+    }
+    if (f == null) return null;
+    return (name: f.name, bytes: await f.readAsBytes(), mime: f.mimeType);
+  }
+
+  /// AT-4: saves [bytes] where the person picks (a download on the web). False when cancelled
+  /// or not possible here.
+  Future<bool> saveBytes(String name, List<int> bytes, String mime) async {
+    try {
+      final file = XFile.fromData(
+        Uint8List.fromList(bytes),
+        mimeType: mime,
+        name: name,
+      );
+      if (kIsWeb) {
+        await file.saveTo(name);
+        return true;
+      }
+      final loc = await getSaveLocation(suggestedName: name);
+      if (loc == null) return false;
+      await file.saveTo(loc.path);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+}
+
+const _json = XTypeGroup(
+  label: 'JSON',
+  extensions: ['json'],
+  mimeTypes: ['application/json'],
+);
+
+FileIo fileIo = const FileIo();

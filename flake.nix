@@ -1,5 +1,5 @@
 {
-  description = "Atlas Todo app: the desktop app, the web app build, and the desktop NixOS & Home Manager modules";
+  description = "Atlas Todo app: the Flutter desktop app, the web app build, and the desktop NixOS & Home Manager modules";
 
   # The sync server and its NixOS module (services.atlas) are in the core repository: use
   # `github:atlastodo/atlas` as the input for those. This flake re-exports nothing of it; its
@@ -7,17 +7,12 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    bun2nix = {
-      url = "github:nix-community/bun2nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      bun2nix,
     }:
     let
       lib = nixpkgs.lib;
@@ -27,21 +22,19 @@
       ];
       forAllSystems = lib.genAttrs systems;
 
-      # The root package.json is the single source of truth: version:bump keeps every manifest in
-      # lockstep with it, so no bump step is needed here.
-      version = (builtins.fromJSON (builtins.readFile ./package.json)).version;
+      # The CLI's Cargo workspace version, which version:bump keeps in lockstep with the app's
+      # pubspec.yaml, so no bump step is needed here.
+      version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
 
       # Adds atlas-web-dist and atlas-desktop to a package set.
       overlay = final: _prev: {
-        atlas-web-dist = final.callPackage ./nix/packages/web-dist.nix {
+        atlas-web-dist = final.callPackage ./nix/packages/flutter-app.nix {
           inherit version;
-          bun2nix = bun2nix.packages.${final.stdenv.hostPlatform.system}.default;
+          targetFlutterPlatform = "web";
         };
-        atlas-desktop = final.callPackage ./nix/packages/atlas-desktop.nix {
+        atlas-desktop = final.callPackage ./nix/packages/flutter-app.nix {
           inherit version;
-          bun2nix = bun2nix.packages.${final.stdenv.hostPlatform.system}.default;
-          # nixpkgs' electron, or a pinned newer release while nixpkgs lacks a security fix.
-          electron = final.callPackage ./nix/electron.nix { };
+          targetFlutterPlatform = "linux";
         };
       };
 
@@ -67,11 +60,15 @@
           pkgs = pkgsFor system;
         in
         {
-          inherit (pkgs) atlas-desktop;
-          # The web app built from source with no API URL baked in: users type their server on the
-          # sign-in screen; in a browser it uses the page's origin, so a core server serves it as
-          # services.atlas.staticDir.
+          # The Flutter web build with no server baked in: in a browser it suggests the page's
+          # origin, so a core server serves it as services.atlas.staticDir.
           web-dist = pkgs.atlas-web-dist;
+          # The atlastodo.dev landing site (site/, rendered by Dart).
+          site = pkgs.callPackage ./nix/packages/site.nix { };
+        }
+        # The Flutter Linux app; the core ships its library for x86_64 only.
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          inherit (pkgs) atlas-desktop;
           default = pkgs.atlas-desktop;
         }
       );
@@ -101,7 +98,10 @@
           pkgs = pkgsFor system;
         in
         {
-          inherit (self.packages.${system}) atlas-desktop web-dist;
+          inherit (self.packages.${system}) web-dist site;
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          inherit (self.packages.${system}) atlas-desktop;
 
           home-manager-module-eval =
             let

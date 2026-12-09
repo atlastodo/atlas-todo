@@ -1,0 +1,613 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/store.dart';
+import '../nav.dart';
+
+import '../theme.dart';
+import '../../core/strings.dart';
+
+/// Rebuilds with whether the pointer is over [child].
+class Hover extends StatefulWidget {
+  const Hover({
+    super.key,
+    required this.builder,
+    this.cursor = SystemMouseCursors.basic,
+  });
+  final Widget Function(BuildContext context, bool hovered) builder;
+  final MouseCursor cursor;
+
+  @override
+  State<Hover> createState() => _HoverState();
+}
+
+class _HoverState extends State<Hover> {
+  bool _hover = false;
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: widget.cursor,
+    onEnter: (_) => setState(() => _hover = true),
+    onExit: (_) => setState(() => _hover = false),
+    child: widget.builder(context, _hover),
+  );
+}
+
+/// A small, muted icon button.
+class IconBtn extends StatelessWidget {
+  const IconBtn({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+    this.size = 20,
+    this.color,
+    this.active = false,
+  });
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? tooltip;
+  final double size;
+  final Color? color;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final btn = Hover(
+      cursor: SystemMouseCursors.click,
+      builder: (_, h) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: h || active ? c.selected : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            size: size,
+            color: color ?? (active ? c.accent : c.muted),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+  }
+}
+
+/// A segmented control in the original's style (List | Board, Month | Week).
+class Segmented<T> extends StatelessWidget {
+  const Segmented({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.expand = false,
+  });
+  final T value;
+  final List<(T, String)> options;
+  final ValueChanged<T> onChanged;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    Widget seg((T, String) o) {
+      final sel = o.$1 == value;
+      final child = GestureDetector(
+        onTap: () => onChanged(o.$1),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: sel ? c.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              o.$2,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
+                color: sel ? Colors.white : c.muted,
+              ),
+            ),
+          ),
+        ),
+      );
+      return expand ? Expanded(child: child) : child;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.raised,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        children: [for (final o in options) seg(o)],
+      ),
+    );
+  }
+}
+
+class Dot extends StatelessWidget {
+  const Dot(this.color, {super.key, this.size = 8});
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+/// "DESIGN 6"-style small caps label.
+class Caps extends StatelessWidget {
+  const Caps(this.text, {super.key, this.color, this.trailing});
+  final String text;
+  final Color? color;
+  final String? trailing;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text.toUpperCase()),
+          if (trailing != null)
+            TextSpan(
+              text: '  $trailing',
+              style: TextStyle(color: c.faint, fontWeight: FontWeight.w500),
+            ),
+        ],
+      ),
+      style: TextStyle(
+        fontSize: 12.5,
+        letterSpacing: 0.8,
+        fontWeight: FontWeight.w600,
+        color: color ?? c.muted,
+      ),
+    );
+  }
+}
+
+/// A rounded tinted chip: labels, date chips on cards.
+class Pill extends StatelessWidget {
+  const Pill({
+    super.key,
+    required this.child,
+    this.color,
+    this.onTap,
+    this.padding,
+  });
+  final Widget child;
+  final Color? color;
+  final VoidCallback? onTap;
+  final EdgeInsets? padding;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final body = Container(
+      padding:
+          padding ?? const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color ?? c.selected,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: 12.5, color: c.muted),
+        child: child,
+      ),
+    );
+    if (onTap == null) return body;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(onTap: onTap, child: body),
+    );
+  }
+}
+
+class LabelPill extends StatelessWidget {
+  const LabelPill({
+    super.key,
+    required this.name,
+    required this.color,
+    this.onRemove,
+  });
+  final String name;
+  final Color color;
+  final VoidCallback? onRemove;
+  @override
+  Widget build(BuildContext context) => Pill(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Dot(color, size: 7),
+        const SizedBox(width: 5),
+        Text(name),
+        if (onRemove != null) ...[
+          const SizedBox(width: 4),
+          GestureDetector(
+            onTap: onRemove,
+            child: Icon(Icons.close, size: 13, color: context.c.faint),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// The page title row every screen starts with. On phones the actions move to a toolbar row under
+/// the title, the way the original lays out "Plan day · Select · ≡" (spec N-3).
+class PageHeader extends StatelessWidget {
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.leading,
+    this.actions = const [],
+    this.subtitle,
+    this.toolbarLeading,
+  });
+  final String title;
+  final Widget? leading;
+  final List<Widget> actions;
+  final String? subtitle;
+
+  /// An action that leads the toolbar (Plan day on Today).
+  final Widget? toolbarLeading;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final narrow = MediaQuery.sizeOf(context).width < 900;
+    final nav = Nav.maybeOf(context);
+    final titleBlock = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: narrow ? 26 : 24,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
+          ),
+          if (subtitle != null)
+            Text(
+              subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+        ],
+      ),
+    );
+    if (!narrow) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(28, 22, 20, 8),
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 10)],
+            titleBlock,
+            ?toolbarLeading,
+            ...actions,
+          ],
+        ),
+      );
+    }
+    final hasToolbar = toolbarLeading != null || actions.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 10, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 10)],
+              titleBlock,
+              if (nav != null && nav.current.kind != DestKind.search)
+                IconBtn(
+                  icon: Icons.search,
+                  size: 24,
+                  tooltip: tr('Search'),
+                  onTap: () => nav.go(const Destination(DestKind.search)),
+                ),
+            ],
+          ),
+          if (hasToolbar)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  ?toolbarLeading,
+                  const Spacer(),
+                  Flexible(
+                    flex: 100,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: actions,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Centred column with the original's reading width.
+class ContentWidth extends StatelessWidget {
+  const ContentWidth({super.key, required this.child, this.maxWidth = 880});
+  final Widget child;
+  final double maxWidth;
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: child,
+    ),
+  );
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+  });
+  final IconData icon;
+  final String title;
+  final String? message;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 56, horizontal: 24),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: c.accentSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 30, color: c.accent),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.muted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A dashed "+ Add …" button (Add habit, Add task on a board column).
+class DashedAddButton extends StatelessWidget {
+  const DashedAddButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon = Icons.add,
+  });
+  final String label;
+  final VoidCallback onTap;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Hover(
+      cursor: SystemMouseCursors.click,
+      builder: (_, h) => GestureDetector(
+        onTap: onTap,
+        child: CustomPaint(
+          painter: _DashedBorder(h ? c.accent : c.border),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: c.accentText),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: c.accentText,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorder extends CustomPainter {
+  _DashedBorder(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(12)),
+      );
+    for (final metric in path.computeMetrics()) {
+      for (double d = 0; d < metric.length; d += 9) {
+        canvas.drawPath(metric.extractPath(d, d + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) => old.color != color;
+}
+
+/// Prompt for a line of text (new project, rename section, …).
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+  String hint = '',
+  String? action,
+  bool obscure = false,
+  String? message,
+  Key? fieldKey,
+}) {
+  final ctrl = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+      ),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (message != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(message),
+              ),
+            TextField(
+              key: fieldKey,
+              controller: ctrl,
+              autofocus: true,
+              obscureText: obscure,
+              decoration: InputDecoration(hintText: hint),
+              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+          child: Text(action ?? tr('Save')),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String? action,
+}) async {
+  final label = action ?? tr('Delete');
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+      ),
+      content: SizedBox(width: 380, child: Text(message)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: ctx.c.danger),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(label),
+        ),
+      ],
+    ),
+  );
+  return r ?? false;
+}
+
+/// Undo with its toast (spec/history.md HI-6): "Undone" offers Redo, and the other way round.
+void undoWithToast(BuildContext context) {
+  final store = context.readStore;
+  if (!store.undo()) return toast(context, tr('Nothing to undo'));
+  toast(
+    context,
+    tr('Undone'),
+    action: tr('Redo'),
+    onAction: () => store.redo(),
+  );
+}
+
+void redoWithToast(BuildContext context) {
+  final store = context.readStore;
+  if (!store.redo()) return toast(context, tr('Nothing to redo'));
+  toast(
+    context,
+    tr('Redone'),
+    action: tr('Undo'),
+    onAction: () => store.undo(),
+  );
+}
+
+void toast(
+  BuildContext context,
+  String message, {
+  String? action,
+  VoidCallback? onAction,
+}) {
+  ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: Duration(
+          seconds: StoreScope.maybeOf(context)?.prefs.toastSeconds ?? 4,
+        ),
+        action: action == null
+            ? null
+            : SnackBarAction(label: action, onPressed: onAction ?? () {}),
+      ),
+    );
+}

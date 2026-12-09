@@ -1,0 +1,73 @@
+# Navigation
+
+Source: `app/(drawer)/_layout.tsx`, `ui/AppDrawerContent.tsx`, `ui/MobileBottomNav.tsx`, `ui/FloatingAddButton.tsx`,
+`ui/CommandPalette.tsx`, `ui/ShortcutsHelp.tsx`, `nav/navModel.ts`; core `hotkeys.ts`.
+Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
+
+- **N-1** Wide (≥ 900 px): a sidebar with the app title, collapse toggle; Today, Upcoming, Inbox, All tasks;
+  then Projects, Calendar, Filters, Habits, Stats; then favourite projects; then Completed. Counts on the right
+  for Today (overdue in red) and Inbox.
+- **N-2** The sidebar collapses to icons.
+- **N-3** Phones: a bottom tab bar **Inbox · Today · Upcoming · Menu**. Menu opens an 85%-height
+  bottom sheet (N-3b) with Undo/Redo and large rows grouped as Smart lists, Favorites, Views & tools,
+  Projects, Filters, History & trash and Settings; a row goes there and closes the sheet. A long
+  press on a project or filter opens its actions (edit, favourite, archive, delete) in a second
+  sheet. Test: `menu_sheet_test`.
+  Each page has a large title and a search icon. A floating **+** adds a task (see QA-6).
+- **N-4** Ctrl/Cmd+K opens the **command palette**: search tasks, jump to views and projects, run commands.
+  - **PA-2** Ranking is fuzzy (core `fuzzy.dart`, ported from `fuzzy.ts` with its tests): the query's
+    letters in order, contiguous and early runs first. Each command also answers to keywords
+    ("go to view", "preferences" for Settings, a filter's query); a keyword-only match ranks a little
+    lower.
+  - **PA-3** Habits and routines are targets (while habits are on) and open their page; a habit's hint
+    names its routine. Tests: `fuzzy_test`, `palette_test`.
+- **N-5** Shortcuts (not while typing): `/` search, `?` shortcuts help, `h` habits (a dialog, H-12), `q`/`a` quick add,
+  `j`/`k` move the cursor, `o`/Enter open, `c`/`x` complete, `t` reschedule, F2 rename (L-R-1), `#`/Delete/Backspace
+  delete. Esc clears selection. Ctrl/Cmd+C copies, Ctrl/Cmd+X cuts (copies, then deletes with Undo),
+  Ctrl/Cmd+D duplicates: the selected tasks, else the cursor row. Copying writes the original's
+  readable block (`- title (due …, p2, @label, #Project/Section)`, notes indented).
+- **N-6** The app opens on the default view (setting: Today, Upcoming, Inbox, All tasks, or Last
+  visited). With Last visited it reopens the view open when the app was left, if that view still
+  exists (a project not archived, the habits screen not turned off), else Today. Remembering a view
+  is saved but is not an undoable change.
+
+- **N-7** On a wide window (≥ 900 px) `q`/`a` focus the screen's inline quick add when it has one;
+  otherwise, and on phones, they open the compose dialog.
+
+- **N-8** Bottom sheets (drawers: the Menu, task detail, plan my day, habits, sort/view options,
+  reminders, task actions, reschedule) close with a pull down from anywhere on them, as atlas-todo's
+  (`ui/useSheetDismiss.ts`, `ui/SheetScroll.tsx`):
+  - The handle and the sheet's still parts drag it. Every pull moves the sheet one to one with
+    the finger and closes it by the same rule, wherever it started.
+  - A pull on scrolling content scrolls it while it can; once the content is at its top, the same
+    pull drags the sheet down. Content scrolled down is scrolled back first: the sheet only follows
+    from the top.
+  - From the moment the sheet moves until the finger lifts, the finger drives the sheet both ways
+    (pulling back up raises it) and the content does not scroll.
+  - On release the sheet closes when pulled more than 80 px or flicked faster than 400 px/s,
+    otherwise it springs back. A sheet that guards unsaved input asks first, and stays open if
+    kept.
+  - Not the compose sheet (QA-6), which only closes from its controls, so a draft is never lost to
+    a stray pull.
+  Flutter: `lib/ui/widgets/sheet.dart` (`showSheet`). Test: `sheet_pull_test`.
+
+- **N-9** On phones Search (the menu's row, the palette's command) opens a search sheet with the
+  field focused and the keyboard up; results open the task. Wide screens keep the Search view.
+- **N-10** Phones show no keyboard hints: no "(Ctrl+K)" in search, no "(Esc)" in tooltips, no
+  shortcut column or "Keyboard shortcuts" command in the palette, no Keyboard shortcuts row in
+  Settings → About.
+
+- **N-11** A sheet, dialog or view opens at most once at a time. Asking for one that is already
+  open, or still opening or closing (a second tap, a double tap, a shortcut pressed again), does
+  nothing, so it never has to be closed twice. Different ones still stack (a picker over the
+  compose sheet, a subtask's detail over its parent's). Flutter: every `show…`/`pick…` entry point
+  goes through `openOnce` (`lib/ui/widgets/sheet.dart`).
+
+- **N-12** The app wears the Atlas Todo globe everywhere it has an icon, never a framework's
+  default: the browser tab (`favicon.svg`, with a PNG fallback), the installed web app (192 and 512
+  px, plus maskable versions), Android's launcher (an adaptive icon: the white globe on indigo
+  `#4F46E5`, with a monochrome layer for themed icons, and plain PNGs for older launchers), the
+  white globe as Android's notification icon tinted `#6366F1`, and the Linux desktop entry. The
+  sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
+
+Checklist: ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

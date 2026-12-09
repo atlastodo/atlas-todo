@@ -12,7 +12,7 @@ use atlas_client::crypto::is_encrypted_envelope;
 use atlas_client::store::Store;
 use atlas_client::zoned::{day_offset, make_instant, zoned_parts, MAX_DATE_MS};
 
-/// A task as the app maps it, field for field in the TypeScript order.
+/// A task as the app maps it, field for field in the order the TypeScript rules (up to 0.1) used.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Task {
     pub id: String,

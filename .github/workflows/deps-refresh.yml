@@ -1,5 +1,5 @@
 # Weekly refresh of everything Dependabot can't update (scripts/update-deps.sh: devenv and flake
-# locks, the Bun pins, the whole bun.lock, the Expo SDK's packages, Cargo.lock, nix/bun.nix),
+# locks, the core pin, the Flutter app's pubspec.lock, Cargo.lock and the flake's Flutter pins),
 # opened as one PR to `dev` from the `chore/deps-refresh` branch, which each run rebuilds.
 #
 # The refresh runs code no reviewed lock pins yet (the packages and tools it just resolved), so:
@@ -49,17 +49,16 @@ jobs:
       contents: read
     outputs:
       changed: ${{ steps.patch.outputs.changed }}
-      expo-current: ${{ steps.expo.outputs.current }}
-      expo-latest: ${{ steps.expo.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
-          bun-version-file: .bun-version
+          flutter-version: "3.50.1"
+          channel: stable
       # `cargo update` for the atlas-todo CLI (crates/).
       - name: Install Rust (rust-toolchain.toml)
         run: rustup toolchain install --no-self-update
@@ -85,15 +84,6 @@ jobs:
           name: refresh-patch
           path: ${{ runner.temp }}/refresh.patch
           retention-days: 3
-      # A new Expo SDK major is a migration (React Native, React and the native modules move
-      # together), so it is flagged as an issue rather than applied (by the next job).
-      - id: expo
-        name: Check for a new Expo SDK
-        run: |
-          current="$(bun -e "console.log(require('./apps/mobile/node_modules/expo/package.json').version.split('.')[0])" 2>/dev/null)" || exit 0
-          latest="$(npm view expo version | cut -d. -f1)"
-          echo "current=$current" >>"$GITHUB_OUTPUT"
-          echo "latest=$latest" >>"$GITHUB_OUTPUT"
 
   publish:
     name: Open the PR
@@ -103,7 +93,6 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-      issues: write
     steps:
       - if: needs.refresh.outputs.changed == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -139,18 +128,3 @@ jobs:
               --body-file "$RUNNER_TEMP/body.md"
           fi
           gh workflow run ci.yml --ref "$BRANCH"
-      - name: Flag a new Expo SDK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CURRENT: ${{ needs.refresh.outputs.expo-current }}
-          LATEST: ${{ needs.refresh.outputs.expo-latest }}
-        run: |
-          # Both are major versions the previous job read; anything else is skipped.
-          case "$CURRENT" in "" | *[!0-9]*) exit 0 ;; esac
-          case "$LATEST" in "" | *[!0-9]*) exit 0 ;; esac
-          [ "$LATEST" -gt "$CURRENT" ] || exit 0
-          title="Upgrade to Expo SDK $LATEST"
-          if [ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
-              --body "Expo SDK $LATEST is out; \`apps/mobile\` is on SDK $CURRENT. Upgrade with \`bunx expo install expo@^$LATEST --fix\` and follow the SDK's upgrade guide."
-          fi

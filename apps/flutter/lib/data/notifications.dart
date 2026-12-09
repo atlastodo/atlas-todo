@@ -1,0 +1,490 @@
+// RM-*: delivering reminders. [Notifier] is the platform: OS-scheduled notifications on Android,
+// iOS and macOS (they fire with the app closed), shown-now notifications elsewhere. The
+// [ReminderService] keeps the OS bookings in step with the reminders and habit nudges, and while
+// the app runs announces what is due that the OS did not (after reminderSchedule.ts and the
+// mobile app's notify.ts).
+
+import 'dart:async';
+import 'dart:ui' show Color;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/timezone.dart' as tz;
+import 'package:timezone/data/latest_all.dart' as tzdata;
+
+import '../core/habits.dart';
+import '../core/reminders.dart';
+import '../core/zoned_time.dart';
+import 'models.dart';
+import 'store.dart';
+
+enum NotifyPermission { granted, undecided, denied, unsupported }
+
+/// A notification response: which reminder, and which button (null for a plain tap).
+typedef NotificationResponseHandler = void Function(String id, String? action);
+
+abstract class Notifier {
+  /// Whether bookings fire with the app closed here.
+  bool get schedules;
+  Future<void> init(NotificationResponseHandler onResponse);
+  Future<void> schedule(ScheduledReminder s, {required bool withActions});
+  Future<void> show(
+    String id,
+    String title,
+    String body, {
+    required bool withActions,
+  });
+  Future<void> cancel(String id);
+
+  /// Ids booked by an earlier launch.
+  Future<List<String>> booked();
+  Future<NotifyPermission> permission();
+  Future<bool> requestPermission();
+
+  /// Android 12+: whether exact alarms are allowed; null where that does not apply.
+  Future<bool?> exactAlarms();
+  Future<void> requestExactAlarms();
+}
+
+/// Stable 31-bit notification ids from reminder ids (the OS wants ints).
+int notificationIntId(String id) {
+  var h = 0x811c9dc5;
+  for (final c in id.codeUnits) {
+    h = ((h ^ c) * 0x01000193) & 0x7fffffff;
+  }
+  return h;
+}
+
+class LocalNotifier implements Notifier {
+  final _plugin = FlutterLocalNotificationsPlugin();
+  bool _ready = false;
+
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _apple =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
+  @override
+  bool get schedules => _android || _apple;
+
+  @override
+  Future<void> init(NotificationResponseHandler onResponse) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) return;
+    tzdata.initializeTimeZones();
+    final darwin = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+      notificationCategories: [
+        DarwinNotificationCategory(
+          'taskreminder',
+          actions: [
+            DarwinNotificationAction.plain(
+              reminderCompleteAction,
+              'Complete',
+              options: {DarwinNotificationActionOption.foreground},
+            ),
+            DarwinNotificationAction.plain(
+              reminderSnoozeAction,
+              'Snooze 1 hour',
+            ),
+          ],
+        ),
+      ],
+    );
+    try {
+      _ready =
+          await _plugin.initialize(
+            settings: InitializationSettings(
+              android: const AndroidInitializationSettings(
+                '@drawable/ic_notification', // N-12: the white globe
+              ),
+              iOS: darwin,
+              macOS: darwin,
+              linux: const LinuxInitializationSettings(
+                defaultActionName: 'Open',
+              ),
+            ),
+            onDidReceiveNotificationResponse: (r) {
+              final id = r.payload;
+              if (id != null) onResponse(id, r.actionId);
+            },
+          ) ??
+          false;
+    } on Object {
+      _ready = false;
+    }
+  }
+
+  NotificationDetails _details(bool withActions) => NotificationDetails(
+    android: AndroidNotificationDetails(
+      'reminders',
+      'Reminders',
+      channelDescription: 'Task and habit reminders',
+      color: const Color(0xFF6366F1), // N-12: the brand indigo behind the icon
+      importance: Importance.high,
+      priority: Priority.high,
+      actions: withActions
+          ? const [
+              AndroidNotificationAction(
+                reminderCompleteAction,
+                'Complete',
+                showsUserInterface: true,
+              ),
+              AndroidNotificationAction(
+                reminderSnoozeAction,
+                'Snooze 1 hour',
+                showsUserInterface: true,
+              ),
+            ]
+          : null,
+    ),
+    iOS: DarwinNotificationDetails(
+      categoryIdentifier: withActions ? 'taskreminder' : null,
+    ),
+    macOS: DarwinNotificationDetails(
+      categoryIdentifier: withActions ? 'taskreminder' : null,
+    ),
+  );
+
+  @override
+  Future<void> schedule(
+    ScheduledReminder s, {
+    required bool withActions,
+  }) async {
+    if (!_ready || !schedules) return;
+    final exact = _android ? (await exactAlarms() ?? true) : true;
+    try {
+      await _plugin.zonedSchedule(
+        id: notificationIntId(s.reminderId),
+        title: s.title,
+        body: s.body,
+        payload: s.reminderId,
+        scheduledDate: tz.TZDateTime.fromMillisecondsSinceEpoch(
+          tz.UTC,
+          s.fireAt,
+        ),
+        notificationDetails: _details(withActions),
+        androidScheduleMode: exact
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    } on Object catch (e) {
+      debugPrint('reminder not booked: $e');
+    }
+  }
+
+  @override
+  Future<void> show(
+    String id,
+    String title,
+    String body, {
+    required bool withActions,
+  }) async {
+    if (!_ready) return;
+    try {
+      await _plugin.show(
+        id: notificationIntId(id),
+        title: title,
+        body: body,
+        payload: id,
+        notificationDetails: _details(withActions),
+      );
+    } on Object catch (e) {
+      debugPrint('reminder not shown: $e');
+    }
+  }
+
+  @override
+  Future<void> cancel(String id) async {
+    if (!_ready) return;
+    try {
+      await _plugin.cancel(id: notificationIntId(id));
+    } on Object {
+      // Nothing booked under it.
+    }
+  }
+
+  @override
+  Future<List<String>> booked() async {
+    if (!_ready || !schedules) return const [];
+    try {
+      return [
+        for (final r in await _plugin.pendingNotificationRequests())
+          if (r.payload != null) r.payload!,
+      ];
+    } on Object {
+      return const [];
+    }
+  }
+
+  @override
+  Future<NotifyPermission> permission() async {
+    if (!_ready) return NotifyPermission.unsupported;
+    if (_android) {
+      final on = await _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.areNotificationsEnabled();
+      return on == true ? NotifyPermission.granted : NotifyPermission.undecided;
+    }
+    if (_apple) {
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      final mac = _plugin
+          .resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin
+          >();
+      final opts = await (ios?.checkPermissions() ?? mac?.checkPermissions());
+      if (opts == null) return NotifyPermission.undecided;
+      return opts.isEnabled
+          ? NotifyPermission.granted
+          : NotifyPermission.undecided;
+    }
+    return NotifyPermission.granted;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    if (!_ready) return false;
+    if (_android) {
+      return await _plugin
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >()
+              ?.requestNotificationsPermission() ??
+          false;
+    }
+    if (_apple) {
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      final mac = _plugin
+          .resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin
+          >();
+      return await (ios?.requestPermissions(alert: true, sound: true) ??
+              mac?.requestPermissions(alert: true, sound: true)) ??
+          false;
+    }
+    return true;
+  }
+
+  @override
+  Future<bool?> exactAlarms() async {
+    if (!_ready || !_android) return null;
+    return _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.canScheduleExactNotifications();
+  }
+
+  @override
+  Future<void> requestExactAlarms() async {
+    if (!_ready || !_android) return;
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >()
+        ?.requestExactAlarmsPermission();
+  }
+}
+
+/// Keeps bookings in step with the data and announces due reminders while the app runs.
+class ReminderService {
+  ReminderService(this.store, this.notifier);
+  final AppStore store;
+  final Notifier notifier;
+
+  /// Booked id → fire instant (null: adopted from an earlier launch, so always stale).
+  final _scheduled = <String, int?>{};
+
+  /// What this session announced (id → fire instant), so an undo that drops a fired stamp
+  /// does not announce it twice.
+  final _announced = <String, int>{};
+  Timer? _tick, _debounce;
+  bool _started = false;
+
+  int Function() clock = () => DateTime.now().millisecondsSinceEpoch;
+
+  Future<void> start() async {
+    if (_started) return;
+    _started = true;
+    await notifier.init(_onResponse);
+    for (final id in await notifier.booked()) {
+      _scheduled.putIfAbsent(id, () => null);
+    }
+    store.addListener(_changed);
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) => check());
+    await reconcile();
+    check();
+  }
+
+  void dispose() {
+    store.removeListener(_changed);
+    _tick?.cancel();
+    _debounce?.cancel();
+  }
+
+  void _changed() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      reconcile();
+      check();
+    });
+  }
+
+  Map<String, Task> get _openTasks => {
+    for (final t in store.liveTasks) t.id: t,
+  };
+
+  List<ScheduledReminder> desired() {
+    if (!store.prefs.remindersEnabled) return const [];
+    final now = clock();
+    return [
+      ...futureReminders(
+        store.reminders,
+        _openTasks,
+        now,
+        TimeZoneRules.current,
+      ),
+      ...habitReminders(
+        store.habits,
+        (id) => {
+          for (final c in store.checkins.where((c) => c.habitId == id))
+            c.date: c.state,
+        },
+        now,
+        weekStartsOn: store.prefs.weekStartsOn,
+      ),
+    ];
+  }
+
+  Future<void> reconcile() async {
+    if (!notifier.schedules) return;
+    final want = desired();
+    final diff = diffSchedule(want, _scheduled);
+    for (final id in diff.toCancel) {
+      await notifier.cancel(id);
+      _scheduled.remove(id);
+    }
+    for (final s in diff.toSchedule) {
+      await notifier.schedule(
+        s,
+        withActions: !s.reminderId.startsWith('habit:'),
+      );
+      _scheduled[s.reminderId] = s.fireAt;
+    }
+  }
+
+  /// Announces task reminders now due (unless the OS already did) and stamps them fired; old
+  /// ones are only stamped.
+  void check() {
+    if (!store.prefs.remindersEnabled) return;
+    final tasks = _openTasks;
+    final now = clock();
+    final due = splitDueReminders(
+      store.reminders,
+      tasks,
+      now,
+      TimeZoneRules.current,
+    );
+    if (due.fire.isEmpty && due.stale.isEmpty) return;
+    for (final r in due.fire) {
+      final at = reminderFireAt(r, tasks[r.taskId], TimeZoneRules.current)!;
+      final byOs = _scheduled[r.id] == at;
+      if (!byOs && _announced[r.id] != at) {
+        final t = tasks[r.taskId]!;
+        notifier.show(r.id, t.title, reminderBody(t), withActions: true);
+        onAnnounce?.call(t);
+      }
+      _announced[r.id] = at;
+      r.firedAt = now;
+    }
+    for (final r in due.stale) {
+      r.firedAt = now;
+    }
+    store.changedQuietly();
+  }
+
+  /// Called for each reminder announced in-app (the shell shows a banner too).
+  void Function(Task t)? onAnnounce;
+
+  /// Called when a notification is tapped, to open its task.
+  void Function(Task t)? onOpen;
+
+  void _onResponse(String id, String? action) {
+    if (id.startsWith('habit:')) return;
+    final plan = planReminderResponse(
+      id,
+      action ?? '',
+      reminders: store.reminders,
+      tasks: _openTasks,
+      now: clock(),
+    );
+    switch (plan) {
+      case CompleteTask(:final task):
+        store.toggleTask(task);
+      case SnoozeReminder(:final reminderId, :final at):
+        store.snoozeReminder(reminderId, at);
+      case IgnoreAction():
+        final r = store.reminders.where((x) => x.id == id).firstOrNull;
+        final t = r == null ? null : store.task(r.taskId);
+        if (action == null && t != null) onOpen?.call(t);
+    }
+  }
+}
+
+/// For tests and platforms without notifications: records what it is asked to do.
+class RecordingNotifier implements Notifier {
+  RecordingNotifier({this.schedules = true});
+  @override
+  final bool schedules;
+  final booking = <String, ScheduledReminder>{};
+  final shown = <String>[];
+  NotifyPermission perm = NotifyPermission.undecided;
+  bool? exact;
+  NotificationResponseHandler? respond;
+
+  @override
+  Future<void> init(NotificationResponseHandler onResponse) async =>
+      respond = onResponse;
+  @override
+  Future<void> schedule(
+    ScheduledReminder s, {
+    required bool withActions,
+  }) async => booking[s.reminderId] = s;
+  @override
+  Future<void> show(
+    String id,
+    String title,
+    String body, {
+    required bool withActions,
+  }) async => shown.add(title);
+  @override
+  Future<void> cancel(String id) async => booking.remove(id);
+  @override
+  Future<List<String>> booked() async => booking.keys.toList();
+  @override
+  Future<NotifyPermission> permission() async => perm;
+  @override
+  Future<bool> requestPermission() async {
+    perm = NotifyPermission.granted;
+    return true;
+  }
+
+  @override
+  Future<bool?> exactAlarms() async => exact;
+  @override
+  Future<void> requestExactAlarms() async => exact = true;
+}
+
+/// Habit check-in states by day, as the planner wants them.
+typedef StatesOf = CheckinStates Function(String habitId);

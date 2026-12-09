@@ -1,0 +1,108 @@
+# Lists
+
+Source: `screens/TodayScreen.tsx`, `UpcomingScreen.tsx`, `InboxScreen.tsx`, `AllTasksScreen.tsx`,
+`CompletedScreen.tsx`, `TrashScreen.tsx`, `ui/GroupedTaskList.tsx`, `ui/ListPrefMenu.tsx`, `ui/PlanDaySheet.tsx`,
+`ui/SelectionToolbar.tsx`; core `smartLists.ts`, `planDay.ts`, `grouping.ts`, `trash.ts`.
+
+## Smart lists
+
+- **L-1** Inbox: open, top-level tasks without a project (`inboxTasks`).
+- **L-2** Today: open tasks due today or earlier (`todayTasks`), shown in groups **Overdue** (red) then **Today**.
+- **L-3** Upcoming: open tasks due from tomorrow (`upcomingTasks`), grouped per day for the next week
+  ("Tomorrow", "Fri 10 Oct"), then per month. Its group and sort options (default: by date, manual)
+  can be changed and are remembered; the other groupings are those of the other lists.
+- **L-4** All tasks: every open task, grouped by project.
+- **L-5** Completed: completed tasks newest first (`completedHistory`), in Today / This week / This
+  month / Older, the last two collapsed at first. Once there is any history, a search field (title)
+  and a project filter narrow the list.
+- **L-6** Recently deleted (trash): deleted tasks, restorable, with Empty trash.
+- **L-7** Each list header shows a toolbar: list-specific action (Plan day on Today), **Select**, and a view menu
+  (group by, sort by, show completed). The choice is remembered per list.
+
+## Plan day (Today)
+
+Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`).
+
+- **L-PD-1** "Plan day" opens a sheet listing overdue tasks then today's (`planDayItems`).
+- **L-PD-2** For each: **Keep** (stays today; for an overdue task the date is unchanged), **Postpone** to one of the
+  next 7 days (`planDayPostponeOptions`), or **Later** (decide another time; no change).
+- **L-PD-3** A section "Pull in from upcoming" offers the next 7 days' tasks (`planDayUpcoming`); keeping one
+  moves it to today.
+- **L-PD-4** Done writes only the changed dates (`planDayWrites`) as one undoable step.
+
+## Selection
+
+- **L-S-1** Select mode turns checkboxes into selection marks; tapping a row toggles it.
+- **L-S-2** A toolbar shows the count and: Complete, Schedule, Move to…, Labels…, Priority, Copy,
+  Duplicate (with Undo), Delete, and Cancel.
+- **L-S-3** Esc clears the selection; Ctrl/Cmd+A selects all in the list.
+- **L-S-4** Paint selection: in select mode, press a row and drag across others to select the run from it to
+  the row under the pointer (or deselect it, when the first row was already selected). Dragging back shrinks
+  the run and restores rows. With a mouse the whole row starts it; on touch, drag along the selection marks
+  (the rest of the row still scrolls). On touch the mark's target is the row's whole left gutter,
+  about 60 × 60 px, and a vertical move of 5 px there starts painting before the list can scroll.
+  After `usePaintHandlers` / `SelectionProvider.paint*`.
+
+## Touch
+
+- **L-T-1** On touch, holding a row and letting go without dragging opens the task menu (as a
+  right-click does). Where rows can be dragged, a hold that moves drags instead.
+
+## Grouping and sorting
+
+- **L-G-1** Group by: none, date, priority, project, label. Sort by: manual, date, priority, name, last
+  modified (newest edit first; every edit stamps `updated_at`).
+- **L-G-2** "Show completed" appends a Completed group.
+- **L-G-3** On phones the options open in a bottom sheet with large rows; picking one applies it and
+  closes the sheet.
+
+## Checklist
+
+- ✅ L-1…7, L-G-1…3 (L-G-3: `batch1_lists_test`) (Recently deleted is L-6)
+- ✅ L-PD-1…4 (core: `plan_day_test`; UI: `smoke_test` "plan day")
+- ✅ L-S-1…4 (UI: `smoke_test` "select mode"; Ctrl+A selects all, Esc clears; paint: `drag_test`)
+- ✅ L-T-1 (`batch1_lists_test`)
+
+## Drag in smart lists
+
+- **L-D-1** In Today, Upcoming, Inbox, All tasks, a filter or a label sorted **Manual**, rows drag
+  (long press) like a project's: a drop before or after a row only reorders (the task keeps its
+  project and section; its rank lands between the target and the target's neighbour), and a drop
+  onto a row nests it (T-DD-3). Other sorts don't drag (`smart_reorder_test`).
+
+## Rename in place
+
+- **L-R-1** "Rename" in a task's menu, or F2 on the cursor row, turns the row's title into a field
+  (text selected). Enter saves and opens a "New task" field right under it: Enter there adds a task
+  with the same project, section, parent and due date just below, and moves on under the new one.
+  Esc cancels a rename or closes the field without adding; leaving the field saves what was typed.
+  Works for subtasks too (`inline_rename_test`). On phones a bar rides on the keyboard while
+  renaming: Date (the due picker for the task) and Notes (opens the task's detail), as atlas-todo's
+  `KeyboardPinnedRenameBar` (`phone_polish_test`).
+
+## Archive
+
+- **AR-1** "Archive" in a task's menu tucks it away (toast with Undo): it leaves every list but is not
+  deleted. The task's `archived_at` syncs as atlas-todo's does.
+- **AR-2** "Archive section" in a section's menu hides the section and its tasks (toast with Undo);
+  they come back together.
+- **AR-3** The Archive screen (sidebar, phone menu, palette) lists archived projects, sections, tasks,
+  routines and habits (a habit names its routine), each with Restore; empty, it says "Nothing
+  archived". Tasks hidden only by an archived project or section come back with it and are not listed.
+- **AR-4** The sidebar's Settings row and sync line stay pinned under the scrolling list.
+
+Checklist: ✅ AR-1…4 (`archive_test`, ported from ArchiveScreen.test.tsx's restore case).
+
+- **L-S-5** In select mode a right-click on a row opens the bulk menu at the pointer, headed by the
+  count ("2 selected"): Complete/Reopen, Priority 1–4 / No priority, Schedule…, Move to…, Labels…,
+  Copy, Duplicate, Delete, each acting on the whole selection with an Undo toast as in the toolbar.
+  A right-clicked row that was not selected joins the selection first. Test in `batch1_lists_test`.
+
+Phones (< 900 px):
+
+- **L-S-6** The + button hides while selecting; the selection toolbar has the bottom to itself.
+- **L-S-7** The toolbar's Priority, Move to… and Labels… open bottom sheets, and in select mode a
+  long press on a row opens the bulk actions of L-S-5 as a bottom action sheet (the held row joins
+  the selection first). The toolbar's Cancel has no "(Esc)".
+
+Checklist: ✅ L-S-6…7, L-S-4 on touch (`phone_polish_test`)

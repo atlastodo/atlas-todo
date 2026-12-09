@@ -1,0 +1,61 @@
+# Quick add
+
+Source: `packages/todo-core/src/quickAddParse.ts`, `quickAddLexicons*.ts`, `apps/mobile/src/ui/QuickAdd.tsx`,
+`ui/TaskComposeBar.tsx`, `ui/FloatingAddButton.tsx`. Flutter: `lib/core/quick_add.dart`, `lib/ui/widgets/quick_add_field.dart`.
+
+- **QA-1** Natural-language parsing of dates and times, `every …` recurrence, `p1`–`p4`, `@label` and `#project`,
+  in English plus the chosen language (9 lexicons).
+- **QA-2** Recognised spans are highlighted in the field as you type, with chips underneath.
+- **QA-3** Enter adds and keeps the field open for the next task; Esc closes it.
+- **QA-4** Adding in a list uses that list's defaults (project/section; Today → due today; Upcoming →
+  due tomorrow; a label's list → that label), the + button's compose sheet included.
+- **QA-5** An unknown `@label` is created; an unknown `#project` stays in the title.
+- **QA-6** On phones a floating **+** button opens a compose sheet at the bottom (QuickAdd with chips for
+  date, priority, project, labels).
+- **QA-7** The phone sheet rides on the keyboard and closes once a task is added. Tapping the
+  backdrop, pulling the handle down or Esc with a draft asks "Discard task?" (Cancel keeps it); an
+  empty sheet just closes (`phone_compose_test`).
+
+Checklist: ✅ QA-1…7
+
+- **QA-8** Typing `#` or `@` and letters opens a suggestion list under the field: matching projects
+  (or labels), then "Create project/label “…”" when none matches exactly. ↑/↓ move the highlight,
+  Enter or Tab accepts, Esc closes the list; a tap picks. Accepting replaces the word with
+  `#Name ` (creating the project or label first for Create).
+- **QA-9** While the field is focused (not the dense subtask/inline fields) a compose bar sits under
+  it: Date, Priority, Project (not for subtasks), Labels, Repeat and Notes chips. A picked value shows
+  on its chip with ✕ to clear, and overrides what the text says (a picked date also stops the text's
+  date being read); labels are added to the text's. Adding resets the bar.
+- **QA-10** Backspace with the caret right after the recognised date phrase (or ✕ on the date chip)
+  unlinks it: the words stay in the title and no date is set. The unlink is forgotten once the phrase
+  leaves the text. Tests `quick_add_compose_test`.
+
+Phones (narrow layout, < 900 px, N-3):
+
+- **QA-11** The compose bar is one row that scrolls sideways instead of wrapping onto more lines,
+  so the keyboard-pinned sheet stays short. Its end fades out, so a chip cut off at the edge shows
+  there is more to scroll to.
+- **QA-12** The field ends in a send button (↑ on the accent colour), enabled once there is text; it
+  adds like Enter, so a task can be added without the keyboard's Enter (after a chip closed the
+  keyboard, say). Every field but the dense inline ones has it, wide screens included.
+- **QA-13** The compose sheet shows no example line ("Try “Pay rent…”") under the empty field.
+- **QA-14** The compose bar's pickers open as bottom sheets: Date (quick dates, the calendar, a
+  time), Priority (P1–P4, No priority), Project (Inbox, projects and their sections, and a "New
+  project" typed in place), Labels (tap to toggle, and a "New label" typed in place) and Repeat
+  (the presets and the RP-1 editor: every N, weekdays, after completion). Wide screens keep their
+  menus and dialogs.
+- **QA-15** "+ Add task" in a project's list, a section or a board column, and "Add a subtask" in a
+  task's detail, open the compose sheet with that project, section (and parent) preset instead of
+  an inline field.
+
+- **QA-16** The compose sheet looks like atlas-todo's (`KeyboardPinnedTaskAdd.tsx`, `QuickAdd.tsx`
+  with `isModal`): a card with rounded top corners over a dimmed backdrop, a grab handle, the title
+  field without a frame or + icon, a "Description…" field always under it (so no Notes chip), a
+  divider, then one row: the compose chips and a large round send button (↑, accent; grey while
+  there is nothing to add).
+- **QA-17** The compose bar starts from where it was opened (QA-4): Date shows today in Today and
+  tomorrow in Upcoming, Project shows the project (and section) it was opened in, Labels the label
+  of a label's list. These are defaults, not picks: a date or `#project` typed in the text still
+  wins, and ✕ on the chip drops the default (no date, Inbox, no label).
+
+Checklist: ✅ QA-11…17 (`phone_polish_test`)

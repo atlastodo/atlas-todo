@@ -1,0 +1,638 @@
+// The sync engine between two devices (spec/sync.md SY-S-*, SY-M-*): against an in-memory server
+// that keeps the sealed wire ops, and once against a running atlas-server when one answers.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:atlas/core/quick_add.dart';
+import 'package:atlas/data/models.dart';
+import 'package:atlas/data/store.dart';
+import 'package:atlas_client/account.dart';
+import 'package:atlas_client/api.dart';
+import 'package:atlas_client/crypto/field.dart';
+import 'package:atlas_client/crypto/keys.dart';
+import 'package:atlas_client/engine.dart';
+import 'package:atlas_client/hlc.dart';
+import 'package:atlas/sync/mapping.dart';
+import 'package:atlas_client/wire.dart';
+import 'package:atlas_client/crypto/primitives.dart';
+import 'package:atlas_client/policy.dart';
+import 'package:atlas/core/swipe.dart';
+import 'package:atlas/sync/todo_sync.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'sync_server_test.dart' show serverUp, server, uuid;
+
+/// A server that stores wire ops in order, each with a sequence number; the cursor is the last
+/// one seen, so purging entries does not move anyone's place.
+class FakeServer {
+  final log = <Map<String, Object?>>[];
+  int _seq = 0;
+  void add(Iterable<Map<String, Object?>> ops) => log.addAll([
+    for (final o in ops) {...o, '_seq': ++_seq},
+  ]);
+  int get cursor => _seq;
+  List<Map<String, Object?>> since(int c) => [
+    for (final o in log)
+      if ((o['_seq'] as int) > c) o,
+  ];
+}
+
+class FakeApi extends AtlasApi {
+  FakeApi(this.server) : super('http://fake');
+  final FakeServer server;
+  bool offline = false;
+
+  /// Answers the next pull with 410 (the cursor's ops were purged).
+  bool expired = false;
+
+  /// The server's clock, when a test sets one: ops stamped more than five minutes past it are
+  /// refused with `clock_skew`, as atlas-server does.
+  int? serverNow;
+
+  @override
+  Future<Map> push(List<Map<String, Object?>> operations) async {
+    if (offline) throw NetworkError('offline');
+    final now = serverNow;
+    if (now != null &&
+        operations.any(
+          (o) => ((o['ts'] as Map)['wall_ms'] as int) > now + 5 * 60 * 1000,
+        )) {
+      throw ApiError(400, 'clock skew', {
+        'code': 'clock_skew',
+        'server_time': now,
+      });
+    }
+    server.add(operations);
+    return {'cursor': server.cursor, 'applied': operations.length};
+  }
+
+  final dropped = <String>{};
+
+  @override
+  Future<Map> legacyKeys({String? next}) async {
+    if (offline) throw NetworkError('offline');
+    final legacy = <String, String>{}, current = <String>{};
+    for (final o in server.log) {
+      final id = o['entity_id'] as String, kind = o['entity'] as String;
+      if (FieldPolicy().isLegacyWireKind(kind)) {
+        if (!dropped.contains(id)) legacy[id] = kind;
+      } else {
+        current.add(id);
+      }
+    }
+    return {
+      'entities': [
+        for (final e in legacy.entries)
+          {'entity': e.value, 'entity_id': e.key, 'covered': false},
+      ],
+    };
+  }
+
+  @override
+  Future<int> dropLegacy(List<Map<String, String>> keys) async {
+    for (final k in keys) {
+      dropped.add(k['entity_id']!);
+    }
+    server.log.removeWhere(
+      (o) =>
+          dropped.contains(o['entity_id']) &&
+          FieldPolicy().isLegacyWireKind(o['entity'] as String),
+    );
+    return keys.length;
+  }
+
+  @override
+  Future<Map> pull(int since) async {
+    if (offline) throw NetworkError('offline');
+    if (expired) {
+      expired = false;
+      throw ApiError(410, 'cursor expired', {'code': 'cursor_expired'});
+    }
+    return {'operations': server.since(since), 'cursor': server.cursor};
+  }
+
+  @override
+  Future<Map> snapshot({String? next, int limit = 500}) async {
+    if (offline) throw NetworkError('offline');
+    return {'operations': server.log.toList(), 'cursor': server.cursor};
+  }
+}
+
+final lexicons = QuickAddLexicons.fromJson(
+  File('assets/quick_add_lexicons.json').readAsStringSync(),
+);
+
+AppStore emptyStore() => AppStore(lexicons);
+
+SyncEngine device(AppStore store, AtlasApi api, Keyring ring) => SyncEngine(
+  host: TodoSyncHost(store),
+  api: api,
+  keyring: ring,
+  state: SyncState(userId: 'u', node: uuid()),
+);
+
+void main() async {
+  final up = await serverUp();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('two devices through a server', () {
+    late FakeServer srv;
+    late AppStore a, b;
+    late SyncEngine ea, eb;
+    setUp(() {
+      srv = FakeServer();
+      final ring = Keyring(dek: generateKey());
+      a = emptyStore();
+      b = emptyStore();
+      ea = device(a, FakeApi(srv), ring);
+      eb = device(b, FakeApi(srv), ring);
+    });
+
+    test(
+      'SY-S-2/5: a task, its edit and its deletion reach the other device',
+      () async {
+        final p = a.addProject('Home');
+        final t = a.addTask(title: 'Buy milk', projectId: p.id, priority: 2);
+        await ea.sync();
+        expect(
+          srv.log.every(
+            (w) =>
+                w['entity'] == 'todo.sealed' || w['entity'] == 'todo.project',
+          ),
+          isTrue,
+        );
+        expect(
+          srv.log.any((w) => '${w['value']}'.contains('Buy milk')),
+          isFalse,
+          reason: 'values are sealed',
+        );
+
+        await eb.sync();
+        expect(b.tasks.single.title, 'Buy milk');
+        expect(b.tasks.single.projectId, p.id);
+        expect(b.tasks.single.priority, 2);
+        expect(b.projects.single.name, 'Home');
+
+        b.tasks.single.title = 'Buy oat milk';
+        b.changed();
+        await eb.sync();
+        await ea.sync();
+        expect(a.tasks.single.title, 'Buy oat milk');
+
+        a.purge(a.tasks.single);
+        await ea.sync();
+        await eb.sync();
+        expect(b.tasks, isEmpty);
+        expect(t.id, isNotEmpty);
+      },
+    );
+
+    test('SY-S-3: concurrent edits of different fields both survive', () async {
+      a.addTask(title: 'Report');
+      await ea.sync();
+      await eb.sync();
+      a.tasks.single.title = 'Quarterly report';
+      a.changed();
+      b.tasks.single.priority = 1;
+      b.changed();
+      await ea.sync();
+      await eb.sync();
+      await ea.sync();
+      for (final s in [a, b]) {
+        expect(s.tasks.single.title, 'Quarterly report');
+        expect(s.tasks.single.priority, 1);
+      }
+    });
+
+    test('SY-S-4: edits made offline are kept and pushed later', () async {
+      final api = ea.api as FakeApi;
+      api.offline = true;
+      a.addTask(title: 'Offline');
+      await ea.sync();
+      expect(ea.phase, SyncPhase.offline);
+      expect(ea.pending, greaterThan(0));
+      api.offline = false;
+      await ea.sync();
+      expect(ea.pending, 0);
+      await eb.sync();
+      expect(b.tasks.single.title, 'Offline');
+    });
+
+    test(
+      'SY-M-2: labels, filters, sections, habits and check-ins round-trip',
+      () async {
+        final p = a.addProject('Work');
+        a.addSection(p.id, 'Doing');
+        final l = a.addLabel('urgent');
+        a.addFilter('Urgent', '@urgent', '#ef4444');
+        a.filters.single.isFavorite = true;
+        final h = a.addHabit('Read', '#22c55e');
+        a.setCheckin(h, a.todayKey, CheckinState.done);
+        await ea.sync();
+        await eb.sync();
+        expect(b.sections.single.name, 'Doing');
+        expect(b.labels.single.id, l.id);
+        expect(b.filters.single.isFavorite, isTrue);
+        expect(b.habits.single.name, 'Read');
+        expect(b.checkins.single.date, a.todayKey);
+        expect(
+          srv.log.where((w) => w['entity_id'] == checkinId(h.id, a.todayKey)),
+          isNotEmpty,
+        );
+
+        // Unchecking deletes the check-in on the other device too.
+        b.setCheckin(b.habits.single, b.todayKey, null);
+        await eb.sync();
+        await ea.sync();
+        expect(a.checkins, isEmpty);
+      },
+    );
+
+    test('SY-M-3: fields the port does not model are kept', () async {
+      final p = a.addProject('Icons');
+      await ea.sync();
+      // Another client sets an icon the port has no field for.
+      final ring = ea.keyring;
+      final op = Operation.set(
+        id: uuid(),
+        entity: 'project',
+        entityId: p.id,
+        field: 'icon',
+        value: 'rocket',
+        ts: Hlc(ea.state.clock!.wallMs + 1, 0, uuid()),
+      );
+      srv.add([
+        await ea.codec.encode(
+          op,
+          ScopeKey(ring.dek, dekKeyId, const KeyScope.personal()),
+          ring,
+        ),
+      ]);
+      await ea.sync();
+      a.projects.single.name = 'Renamed';
+      a.changed();
+      await ea.sync();
+      expect(ea.state.entities[p.id]!.lww.visible['icon'], 'rocket');
+      expect(ea.state.entities[p.id]!.lww.visible['name'], 'Renamed');
+      expect(srv.log.where((w) => w['op'] == 'delete'), isEmpty);
+    });
+
+    test('SY-S-8: a purged delete never received is not left behind', () async {
+      a.addTask(title: 'Gone');
+      a.addTask(title: 'Stays');
+      await ea.sync();
+      await eb.sync();
+      expect(b.tasks, hasLength(2));
+      final gone = a.tasks.firstWhere((t) => t.title == 'Gone');
+      a.purge(gone);
+      await ea.sync();
+      // The server purges the deleted entity's history; B's cursor is past what is left.
+      srv.log.removeWhere((w) => w['entity_id'] == gone.id);
+      b.addTask(title: 'Offline edit on B');
+      (eb.api as FakeApi).expired = true;
+      await eb.sync();
+      expect(eb.phase, SyncPhase.idle, reason: '${eb.lastError}');
+      expect(b.tasks.map((t) => t.title).toSet(), {
+        'Stays',
+        'Offline edit on B',
+      });
+      await ea.sync();
+      expect(a.tasks.map((t) => t.title).toSet(), {
+        'Stays',
+        'Offline edit on B',
+      });
+    });
+
+    test('sync state survives a restart', () async {
+      a.addTask(title: 'Persisted');
+      await ea.sync();
+      final restored = SyncState.fromJson(ea.state.toJson());
+      expect(restored.cursor, ea.state.cursor);
+      expect(restored.entities.length, ea.state.entities.length);
+      expect(restored.baseline.keys, ea.state.baseline.keys);
+      final again = SyncEngine(
+        host: TodoSyncHost(a),
+        api: ea.api,
+        keyring: ea.keyring,
+        state: restored,
+      );
+      expect(again.diffLocal(), 0, reason: 'nothing changed since');
+    });
+
+    test('SY-S-12: stamps are kept against a node table; the older form still reads', () async {
+      for (var i = 0; i < 20; i++) {
+        a.addTask(title: 'Task $i', notes: 'n$i');
+      }
+      await ea.sync();
+      await eb.sync();
+      final j = eb.state.toJson();
+      expect(j['v'], 2);
+      expect(j['nodes'], hasLength(2), reason: 'two devices wrote');
+      final restored = SyncState.fromJson(jsonDecode(jsonEncode(j)) as Map);
+      for (final e in eb.state.entities.entries) {
+        final r = restored.entities[e.key]!;
+        expect(r.kind, e.value.kind);
+        expect(r.lww.deletedAt, e.value.lww.deletedAt);
+        for (final f in e.value.lww.fields.entries) {
+          expect(r.lww.fields[f.key]!.ts, f.value.ts);
+          expect(jsonEqual(r.lww.fields[f.key]!.value, f.value.value), isTrue);
+        }
+      }
+      // Version 1 wrote each stamp as a map.
+      final v1 = {
+        ...j,
+        'v': null,
+        'nodes': null,
+        'entities': {
+          for (final e in eb.state.entities.entries) e.key: e.value.toJson(),
+        },
+      };
+      final old = SyncState.fromJson(jsonDecode(jsonEncode(v1)) as Map);
+      expect(old.entities.keys, eb.state.entities.keys);
+      final anyTs = eb.state.entities.values.first.lww.fields.values.first.ts;
+      expect(old.entities.values.first.lww.fields.values.first.ts, anyTs);
+      expect(jsonEncode(j).length, lessThan(jsonEncode(v1).length * 0.6));
+    });
+  });
+
+  test('SY-S-11: a clock running an hour fast is aligned, its ops re-stamped, and they still win as before', () async {
+    final srv = FakeServer();
+    final ring = Keyring(dek: generateKey());
+    const real = 1800000000000;
+    var fastBy = 0;
+    final a = emptyStore(), b = emptyStore();
+    final apiA = FakeApi(srv)..serverNow = real;
+    final apiB = FakeApi(srv)..serverNow = real;
+    SyncEngine at(AppStore s, FakeApi api, int Function() ms) => SyncEngine(
+      host: TodoSyncHost(s),
+      api: api,
+      keyring: ring,
+      state: SyncState(userId: 'u', node: uuid()),
+      clockMs: ms,
+    );
+    final ea = at(a, apiA, () => real + fastBy), eb = at(b, apiB, () => real);
+    final t = a.addTask(title: 'Shared');
+    await ea.sync();
+    await eb.sync();
+    expect(b.tasks.single.title, 'Shared');
+
+    fastBy = 60 * 60 * 1000; // A's clock jumps an hour ahead
+    a.updateTask(a.tasks.single, (x) => x.title = 'Renamed on A');
+    a.updateTask(a.tasks.single, (x) => x.notes = 'notes');
+    await ea.sync();
+    expect(ea.clockSkewMs, isNull, reason: 'the retried push went through');
+    expect(ea.state.clockOffset, -fastBy);
+    expect(ea.pending, 0);
+    for (final o in srv.log) {
+      expect(
+        ((o['ts'] as Map)['wall_ms'] as int) <= real + 5 * 60 * 1000,
+        isTrue,
+      );
+    }
+    await eb.sync();
+    expect(b.task(t.id)!.title, 'Renamed on A');
+    expect(b.task(t.id)!.notes, 'notes');
+
+    // Later edits on B still beat A's re-stamped ones, and A's next edits are stamped right.
+    b.updateTask(b.task(t.id)!, (x) => x.title = 'Renamed on B');
+    await eb.sync();
+    await ea.sync();
+    expect(a.task(t.id)!.title, 'Renamed on B');
+    a.updateTask(a.task(t.id)!, (x) => x.priority = 1);
+    await ea.sync();
+    expect(ea.clockSkewMs, isNull);
+    expect(SyncState.fromJson(ea.state.toJson()).clockOffset, -fastBy);
+  });
+
+  group('SY-L: protocol 6 rows', () {
+    const node = '11111111-2222-4333-8444-555555555555';
+    var seq = 0;
+    Map<String, Object?> row(
+      String kind,
+      String id,
+      String field,
+      Object? value,
+    ) => {
+      'id': uuid(),
+      'entity': kind,
+      'entity_id': id,
+      'field': field,
+      'value': value,
+      'op': 'set',
+      'ts': Hlc(1700000000000 + ++seq, 0, node).toJson(),
+    };
+    Future<Map<String, Object?>> v2(
+      Keyring ring,
+      String kind,
+      String id,
+      String field,
+      Object? value,
+    ) async => row(
+      kind,
+      id,
+      field,
+      (await encryptFieldV2(
+        ring.dek,
+        dekKeyId,
+        const KeyScope.personal(),
+        WireLocation(entity: kind, entityId: id, field: field),
+        value,
+      )).toJson(),
+    );
+    Future<Map<String, Object?>> v1(
+      Keyring ring,
+      String kind,
+      String id,
+      String field,
+      Object? value,
+    ) async {
+      final p = await encryptAesGcm(ring.dek, utf8.encode(jsonEncode(value)));
+      return row(kind, id, field, {'__enc': 1, 'iv': p.iv, 'ct': p.ct});
+    }
+
+    test('SY-L-1/2: old rows read (v2, v1 and plaintext), are re-encoded with their stamps and dropped', () async {
+      final srv = FakeServer();
+      final ring = Keyring(dek: generateKey());
+      final t1 = uuid(), t2 = uuid(), t3 = uuid(), gone = uuid();
+      srv.add([
+        await v2(ring, 'task', t1, 'title', 'Sealed v2'),
+        row('task', t1, 'project_id', null),
+        await v1(ring, 'task', t2, 'title', 'Sealed v1'),
+        row('task', t3, 'title', 'Plain, from before encryption'),
+        await v2(ring, 'task', gone, 'title', 'Deleted'),
+        {
+          ...row('task', gone, '', null),
+          'op': 'delete',
+          'field': null,
+          'value': null,
+        },
+      ]);
+      final api = FakeApi(srv);
+      final a = emptyStore();
+      final ea = device(a, api, ring);
+      await ea.sync();
+      expect(
+        {for (final t in a.tasks) t.title},
+        {'Sealed v2', 'Sealed v1', 'Plain, from before encryption'},
+      );
+      // The legacy rows are gone; what replaced them is current and carries the old stamps.
+      expect(
+        srv.log.where(
+          (o) => FieldPolicy().isLegacyWireKind(o['entity'] as String),
+        ),
+        isEmpty,
+      );
+      expect(srv.log.every((o) => o['entity'] == 'todo.sealed'), isTrue);
+      final titleTs = ea.state.entities[t1]!.lww.fields['title']!.ts;
+      expect(titleTs.node, node);
+
+      // A device that never saw the legacy rows gets the same tasks.
+      final b = emptyStore();
+      await device(b, FakeApi(srv), ring).sync();
+      expect(
+        {for (final t in b.tasks) t.title},
+        {'Sealed v2', 'Sealed v1', 'Plain, from before encryption'},
+      );
+      expect(b.task(gone), isNull);
+    });
+
+    test('SY-L-1: once the account says the migration is done, plaintext in an encrypted field is dropped', () async {
+      final srv = FakeServer();
+      final ring = Keyring(dek: generateKey());
+      final codec = WireCodec(FieldPolicy());
+      final trust = Operation.set(
+        id: uuid(),
+        entity: 'preference',
+        entityId: keyTrustId,
+        field: 'legacy_migrated',
+        value: true,
+        ts: Hlc(1700000000000, 0, node),
+      );
+      final t = uuid();
+      srv.add([
+        await codec.encode(
+          trust,
+          ScopeKey(ring.dek, dekKeyId, const KeyScope.personal()),
+          ring,
+        ),
+        row('task', t, 'title', 'Forged'),
+      ]);
+      final a = emptyStore();
+      final ea = device(a, FakeApi(srv), ring);
+      await ea.sync();
+      expect(a.tasks, isEmpty);
+      expect(ea.legacyOpen, isFalse);
+      // Nor is it re-encoded: it stays for its owner's client.
+      expect(srv.log.where((o) => o['entity'] == 'task'), hasLength(1));
+    });
+  });
+
+  group('SY-M-6: preferences', () {
+    test('the shared settings reach the other device under atlas-todo’s field names; local ones stay', () async {
+      final srv = FakeServer();
+      final ring = Keyring(dek: generateKey());
+      final a = emptyStore(), b = emptyStore();
+      final ea = device(a, FakeApi(srv), ring),
+          eb = device(b, FakeApi(srv), ring);
+      await ea.sync();
+      await eb.sync();
+      a.setPrefs((p) {
+        p.accent = 'rose';
+        p.weekStartsOn = 1;
+        p.swipeRight = TaskSwipeAction.complete;
+        p.toastSeconds = 9;
+        p.lastView = 'calendar';
+        p.sidebarCollapsed = true;
+      });
+      await ea.sync();
+      final wire = ea.state.entities[preferencesId]!.lww.visible;
+      expect(wire['swipe_right_action'], 'complete');
+      expect(wire['toast_duration'], 9);
+      expect(wire.containsKey('last_view'), isFalse);
+      expect(wire.containsKey('sidebar_collapsed'), isFalse);
+
+      await eb.sync();
+      expect(b.prefs.accent, 'rose');
+      expect(b.prefs.swipeRight, TaskSwipeAction.complete);
+      expect(b.prefs.toastSeconds, 9);
+      expect(b.prefs.lastView, isNot('calendar'));
+      expect(b.prefs.sidebarCollapsed, isFalse);
+    });
+
+    test('different settings changed on each device both survive', () async {
+      final srv = FakeServer();
+      final ring = Keyring(dek: generateKey());
+      final a = emptyStore(), b = emptyStore();
+      final ea = device(a, FakeApi(srv), ring),
+          eb = device(b, FakeApi(srv), ring);
+      await ea.sync();
+      await eb.sync();
+      a.setPrefs((p) => p.accent = 'emerald');
+      b.setPrefs((p) => p.habitsEnabled = false);
+      await ea.sync();
+      await eb.sync();
+      await ea.sync();
+      expect(a.prefs.accent, 'emerald');
+      expect(a.prefs.habitsEnabled, isFalse);
+      expect(b.prefs.accent, 'emerald');
+      expect(b.prefs.habitsEnabled, isFalse);
+    });
+
+    test('atlas-todo’s own fields read back; an empty language keeps this device’s', () {
+      final prefs = prefsFromWire({
+        'smart_dates_enabled': false,
+        'language': '',
+        'theme': 'dark',
+        'favorites': {'x': true},
+      });
+      expect(prefs, {'smart_dates': false, 'theme': 'dark'});
+    });
+  });
+
+  test(
+    'against atlas-server: two signed-in devices',
+    () async {
+      final email = 'engine-${uuid().substring(0, 8)}@example.test';
+      final s1 = (await signUp(
+        AtlasApi(server),
+        email: email,
+        password: 'pw pw pw pw',
+      )).session;
+      final api1 = AtlasApi(server)..setTokens(s1.accessToken, s1.refreshToken);
+      final s2 = await signIn(
+        AtlasApi(server),
+        email: email,
+        password: 'pw pw pw pw',
+      );
+      final api2 = AtlasApi(server)..setTokens(s2.accessToken, s2.refreshToken);
+      final a = emptyStore(), b = emptyStore();
+      final ea = SyncEngine(
+        host: TodoSyncHost(a),
+        api: api1,
+        keyring: s1.keyring(),
+        state: SyncState(userId: s1.userId, node: s1.deviceId),
+      );
+      final eb = SyncEngine(
+        host: TodoSyncHost(b),
+        api: api2,
+        keyring: s2.keyring(),
+        state: SyncState(userId: s2.userId, node: s2.deviceId),
+      );
+      a.addTask(title: 'From A');
+      await ea.sync();
+      expect(ea.phase, SyncPhase.idle, reason: '${ea.lastError}');
+      await eb.sync();
+      expect(eb.phase, SyncPhase.idle, reason: '${eb.lastError}');
+      expect(b.tasks.map((t) => t.title), ['From A']);
+      b.tasks.single.isCompleted = true;
+      b.changed();
+      await eb.sync();
+      await ea.sync();
+      expect(a.tasks.single.isCompleted, isTrue);
+    },
+    skip: up ? null : 'no atlas-server',
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+}

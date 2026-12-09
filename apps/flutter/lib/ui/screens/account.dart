@@ -1,0 +1,703 @@
+// Settings → Account (spec/sync.md SY-A-*): sign up or in to an Atlas server, the sync status,
+// signing out; the recovery phrase shown once after signing up.
+
+import '../widgets/sheet.dart' show openOnce;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import 'package:atlas_client/account.dart';
+
+import '../../sync/account_controller.dart';
+
+import 'package:atlas_client/passkeys.dart';
+import 'package:atlas_client/api.dart';
+import 'package:atlas_client/engine.dart';
+
+import '../theme.dart';
+import '../widgets/common.dart';
+import '../../core/strings.dart';
+
+class AccountScope extends InheritedNotifier<AccountController> {
+  const AccountScope({
+    super.key,
+    required AccountController account,
+    required super.child,
+  }) : super(notifier: account);
+
+  static AccountController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AccountScope>()?.notifier;
+}
+
+/// What went wrong, in words for the user.
+String describeAccountError(Object e) => switch (e) {
+  WrongPassword() => 'Wrong email or password.',
+  PasskeyCancelled() => tr('The passkey prompt was dismissed.'),
+  PasskeyPrfUnsupported() => tr(
+    'This passkey cannot unlock your data: it does not support the PRF extension. Try another password manager, a security key or a newer browser.',
+  ),
+  NoPasskey() => tr('No passkey for this site was found on this device.'),
+  PasskeyUnavailable() => tr(
+    'This device cannot use passkeys here. Use the web app in a browser or the Android app.',
+  ),
+  RecoveryPhraseMismatch() =>
+    'That recovery phrase doesn’t match this account.',
+  LegacyAccount() => e.toString(),
+  UpgradeRequired() => 'This server needs a newer version of the app.',
+  ApiError(status: 401 || 403) => 'Wrong email or password.',
+  ApiError(status: 409) => 'An account with this email already exists.',
+  ApiError(status: 429) => 'Too many attempts. Try again in a minute.',
+  ApiError(:final message) => message,
+  NetworkError() =>
+    'Can’t reach the server. Check the address and your connection.',
+  FormatException() => 'That server address doesn’t look right.',
+  _ => '$e',
+};
+
+class AccountSection extends StatelessWidget {
+  const AccountSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final account = AccountScope.maybeOf(context);
+    if (account == null) return const SizedBox();
+    return account.signedIn ? _SignedIn(account) : _SignInForm(account);
+  }
+}
+
+enum _Mode { signIn, create, recover }
+
+class _SignInForm extends StatefulWidget {
+  const _SignInForm(this.account);
+  final AccountController account;
+  @override
+  State<_SignInForm> createState() => _SignInFormState();
+}
+
+class _SignInFormState extends State<_SignInForm> {
+  _Mode _mode = _Mode.signIn;
+  bool get _creating => _mode == _Mode.create;
+  bool _busy = false;
+  String? _error;
+  late final _server = TextEditingController(text: widget.account.server);
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _name = TextEditingController();
+  final _phrase = TextEditingController();
+
+  @override
+  void dispose() {
+    for (final c in [_server, _email, _password, _name, _phrase]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final a = widget.account;
+    final email = _email.text.trim(), password = _password.text;
+    if (_server.text.trim().isEmpty) {
+      return setState(() => _error = 'Enter your server’s address.');
+    }
+    if (!email.contains('@')) {
+      return setState(() => _error = 'Enter your email address.');
+    }
+    final newPassword = _mode != _Mode.signIn;
+    if (_mode == _Mode.recover &&
+        _phrase.text.trim().split(RegExp(r'\s+')).length < 12) {
+      return setState(() => _error = 'Enter your recovery phrase.');
+    }
+    if (password.length < (newPassword ? 8 : 1)) {
+      return setState(
+        () => _error = newPassword
+            ? 'Use at least 8 characters.'
+            : 'Enter your password.',
+      );
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await a.setServer(_server.text);
+      if (_mode == _Mode.recover) {
+        await a.recover(
+          email: email,
+          phrase: _phrase.text,
+          newPassword: password,
+          askMerge: (n) => askMergeLocal(context, n, email),
+        );
+      } else if (_creating) {
+        await a.signUp(
+          email: email,
+          password: password,
+          displayName: _name.text.trim(),
+        );
+      } else {
+        await a.signIn(
+          email: email,
+          password: password,
+          askMerge: (n) => askMergeLocal(context, n, email),
+        );
+      }
+      if (mounted && a.recoveryPhrase != null) {
+        await showRecoveryPhrase(context, a);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = describeAccountError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// SY-P-4: a new account with a passkey and no password; the recovery phrase is shown next.
+  Future<void> _passkeySignUp() async {
+    final a = widget.account;
+    final email = _email.text.trim();
+    if (email.isEmpty) {
+      return setState(() => _error = 'Enter your email address.');
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await a.setServer(_server.text);
+      await a.signUpWithPasskey(email: email, displayName: _name.text.trim());
+      if (mounted && a.recoveryPhrase != null) {
+        await showRecoveryPhrase(context, a);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = describeAccountError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// SY-P-2: a passkey of this device, or (with an email typed) one of that account's.
+  Future<void> _passkey() async {
+    final a = widget.account;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await a.setServer(_server.text);
+      final email = _email.text.trim();
+      await a.signInWithPasskey(
+        email: email.isEmpty ? null : email,
+        askMerge: (n) => askMergeLocal(
+          context,
+          n,
+          email.isEmpty ? tr('your account') : email,
+        ),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = describeAccountError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    InputDecoration deco(String label, {String? hint}) => InputDecoration(
+      labelText: label,
+      hintText: hint,
+      border: const OutlineInputBorder(),
+      isDense: true,
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: AutofillGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              switch (_mode) {
+                _Mode.create => tr('Create an account'),
+                _Mode.signIn => tr('Sign in'),
+                _Mode.recover => 'Recover your account',
+              },
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(switch (_mode) {
+              _Mode.create => 'Your tasks sync end-to-end encrypted: the server stores only what it can’t read. What is on this device becomes the new account’s.',
+              _Mode.signIn => 'Sync with your Atlas account. The account’s data replaces what is on this device.',
+              _Mode.recover => 'Your recovery phrase opens your encrypted data again; choose a new password for it.',
+            }, style: TextStyle(color: c.muted, fontSize: 13)),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _server,
+              decoration: deco(tr('Server'), hint: 'https://atlas.example.com'),
+              keyboardType: TextInputType.url,
+              enabled: !_busy,
+            ),
+            const SizedBox(height: 12),
+            if (_creating) ...[
+              TextField(
+                controller: _name,
+                decoration: deco('Name (optional)'),
+                enabled: !_busy,
+                autofillHints: const [AutofillHints.name],
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _email,
+              decoration: deco(tr('Email')),
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              enabled: !_busy,
+            ),
+            const SizedBox(height: 12),
+            if (_mode == _Mode.recover) ...[
+              TextField(
+                controller: _phrase,
+                decoration: deco(tr('Recovery phrase'), hint: '24 words'),
+                minLines: 2,
+                maxLines: 3,
+                enabled: !_busy,
+                autocorrect: false,
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _password,
+              decoration: deco(
+                _mode == _Mode.recover ? tr('New password') : tr('Password'),
+              ),
+              obscureText: true,
+              autofillHints: [
+                _mode == _Mode.signIn
+                    ? AutofillHints.password
+                    : AutofillHints.newPassword,
+              ],
+              enabled: !_busy,
+              onSubmitted: (_) => _submit(),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: c.danger, fontSize: 13),
+                ),
+              ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: _busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(switch (_mode) {
+                          _Mode.create => tr('Create account'),
+                          _Mode.signIn => tr('Sign in'),
+                          _Mode.recover => 'Recover',
+                        }),
+                ),
+                if (_mode == _Mode.create && widget.account.passkeys != null)
+                  OutlinedButton.icon(
+                    key: const ValueKey('passkey-sign-up'),
+                    onPressed: _busy ? null : _passkeySignUp,
+                    icon: const Icon(Icons.fingerprint, size: 18),
+                    label: Text(tr('Create account with a passkey')),
+                  ),
+                if (_mode == _Mode.signIn && widget.account.passkeys != null)
+                  OutlinedButton.icon(
+                    key: const ValueKey('passkey-sign-in'),
+                    onPressed: _busy ? null : _passkey,
+                    icon: const Icon(Icons.fingerprint, size: 18),
+                    label: Text(tr('Sign in with a passkey')),
+                  ),
+                for (final (mode, label) in [
+                  (_Mode.signIn, 'I have an account'),
+                  (_Mode.create, tr('Create an account')),
+                  (_Mode.recover, 'Forgot password?'),
+                ])
+                  if (mode != _mode)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _mode = mode;
+                              _error = null;
+                            }),
+                      child: Text(label),
+                    ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SignedIn extends StatelessWidget {
+  const _SignedIn(this.account);
+  final AccountController account;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = account.session!;
+    final e = account.engine;
+    final status = switch (e?.phase) {
+      SyncPhase.syncing => 'Syncing…',
+      SyncPhase.offline => 'Offline — changes will sync when you’re back',
+      SyncPhase.error =>
+        'Sync failed: ${e?.lastError == null ? '' : describeAccountError(e!.lastError!)}',
+      _ =>
+        e?.lastSynced == null
+            ? 'Not synced yet'
+            : 'Synced ${formatAgo(e!.lastSynced!)}',
+    };
+    Widget row(String label, Widget control, {String? description}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 15)),
+                if (description != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      description,
+                      style: TextStyle(color: c.faint, fontSize: 12.5),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          control,
+        ],
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row(
+            s.displayName.isEmpty ? s.email : s.displayName,
+            const Icon(Icons.lock_outline, size: 18),
+            description:
+                '${s.displayName.isEmpty ? '' : '${s.email} · '}${s.server}',
+          ),
+          Divider(color: c.divider, height: 1),
+          row(
+            'Sync',
+            OutlinedButton(
+              onPressed: e?.phase == SyncPhase.syncing ? null : account.syncNow,
+              child: Text(tr('Sync now')),
+            ),
+            description: [
+              status,
+              if ((e?.pending ?? 0) > 0) '${e!.pending} changes waiting',
+              if ((e?.locked ?? 0) > 0) '${e!.locked} values locked',
+            ].join(' · '),
+          ),
+          Divider(color: c.divider, height: 1),
+          row(
+            tr('Password'),
+            OutlinedButton(
+              onPressed: () => _changePassword(context, account),
+              child: Text(tr('Change')),
+            ),
+            description: 'Your keys stay the same; other devices sign in with the new one.',
+          ),
+          Divider(color: c.divider, height: 1),
+          row(
+            tr('Sign out'),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: c.danger),
+              onPressed: () async {
+                if (await confirm(
+                  context,
+                  title: tr('Sign out?'),
+                  message: tr(
+                    'Your tasks stay on this device but stop syncing.',
+                  ),
+                  action: tr('Sign out'),
+                )) {
+                  await account.signOut();
+                }
+              },
+              child: Text(tr('Sign out')),
+            ),
+            description: tr('Stops syncing on this device.'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "just now", "5 min ago", "at 14:05".
+String formatAgo(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inSeconds < 60) return tr('just now');
+  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+  return 'at ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+}
+
+/// SY-S-9: after signing in on a device that holds data: merge it into the account, or discard it
+/// (confirmed). True merges.
+Future<bool> askMergeLocal(
+  BuildContext context,
+  int count,
+  String account,
+) async {
+  while (true) {
+    if (!context.mounted) return true;
+    final merge = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('merge-local'),
+        title: Text(tr('Bring your local data?')),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                count == 1
+                    ? tr(
+                        'This device has {{count}} item (tasks, projects, habits and the like) from before you signed in. Merge it into {{account}}?',
+                        {'count': count, 'account': account},
+                      )
+                    : tr(
+                        'This device has {{count}} items (tasks, projects, habits and the like) from before you signed in. Merge them into {{account}}?',
+                        {'count': count, 'account': account},
+                      ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                tr(
+                  'Your account keeps its own settings; the ones chosen on this device are not carried over.',
+                ),
+                style: TextStyle(color: ctx.c.muted, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('merge-discard'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Discard local data')),
+          ),
+          FilledButton(
+            key: const ValueKey('merge-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Merge into my account')),
+          ),
+        ],
+      ),
+    );
+    if (merge == true || !context.mounted) return true;
+    final sure = await confirm(
+      context,
+      title: tr('Discard local data?'),
+      message: count == 1
+          ? tr(
+              '{{count}} item on this device will be deleted for good. Your account is not affected.',
+              {'count': count},
+            )
+          : tr(
+              '{{count}} items on this device will be deleted for good. Your account is not affected.',
+              {'count': count},
+            ),
+      action: tr('Discard local data'),
+    );
+    if (sure) return false;
+  }
+}
+
+/// SY-A-1: the recovery phrase, once, until the user says it is written down.
+Future<void> showRecoveryPhrase(
+  BuildContext context,
+  AccountController account,
+) => openOnce(context, 'recovery-phrase', () async {
+  final phrase = account.recoveryPhrase;
+  if (phrase == null) return;
+  final words = phrase.split(' ');
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) {
+      final c = ctx.c;
+      return AlertDialog(
+        title: Text(tr('Your recovery phrase')),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'If you forget your password, these 24 words are the only way back into your encrypted data. Write them down and keep them somewhere safe. They won’t be shown again.',
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < words.length; i++)
+                    Container(
+                      width: 136,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        border: Border.all(color: c.border),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${i + 1}. ',
+                              style: TextStyle(color: c.faint, fontSize: 12),
+                            ),
+                            TextSpan(
+                              text: words[i],
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.copy, size: 16),
+            label: Text(tr('Copy')),
+            onPressed: () => Clipboard.setData(ClipboardData(text: phrase)),
+          ),
+          FilledButton(
+            onPressed: () {
+              account.confirmRecoveryPhrase();
+              Navigator.pop(ctx);
+            },
+            child: Text(tr('I’ve written it down')),
+          ),
+        ],
+      );
+    },
+  );
+});
+
+Future<void> _changePassword(
+  BuildContext context,
+  AccountController account,
+) async {
+  final current = TextEditingController(), next = TextEditingController();
+  String? error;
+  var busy = false;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        Future<void> submit() async {
+          if (next.text.length < 8) {
+            return setState(() => error = 'Use at least 8 characters.');
+          }
+          setState(() => (busy, error) = (true, null));
+          try {
+            await account.changePassword(
+              current: current.text,
+              next: next.text,
+            );
+            if (ctx.mounted) Navigator.pop(ctx);
+            if (context.mounted) toast(context, tr('Password changed'));
+          } catch (e) {
+            setState(() => (busy, error) = (false, describeAccountError(e)));
+          }
+        }
+
+        return AlertDialog(
+          title: Text(tr('Change password')),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: current,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: tr('Current password'),
+                  ),
+                  enabled: !busy,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: next,
+                  obscureText: true,
+                  decoration: InputDecoration(labelText: tr('New password')),
+                  enabled: !busy,
+                  onSubmitted: (_) => submit(),
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      error!,
+                      style: TextStyle(color: ctx.c.danger, fontSize: 13),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(ctx),
+              child: Text(tr('Cancel')),
+            ),
+            FilledButton(
+              onPressed: busy ? null : submit,
+              child: Text(tr('Change')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}

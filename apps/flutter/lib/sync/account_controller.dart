@@ -1,0 +1,526 @@
+// The signed-in account for the app (spec/sync.md SY-A-4…5, SY-S-6…7): the persisted session,
+// the sync engine, and what starts a sync (changes, a timer, the realtime socket).
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import '../data/store.dart';
+
+import 'package:atlas_client/account.dart' as acct;
+import 'package:atlas_client/account.dart' show AccountSession;
+import 'package:atlas_client/api.dart';
+
+import 'attachment_remote.dart';
+
+import 'package:atlas_client/crypto/api_token.dart';
+import 'package:atlas_client/engine.dart';
+import 'package:atlas_client/sharing.dart';
+
+import 'passkey_platform.dart';
+
+import 'package:atlas_client/passkeys.dart';
+
+import 'state_store.dart';
+import 'mapping.dart';
+import 'todo_sync.dart';
+import '../core/attachments.dart' show defaultMaxBlobBytes;
+
+/// A server named at build time (`--dart-define=ATLAS_SERVER=…`).
+const _buildServer = String.fromEnvironment('ATLAS_SERVER');
+
+/// The server the sign-in screen suggests: one named at build time; on the web, the page's own
+/// origin (a server serving the web app answers the API there too, as for the React Native web
+/// build); in a debug build, the local `devenv up` server (the Android emulator reaches the host
+/// as 10.0.2.2). Other release builds suggest none, as atlas-todo ships no server address.
+String suggestedServer() {
+  if (_buildServer.isNotEmpty) return _buildServer;
+  if (kIsWeb && !kDebugMode) return Uri.base.origin;
+  if (!kDebugMode) return '';
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    return 'http://10.0.2.2:8787';
+  }
+  return 'http://localhost:8787';
+}
+
+class AccountController extends ChangeNotifier {
+  AccountController(this.store);
+
+  static const _sessionKey = 'atlas.account.v1';
+  static const _serverKey = 'atlas.server';
+
+  final AppStore store;
+
+  /// SY-P: this platform's passkeys (null where it has none).
+  PasskeyAuthenticator? passkeys = platformPasskeyAuthenticator();
+
+  /// SY-S-12: where the sync state is kept.
+  SyncStateStore stateStore = SyncStateStore.platform();
+  String server = '';
+  AccountSession? session;
+  SyncEngine? engine;
+
+  /// SH: shared projects, while signed in.
+  SharingService? sharing;
+  AtlasApi? _api;
+
+  /// The recovery phrase of a sign-up, until the user confirms writing it down.
+  String? recoveryPhrase;
+
+  Timer? _debounce;
+  Timer? _periodic;
+  WebSocketChannel? _socket;
+  StreamSubscription? _socketSub;
+  Timer? _reconnect;
+  bool _disposed = false;
+
+  bool get signedIn => session != null;
+
+  Future<void> load() async {
+    final sp = await SharedPreferences.getInstance();
+    server = sp.getString(_serverKey) ?? suggestedServer();
+    final raw = sp.getString(_sessionKey);
+    if (raw != null) {
+      try {
+        final s = AccountSession.fromJson(jsonDecode(raw) as Map);
+        final stateRaw = await stateStore.read();
+        final state = stateRaw == null
+            ? SyncState(userId: s.userId, node: s.deviceId)
+            : SyncState.fromJson(jsonDecode(stateRaw) as Map);
+        _start(
+          s,
+          state.userId == s.userId
+              ? state
+              : SyncState(userId: s.userId, node: s.deviceId),
+        );
+      } catch (e) {
+        debugPrint('could not restore the session: $e');
+        await sp.remove(_sessionKey);
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> setServer(String url) async {
+    server = url.trim().replaceAll(RegExp(r'/+$'), '');
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_serverKey, server);
+    notifyListeners();
+  }
+
+  AtlasApi _newApi() => AtlasApi(
+    server,
+    onTokens: (t) {
+      final s = session;
+      if (s == null) return;
+      s
+        ..accessToken = t.access
+        ..refreshToken = t.refresh;
+      unawaited(_saveSession());
+    },
+    onAuthExpired: () => unawaited(signOut(serverToo: false)),
+  );
+
+  /// SY-A-1, SY-S-7: a new account; the data on this device becomes the account's.
+  Future<void> signUp({
+    required String email,
+    required String password,
+    String displayName = '',
+  }) async {
+    final api = _newApi();
+    final r = await acct.signUp(
+      api,
+      email: email,
+      password: password,
+      displayName: displayName,
+    );
+    recoveryPhrase = r.recoveryPhrase;
+    await _begin(api, r.session, keepLocal: true);
+  }
+
+  /// SY-A-2, SY-S-7: an existing account. When this device holds data, [askMerge] (given how many
+  /// items) decides whether it merges into the account (true) or is discarded; without it the
+  /// account's data replaces this device's. The account keeps its own settings either way.
+  Future<void> signIn({
+    required String email,
+    required String password,
+    Future<bool> Function(int count)? askMerge,
+  }) async {
+    final api = _newApi();
+    final s = await acct.signIn(api, email: email, password: password);
+    await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
+  }
+
+  /// SY-P-2: signs in with a passkey (any of this device's, or one of [email]'s), as [signIn].
+  Future<void> signInWithPasskey({
+    String? email,
+    Future<bool> Function(int count)? askMerge,
+  }) async {
+    final auth = passkeys;
+    if (auth == null) throw const PasskeyUnavailable();
+    final api = _newApi();
+    final s = await acct.signInWithPasskey(api, auth, email: email);
+    await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
+  }
+
+  /// SY-P-3: the account's passkeys.
+  Future<List<Map>> listPasskeys() async =>
+      await _api?.listPasskeys() ?? const [];
+
+  /// SY-P-5: proof that it is the account holder: the [password], or without one a passkey.
+  Future<acct.OwnerProof> _prove(String? password) async {
+    final api = _api, s = session;
+    if (api == null || s == null) throw StateError('signed out');
+    if (password != null) return acct.proveWithPassword(api, s, password);
+    final auth = passkeys;
+    if (auth == null) throw const PasskeyUnavailable();
+    return acct.proveWithPasskey(api, s, auth);
+  }
+
+  /// SY-P-5: whether the account has a password (a passkey-only one confirms with a passkey).
+  Future<bool> hasPassword() async {
+    final me = await _api?.me();
+    final user = me?['user'] is Map ? me!['user'] as Map : me;
+    return user?['has_password'] != false;
+  }
+
+  /// SY-P-1: a new passkey on this device; [password] (or else a passkey) proves it is the owner.
+  Future<void> addPasskey({String? password, String? name}) async {
+    final api = _api, s = session, auth = passkeys;
+    if (api == null || s == null) return;
+    if (auth == null) throw const PasskeyUnavailable();
+    await acct.addPasskey(api, s, auth, await _prove(password), name: name);
+  }
+
+  Future<void> renamePasskey(String id, String name) async =>
+      _api?.renamePasskey(id, name.trim());
+
+  Future<void> removePasskey(String id, {String? password}) async {
+    final api = _api;
+    if (api == null) return;
+    await acct.removePasskey(api, id, await _prove(password));
+  }
+
+  /// SY-P-5: makes the account passkey-only.
+  Future<void> removePassword({String? password}) async {
+    final api = _api;
+    if (api == null) return;
+    await acct.removePassword(api, await _prove(password));
+  }
+
+  /// SY-P-4: a new account whose passkey (on this device) signs in and unlocks it; no password.
+  Future<void> signUpWithPasskey({
+    required String email,
+    String displayName = '',
+    String? passkeyName,
+  }) async {
+    final auth = passkeys;
+    if (auth == null) throw const PasskeyUnavailable();
+    final api = _newApi();
+    final r = await acct.signUp(
+      api,
+      email: email,
+      displayName: displayName,
+      passkey: auth,
+      passkeyName: passkeyName,
+    );
+    recoveryPhrase = r.recoveryPhrase;
+    await _begin(api, r.session, keepLocal: true);
+  }
+
+  /// SY-A-6: back into an account with its recovery phrase and a new password.
+  Future<void> recover({
+    required String email,
+    required String phrase,
+    required String newPassword,
+    Future<bool> Function(int count)? askMerge,
+  }) async {
+    final api = _newApi();
+    final s = await acct.recoverAccount(
+      api,
+      email: email,
+      phrase: phrase,
+      newPassword: newPassword,
+    );
+    await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
+  }
+
+  /// How many items this device holds (tasks, projects, habits and the like).
+  int get localItemCount => entitiesOfData(store.dataJson()).length;
+
+  Future<bool> _merge(Future<bool> Function(int count)? ask) async {
+    final n = localItemCount;
+    return n > 0 && ask != null && await ask(n);
+  }
+
+  /// DT-2: checks the signed-in account's password (before a plaintext export).
+  Future<bool> verifyPassword(String password) async {
+    final s = session, api = _api;
+    if (s == null || api == null) return true;
+    return acct.verifyPassword(api, s, password);
+  }
+
+  /// SY-T-1: the account's API tokens, newest first.
+  Future<List<Map>> listApiTokens() async {
+    final api = _api;
+    if (api == null) return const [];
+    return (await api.listApiTokens())..sort(
+      (a, b) => ((b['created_at'] as num?) ?? 0).compareTo(
+        (a['created_at'] as num?) ?? 0,
+      ),
+    );
+  }
+
+  /// SY-T-1: a new token named [name], carrying wrapped copies of this account's keys; returns the
+  /// token string, which is shown once and never stored.
+  Future<String> createApiToken(String name) async {
+    final s = session, api = _api;
+    if (s == null || api == null) throw StateError('signed out');
+    final parts = generateApiToken();
+    await api.createApiToken({
+      'id': parts.id,
+      'name': name.trim(),
+      'auth': deriveApiTokenKeys(parts).auth,
+      ...await wrapKeysForApiToken(
+        parts,
+        s.userId,
+        dek: s.dek,
+        privateKey: s.privateKey,
+      ),
+    });
+    return formatApiToken(parts);
+  }
+
+  Future<void> revokeApiToken(String id) async => _api?.revokeApiToken(id);
+
+  /// SY-A-10: the account's signed-in devices, this one first.
+  Future<List<Map>> listSessions() async {
+    final api = _api;
+    if (api == null) return const [];
+    final list = [for (final x in await api.sessions()) x as Map];
+    list.sort((a, b) {
+      if ((a['current'] == true) != (b['current'] == true)) {
+        return a['current'] == true ? -1 : 1;
+      }
+      return ((b['last_used_at'] as num?) ?? 0).compareTo(
+        (a['last_used_at'] as num?) ?? 0,
+      );
+    });
+    return list;
+  }
+
+  Future<void> revokeSession(String deviceId) async =>
+      _api?.revokeSession(deviceId);
+  Future<void> renameSession(String deviceId, String name) async =>
+      _api?.renameSession(deviceId, name.trim());
+  Future<void> revokeOtherSessions() async => _api?.revokeOtherSessions();
+
+  /// SY-A-11: a new recovery phrase, put in [recoveryPhrase] to be shown once.
+  Future<void> replaceRecoveryPhrase({String? password}) async {
+    final s = session, api = _api;
+    if (s == null || api == null) return;
+    recoveryPhrase = await acct.replaceRecoveryPhrase(
+      api,
+      s,
+      await _prove(password),
+    );
+    notifyListeners();
+  }
+
+  /// SY-A-12: schedules the account for deletion, signs out, and clears this device's copy of
+  /// its data (synced or not).
+  Future<void> deleteAccount({String? password}) async {
+    final s = session, api = _api;
+    if (s == null || api == null) return;
+    await acct.deleteAccount(api, s, await _prove(password));
+    await signOut(serverToo: false);
+    await store.clearAll();
+  }
+
+  /// SY-A-7: a new password for the signed-in account.
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    final s = session, api = _api;
+    if (s == null || api == null) return;
+    await acct.changePassword(api, s, current: current, next: next);
+  }
+
+  Future<void> _begin(
+    AtlasApi api,
+    AccountSession s, {
+    required bool keepLocal,
+    bool newAccount = true,
+  }) async {
+    _api = api;
+    final state = SyncState(userId: s.userId, node: s.deviceId);
+    // The account's data replaces the device's unless it merges in.
+    if (!keepLocal) store.applySynced({'version': 1});
+    // An existing account keeps its settings: this device's count as already known (SY-M-6).
+    if (!newAccount) {
+      state.baseline[preferencesId] = MappedEntity(
+        'preference',
+        prefsToWire(store.prefs.toJson()),
+      );
+    }
+    session = s;
+    store.actorId = s.userId;
+    await _saveSession();
+    _start(s, state, api: api);
+    notifyListeners();
+  }
+
+  void confirmRecoveryPhrase() {
+    recoveryPhrase = null;
+    notifyListeners();
+  }
+
+  void _start(AccountSession s, SyncState state, {AtlasApi? api}) {
+    session = s;
+    store.actorId = s.userId;
+    server = s.server;
+    _api = api ?? (_newApi()..setTokens(s.accessToken, s.refreshToken));
+    final ring = s.keyring();
+    engine = SyncEngine(
+      host: TodoSyncHost(store),
+      api: _api!,
+      keyring: ring,
+      state: state,
+      save: _saveState,
+    )..addListener(notifyListeners);
+    // SH-1: project keys are fetched and opened in each round (and after membership changes).
+    sharing = SharingService(api: _api!, engine: engine!, session: s);
+    engine!.hydrateKeys = () async {
+      try {
+        final added = await sharing!.hydrate();
+        sharing!.recordBaseline();
+        return added;
+      } on ApiError catch (e) {
+        if (e.status == 401) rethrow;
+        return false;
+      }
+    };
+    // AT-2: attachments upload at the start of each round, so their metadata goes out in it.
+    final attachments = store.attachmentService;
+    if (attachments != null) {
+      attachments.remote = SyncAttachmentRemote(_api!, ring, engine!);
+      engine!.beforeRound = () async => attachments.release(store);
+      unawaited(
+        _api!.attachmentMaxBlobBytes().then(
+          (n) => attachments.maxBlobBytes = n ?? defaultMaxBlobBytes,
+          onError: (_) {},
+        ),
+      );
+    }
+    store.addListener(_onStoreChanged);
+    _periodic = Timer.periodic(const Duration(minutes: 1), (_) => syncNow());
+    unawaited(syncNow().then((_) => _connectRealtime()));
+  }
+
+  /// SY-S-6: a change syncs shortly after (edits close together go in one round).
+  void _onStoreChanged() {
+    if (engine == null) return;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 1500), syncNow);
+  }
+
+  Future<void> syncNow() async => engine?.sync();
+
+  Future<void> _connectRealtime() async {
+    final api = _api, e = engine;
+    if (api == null || e == null || _disposed || _socket != null) return;
+    try {
+      final url = await api.wsUrl(e.state.cursor);
+      final ch = WebSocketChannel.connect(url);
+      _socket = ch;
+      _socketSub = ch.stream.listen(
+        (_) => syncNow(),
+        onDone: _socketClosed,
+        onError: (_) => _socketClosed(),
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _socketClosed();
+    }
+  }
+
+  void _socketClosed() {
+    final code = _socket?.closeCode;
+    _socketSub?.cancel();
+    _socketSub = null;
+    _socket = null;
+    if (_disposed || engine == null) return;
+    // 4403: this session was revoked; reconnecting is refused and the next request ends it.
+    if (code == 4403) {
+      unawaited(syncNow());
+      return;
+    }
+    // 4410: ops above our cursor were purged; rebuild from a snapshot, then reconnect.
+    if (code == 4410) {
+      engine!.resetPending = true;
+      unawaited(syncNow().then((_) => _connectRealtime()));
+      return;
+    }
+    _reconnect?.cancel();
+    _reconnect = Timer(const Duration(seconds: 15), _connectRealtime);
+  }
+
+  void _stop() {
+    _debounce?.cancel();
+    _periodic?.cancel();
+    _reconnect?.cancel();
+    _socketSub?.cancel();
+    _socket?.sink.close();
+    _socket = null;
+    store.removeListener(_onStoreChanged);
+    engine?.removeListener(notifyListeners);
+    engine = null;
+    sharing = null;
+  }
+
+  /// SY-A-4: ends the session (on the server too, unless it already refused us) and forgets the
+  /// keys and the synced state. The data stays on the device.
+  Future<void> signOut({bool serverToo = true}) async {
+    final api = _api;
+    _stop();
+    if (serverToo && api != null) {
+      try {
+        await api.logout();
+      } catch (_) {
+        // Offline: the session expires on the server by itself.
+      }
+    }
+    session = null;
+    store.actorId = null;
+    store.attachmentService?.remote = null;
+    _api = null;
+    recoveryPhrase = null;
+    final sp = await SharedPreferences.getInstance();
+    await sp.remove(_sessionKey);
+    await stateStore.clear();
+    notifyListeners();
+  }
+
+  Future<void> _saveSession() async {
+    final s = session;
+    if (s == null) return;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_sessionKey, jsonEncode(s.toJson()));
+  }
+
+  Future<void> _saveState(SyncState state) async {
+    if (session == null) return;
+    await stateStore.write(jsonEncode(state.toJson()));
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _stop();
+    super.dispose();
+  }
+}

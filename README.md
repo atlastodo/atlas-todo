@@ -228,7 +228,7 @@ apps/electron         Electron shell around the web export
 docs/                 Android permissions allowlist, the README's screenshots
 nix/                  Nix packages (web-dist, atlas-desktop), the desktop modules, the tarball's flake
 scripts/              Release, packaging and licence tooling
-site/                 The atlastodo.dev landing page, privacy notice and account deletion page
+site/                 The atlastodo.dev landing page, privacy notice and account deletion page (Dart)
 ```
 
 ## License

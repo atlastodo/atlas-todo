@@ -1,0 +1,359 @@
+// The bar shown while tasks are selected (spec/lists.md L-S-2), after
+// apps/mobile/src/ui/SelectionToolbar.tsx.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/store.dart';
+import '../selection.dart';
+import '../theme.dart';
+import 'common.dart';
+import 'pickers.dart';
+import 'sheet.dart';
+import 'task_row.dart';
+import '../../core/strings.dart';
+
+class SelectionToolbar extends StatelessWidget {
+  const SelectionToolbar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final sel = SelectionScope.of(context)!;
+    final c = context.c;
+    final tasks = [for (final id in sel.ids) ?store.task(id)];
+    final none = tasks.isEmpty;
+    final allDone = !none && tasks.every((t) => t.isCompleted);
+
+    final b = BulkActions(context, tasks, sel);
+    final phone = isPhone(context);
+    final actions = <Widget>[
+      IconBtn(
+        icon: allDone ? Icons.undo : Icons.check_circle_outline,
+        tooltip: allDone ? tr('Reopen') : tr('Complete'),
+        onTap: none ? null : b.toggle,
+      ),
+      IconBtn(
+        icon: Icons.edit_calendar_outlined,
+        tooltip: tr('Schedule'),
+        onTap: none ? null : b.schedule,
+      ),
+      IconBtn(
+        icon: Icons.drive_file_move_outline,
+        tooltip: tr('Move to…'),
+        onTap: none ? null : b.move,
+      ),
+      IconBtn(
+        icon: Icons.label_outline,
+        tooltip: tr('Labels…'),
+        onTap: none ? null : b.labels,
+      ),
+      // L-S-7: on phones Priority is a bottom sheet.
+      if (phone)
+        IconBtn(
+          key: const ValueKey('bulk-priority'),
+          icon: Icons.flag_outlined,
+          tooltip: tr('Priority'),
+          onTap: none
+              ? null
+              : () async {
+                  final p = await pickPrioritySheet(context, null);
+                  if (p != null) b.priority(p);
+                },
+        )
+      else
+        PopupMenuButton<int>(
+          tooltip: tr('Priority'),
+          enabled: !none,
+          icon: Icon(Icons.flag_outlined, size: 20, color: c.muted),
+          onSelected: b.priority,
+          itemBuilder: (_) => [
+            for (final p in [1, 2, 3, 4])
+              PopupMenuItem(
+                value: p,
+                child: Row(
+                  children: [
+                    Icon(
+                      p == 4 ? Icons.outlined_flag : Icons.flag,
+                      size: 18,
+                      color: priorityColors[p] ?? c.faint,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(p == 4 ? tr('No priority') : 'Priority $p'),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      IconBtn(
+        icon: Icons.content_copy_outlined,
+        tooltip: tr('Copy'),
+        onTap: none ? null : b.copy,
+      ),
+      IconBtn(
+        icon: Icons.copy_all_outlined,
+        tooltip: tr('Duplicate'),
+        onTap: none ? null : b.duplicate,
+      ),
+      IconBtn(
+        icon: Icons.delete_outline,
+        color: c.danger,
+        tooltip: tr('Delete'),
+        onTap: none ? null : b.delete,
+      ),
+    ];
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            IconBtn(
+              icon: Icons.close,
+              tooltip: phone ? tr('Cancel') : tr('Cancel (Esc)'),
+              onTap: sel.clear,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              none ? tr('Select tasks') : '${tasks.length} selected',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            if (sel.visible.isNotEmpty && sel.count < sel.visible.length)
+              TextButton(
+                onPressed: () => sel.selectAll(sel.visible),
+                child: Text(tr('All')),
+              ),
+            const Spacer(),
+            Flexible(
+              flex: 4,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Row(children: actions),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The bulk operations on the selected tasks, shared by the toolbar and the right-click menu (L-S-5).
+class BulkActions {
+  BulkActions(this.context, this.tasks, this.sel) : store = context.readStore;
+  final BuildContext context;
+  final List<Task> tasks;
+  final SelectionController sel;
+
+  /// Read once: Undo runs after the toolbar (and its context) is gone.
+  final AppStore store;
+  String get n => tasks.length == 1 ? '1 task' : '${tasks.length} tasks';
+  bool get allDone => tasks.isNotEmpty && tasks.every((t) => t.isCompleted);
+
+  void _done(String msg, List<Map<String, dynamic>> before) {
+    sel.clear();
+    toast(
+      context,
+      msg,
+      action: tr('Undo'),
+      onAction: () => store.restoreSnapshots(before),
+    );
+  }
+
+  void toggle() {
+    final reopen = allDone;
+    final before = store.bulkEdit(tasks, (_) {});
+    for (final t in tasks) {
+      if (t.isCompleted == reopen) store.toggleTask(t);
+    }
+    _done(reopen ? 'Reopened $n' : 'Completed $n', before);
+  }
+
+  Future<void> schedule() =>
+      showQuickReschedule(context, tasks).then((_) => sel.clear());
+
+  Future<void> move() async {
+    final loc = await pickLocation(context);
+    if (loc == null) return;
+    final before = store.bulkEdit(tasks, (_) {});
+    for (final t in tasks) {
+      store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
+    }
+    if (context.mounted) _done('Moved $n', before);
+  }
+
+  Future<void> labels() => editLabels(context, tasks).then((_) => sel.clear());
+
+  void priority(int p) => _done(
+    'Priority set for $n',
+    store.bulkEdit(tasks, (t) => t.priority = p),
+  );
+
+  Future<void> copy() async {
+    await copyTasks(context, tasks);
+    sel.clear();
+  }
+
+  void duplicate() {
+    final copies = [for (final t in tasks) store.duplicateTask(t)];
+    sel.clear();
+    toast(
+      context,
+      'Duplicated $n',
+      action: 'Undo',
+      onAction: () => store.removeTasks(copies),
+    );
+  }
+
+  void delete() {
+    final removed = <Task>[];
+    for (final t in tasks) {
+      if (t.deletedAt == null) removed.addAll(store.deleteTask(t));
+    }
+    sel.clear();
+    toast(
+      context,
+      'Deleted $n',
+      action: 'Undo',
+      onAction: () => store.restoreTasks(removed),
+    );
+  }
+}
+
+/// L-S-5: right-click in select mode opens the bulk actions at the pointer, headed by the count.
+/// A right-clicked row that was not selected joins the selection first.
+Future<void> showBulkMenu(
+  BuildContext context,
+  SelectionController sel,
+  Task clicked,
+  Offset position,
+) => openOnce(context, 'bulk', () async {
+  if (!sel.ids.contains(clicked.id)) sel.toggle(clicked.id);
+  final store = context.readStore;
+  final c = context.c;
+  final tasks = [for (final id in sel.ids) ?store.task(id)];
+  if (tasks.isEmpty) return;
+  final b = BulkActions(context, tasks, sel);
+  final String? v;
+  if (isPhone(context)) {
+    // L-S-7: a bottom action sheet on phones, from a long press.
+    v = await showActionSheet<String>(
+      context,
+      key: const ValueKey('bulk-sheet'),
+      title: '${tasks.length} selected',
+      actions: [
+        SheetAction(
+          'toggle',
+          b.allDone ? Icons.undo : Icons.check_circle_outline,
+          b.allDone ? tr('Reopen') : tr('Complete'),
+        ),
+        SheetAction('schedule', Icons.edit_calendar_outlined, 'Schedule…'),
+        SheetAction('priority', Icons.flag_outlined, 'Priority…'),
+        SheetAction('move', Icons.drive_file_move_outline, tr('Move to…')),
+        SheetAction('labels', Icons.label_outline, tr('Labels…')),
+        SheetAction('copy', Icons.content_copy_outlined, tr('Copy')),
+        SheetAction('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
+        SheetAction(
+          'delete',
+          Icons.delete_outline,
+          tr('Delete'),
+          color: c.danger,
+        ),
+      ],
+    );
+  } else {
+    v = await _bulkPopup(context, tasks.length, b, position);
+  }
+  if (v == null || !context.mounted) return;
+  switch (v) {
+    case 'toggle':
+      b.toggle();
+    case 'schedule':
+      await b.schedule();
+    case 'priority':
+      final p = await pickPrioritySheet(context, null);
+      if (p != null) b.priority(p);
+    case 'move':
+      await b.move();
+    case 'labels':
+      await b.labels();
+    case 'copy':
+      await b.copy();
+    case 'duplicate':
+      b.duplicate();
+    case 'delete':
+      b.delete();
+    default:
+      b.priority(int.parse(v.substring(1)));
+  }
+});
+
+Future<String?> _bulkPopup(
+  BuildContext context,
+  int count,
+  BulkActions b,
+  Offset position,
+) {
+  final c = context.c;
+  PopupMenuItem<String> item(
+    String v,
+    IconData icon,
+    String label, {
+    Color? color,
+  }) => PopupMenuItem(
+    value: v,
+    height: 38,
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: color ?? c.muted),
+        const SizedBox(width: 12),
+        Text(label, style: TextStyle(color: color)),
+      ],
+    ),
+  );
+  return showMenu<String>(
+    context: context,
+    position: RelativeRect.fromLTRB(
+      position.dx,
+      position.dy,
+      position.dx + 1,
+      position.dy + 1,
+    ),
+    items: [
+      PopupMenuItem(
+        enabled: false,
+        height: 32,
+        child: Text(
+          '$count selected',
+          key: const ValueKey('bulk-menu-count'),
+          style: TextStyle(color: c.faint, fontWeight: FontWeight.w600),
+        ),
+      ),
+      item(
+        'toggle',
+        b.allDone ? Icons.undo : Icons.check_circle_outline,
+        b.allDone ? tr('Reopen') : tr('Complete'),
+      ),
+      for (final p in [1, 2, 3, 4])
+        item(
+          'p$p',
+          p == 4 ? Icons.outlined_flag : Icons.flag,
+          p == 4 ? 'No priority' : 'Priority $p',
+          color: priorityColors[p],
+        ),
+      item('schedule', Icons.edit_calendar_outlined, 'Schedule…'),
+      item('move', Icons.drive_file_move_outline, tr('Move to…')),
+      item('labels', Icons.label_outline, tr('Labels…')),
+      item('copy', Icons.content_copy_outlined, tr('Copy')),
+      item('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
+      const PopupMenuDivider(),
+      item('delete', Icons.delete_outline, tr('Delete'), color: c.danger),
+    ],
+  );
+}

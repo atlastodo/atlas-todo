@@ -29,7 +29,7 @@ body:
         - Android app
         - iOS app
         - Web app (browser)
-        - Desktop app (Electron)
+        - Linux desktop app
         - Needs a server change too
         - Not sure
   - type: textarea
