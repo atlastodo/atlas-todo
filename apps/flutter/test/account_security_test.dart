@@ -1,0 +1,229 @@
+// SY-A-9…12 against a running atlas-server (skipped when none answers): an older account moves to
+// the current KDF and gets a root key at sign-in; devices list, rename and sign out; a new
+// recovery phrase replaces the old; deleting the account ends its sessions.
+
+import 'package:atlas_client/account.dart';
+import 'package:atlas_client/api.dart';
+import 'package:atlas_client/crypto/bytes.dart';
+import 'package:atlas_client/crypto/password.dart';
+import 'package:atlas/sync/account_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'sync_engine_test.dart' show emptyStore;
+
+import 'sync_server_test.dart' show serverUp, server;
+
+void main() async {
+  final up = await serverUp();
+  final skip = up ? null : 'no atlas-server at $server';
+  const pw = 'correct horse battery staple';
+  String email(String tag) => '$tag-${bytesToHex(randomBytes(4))}@example.test';
+  AtlasApi authed(AccountSession s) =>
+      AtlasApi(server)..setTokens(s.accessToken, s.refreshToken);
+
+  test(
+    'SY-A-9: sign-in moves a PBKDF2 account to Argon2id and gives a rootless account its root key',
+    () async {
+      final e = email('older');
+      final old = await signUp(
+        AtlasApi(server),
+        email: e,
+        password: pw,
+        kdfOverride: PasswordKdf.legacy,
+        withRootKey: false,
+      );
+      expect((await authed(old.session).getRootKey())['has_root_key'], isFalse);
+      expect((await AtlasApi(server).getSalt(e))['kdf_version'], 1);
+
+      final s = await signIn(AtlasApi(server), email: e, password: pw);
+      expect((await AtlasApi(server).getSalt(e))['kdf_version'], 2);
+      final root = await authed(s).getRootKey();
+      expect(root['has_root_key'], isTrue);
+      // The recovery slot is sealed to the recovery X-Wing key where the server takes a seal that
+      // size (atlas-server 0.1.22 caps wraps at 1 KiB and refuses it: the slot then waits).
+      expect(root['has_recovery_root_key'], isA<bool>());
+
+      // The same keys open through the new KDF and the root key.
+      final again = await signIn(AtlasApi(server), email: e, password: pw);
+      expect(again.dek, old.session.dek);
+      expect(again.privateKey, old.session.privateKey);
+      // And the recovery phrase still recovers, through the sealed root.
+      final rec = await recoverAccount(
+        AtlasApi(server),
+        email: e,
+        phrase: old.recoveryPhrase,
+        newPassword: 'another pw pw pw',
+      );
+      expect(rec.dek, old.session.dek);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'SY-A-10: devices list with this one marked, rename, and sign out one or all others',
+    () async {
+      final e = email('devices');
+      final a = (await signUp(
+        AtlasApi(server),
+        email: e,
+        password: pw,
+        deviceName: 'Laptop',
+      )).session;
+      final b = await signIn(
+        AtlasApi(server),
+        email: e,
+        password: pw,
+        deviceName: 'Phone',
+      );
+      final c = await signIn(
+        AtlasApi(server),
+        email: e,
+        password: pw,
+        deviceName: 'Tablet',
+      );
+      final api = authed(a);
+      var list = await api.sessions();
+      expect(list, hasLength(3));
+      expect(
+        list.where((s) => s['current'] == true).single['device_id'],
+        a.deviceId,
+      );
+      await api.renameSession(b.deviceId, 'Work phone');
+      list = await api.sessions();
+      expect(
+        list.firstWhere((s) => s['device_id'] == b.deviceId)['device_name'],
+        'Work phone',
+      );
+      await api.revokeSession(b.deviceId);
+      await expectLater(
+        AtlasApi(server).getRootKey().then((_) {}),
+        throwsA(isA<ApiError>()),
+      );
+      await expectLater(authed(b).me(), throwsA(isA<ApiError>()));
+      await api.revokeOtherSessions();
+      await expectLater(authed(c).me(), throwsA(isA<ApiError>()));
+      expect(await api.sessions(), hasLength(1));
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'SY-A-11: a new recovery phrase recovers; the old one no longer does; a wrong password is refused',
+    () async {
+      final e = email('phrase');
+      final r = await signUp(AtlasApi(server), email: e, password: pw);
+      final api = authed(r.session);
+      await expectLater(
+        proveWithPassword(api, r.session, 'not the password'),
+        throwsA(isA<WrongPassword>()),
+      );
+      final phrase = await replaceRecoveryPhrase(
+        api,
+        r.session,
+        await proveWithPassword(api, r.session, pw),
+      );
+      expect(phrase.split(' '), hasLength(24));
+      expect(phrase, isNot(r.recoveryPhrase));
+      await expectLater(
+        recoverAccount(
+          AtlasApi(server),
+          email: e,
+          phrase: r.recoveryPhrase,
+          newPassword: 'x x x x x x',
+        ),
+        throwsA(anything),
+      );
+      final rec = await recoverAccount(
+        AtlasApi(server),
+        email: e,
+        phrase: phrase,
+        newPassword: 'new password here',
+      );
+      expect(rec.dek, r.session.dek);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'SY-A-12: deleting the account needs the password and ends its sessions',
+    () async {
+      final e = email('delete');
+      final s = (await signUp(
+        AtlasApi(server),
+        email: e,
+        password: pw,
+      )).session;
+      final api = authed(s);
+      await expectLater(
+        deleteAccount(
+          api,
+          s,
+          const OwnerProof({'current_password': 'not the hash'}, null),
+        ),
+        throwsA(isA<ApiError>()),
+      );
+      await deleteAccount(api, s, await proveWithPassword(api, s, pw));
+      await expectLater(authed(s).me(), throwsA(isA<ApiError>()));
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  group('SY-S-9: signing in on a device that holds data', () {
+    Future<(AccountController, String)> account(String tag) async {
+      SharedPreferences.setMockInitialValues({});
+      final first = AccountController(emptyStore());
+      await first.setServer(server);
+      final e = email(tag);
+      first.store.addTask(title: 'From the account');
+      await first.signUp(email: e, password: pw);
+      await first.syncNow();
+      return (first, e);
+    }
+
+    for (final merge in [true, false]) {
+      test(
+        merge
+            ? 'merging keeps the device’s items and adds the account’s'
+            : 'discarding leaves only the account’s',
+        () async {
+          final (first, e) = await account(merge ? 'merge' : 'discard');
+          final store = emptyStore()..addTask(title: 'Made here');
+          store.setPrefs((p) => p.accent = 'rose');
+          final second = AccountController(store);
+          await second.setServer(server);
+          int? asked;
+          await second.signIn(
+            email: e,
+            password: pw,
+            askMerge: (n) async {
+              asked = n;
+              return merge;
+            },
+          );
+          await second.syncNow();
+          expect(asked, 1);
+          final titles = {for (final t in store.tasks) t.title};
+          expect(
+            titles,
+            merge ? {'From the account', 'Made here'} : {'From the account'},
+          );
+          if (merge) {
+            await first.syncNow();
+            expect({
+              for (final t in first.store.tasks) t.title,
+            }, contains('Made here'));
+          }
+          await first.signOut();
+          await second.signOut();
+        },
+        skip: skip,
+        timeout: const Timeout(Duration(minutes: 3)),
+      );
+    }
+  });
+}

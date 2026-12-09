@@ -1,5 +1,5 @@
-//! The task-rule fixtures in `test-vectors/`, which `packages/todo-core/src/rulesVectors.test.ts` and
-//! `packages/todo-core/src/sdk/dates.test.ts` assert against the TypeScript rules.
+//! The task-rule fixtures in `test-vectors/`, recorded from the TypeScript rules (up to 0.1), which
+//! the Rust rules must still match.
 
 use atlas_core::{Change, EntityKind};
 use jiff::tz::TimeZone;

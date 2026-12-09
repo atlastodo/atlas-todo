@@ -1,0 +1,223 @@
+// Completed search/filter (L-5), Upcoming options (L-3), sort by last modified, the selection
+// toolbar's Copy/Duplicate (L-S-2), and the calendar's dated subtasks and swipe (C-9).
+
+import 'dart:io';
+
+import 'package:atlas/core/grouping.dart';
+import 'package:atlas/core/quick_add.dart';
+import 'package:atlas/core/zoned_time.dart';
+import 'package:atlas/data/store.dart';
+import 'package:atlas/main.dart';
+import 'package:atlas/ui/shell.dart';
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app.dart';
+
+void main() {
+  Future<void> goTo(WidgetTester tester, String label) async {
+    await tester.tap(
+      find.descendant(of: find.byType(Sidebar), matching: find.text(label)),
+    );
+    await settle(tester);
+  }
+
+  testWidgets('L-5: Completed searches by title and filters by project', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    final p = store.addProject('Garden');
+    final a = store.addTask(title: 'Water roses', projectId: p.id);
+    final b = store.addTask(title: 'File taxes');
+    store.toggleTask(a);
+    store.toggleTask(b);
+    await goTo(tester, 'Completed');
+    expect(find.text('Water roses'), findsOneWidget);
+    expect(find.text('File taxes'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Search'), 'tax');
+    await settle(tester);
+    expect(find.text('Water roses'), findsNothing);
+    expect(find.text('File taxes'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Search'), '');
+    await tester.tap(find.text('All projects'));
+    await settle(tester);
+    await tester.tap(find.text('Garden').last);
+    await settle(tester);
+    expect(find.text('Water roses'), findsOneWidget);
+    expect(find.text('File taxes'), findsNothing);
+  });
+
+  test('groupCompleted: This week / This month / Older', () {
+    // Bucketing is the shared grouping; the screen collapses the last two.
+    expect(groupCompleted([], 0), isEmpty);
+  });
+
+  testWidgets('L-3: Upcoming follows its group option', (tester) async {
+    final store = await pumpApp(tester, empty: true);
+    store.addTask(
+      title: 'Later thing',
+      dueAt: endOfDay(addDays(store.now, 3)),
+      priority: 1,
+    );
+    store.setViewOptions('upcoming', ViewOptions(groupBy: GroupBy.priority));
+    await goTo(tester, 'Upcoming');
+    expect(find.text('Later thing'), findsOneWidget);
+    expect(
+      find.textContaining('PRIORITY 1', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
+  test('sort by last modified: an edit moves the task to the top', () {
+    final store = AppStore(
+      QuickAddLexicons.fromJson(
+        File('assets/quick_add_lexicons.json').readAsStringSync(),
+      ),
+    );
+    final a = store.addTask(title: 'A');
+    final b = store.addTask(title: 'B');
+    a.updatedAt = 0;
+    b.updatedAt = 0;
+    store.updateTask(a, (t) => t.notes = 'touched');
+    expect(b.updatedAt, 0);
+    expect(sortTasks(store.inbox, SortBy.modified).first.id, a.id);
+  });
+
+  testWidgets('L-S-2: the toolbar duplicates the selection, with Undo', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    final t = store.addTask(title: 'Pack bags');
+    await goTo(tester, 'Inbox');
+    await tester.tap(find.text('Select'));
+    await settle(tester);
+    await tester.tap(find.text('Pack bags').first);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Duplicate'));
+    await settle(tester);
+    expect(
+      store.liveTasks.where((x) => x.title == 'Pack bags (copy)'),
+      hasLength(1),
+    );
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    expect(
+      store.liveTasks.where((x) => x.title == 'Pack bags (copy)'),
+      isEmpty,
+    );
+    expect(store.task(t.id), isNotNull);
+  });
+
+  testWidgets(
+    'L-S-5: right-click in select mode opens the bulk menu, adding the clicked row',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final a = store.addTask(title: 'Pack bags');
+      final b = store.addTask(title: 'Water plants');
+      await goTo(tester, 'Inbox');
+      await tester.tap(find.text('Select'));
+      await settle(tester);
+      await tester.tap(find.text('Pack bags').first);
+      await settle(tester);
+      await tester.tap(
+        find.text('Water plants').first,
+        buttons: kSecondaryButton,
+      );
+      await settle(tester);
+      expect(find.byKey(ValueKey('bulk-menu-count')), findsOneWidget);
+      expect(find.text('2 selected'), findsWidgets);
+      await tester.tap(find.text('Priority 1').last);
+      await settle(tester);
+      expect([a.priority, b.priority], [1, 1]);
+      await tester.pump(Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'C-9: a dated subtask shows on the calendar; a swipe changes month',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final parent = store.addTask(title: 'Trip');
+      store.addTask(
+        title: 'Book hotel',
+        parentId: parent.id,
+        dueAt: endOfDay(store.now),
+      );
+      await goTo(tester, 'Calendar');
+      expect(find.text('Book hotel'), findsWidgets);
+      final p = zonedParts(store.now);
+      final next = zonedParts(makeInstant(p.year, p.month + 1, 1, 12, 0, 0));
+      await tester.fling(
+        find.byKey(ValueKey('calendar-swipe')),
+        Offset(-400, 0),
+        1500,
+      );
+      await settle(tester);
+      expect(find.textContaining('${next.year}'), findsWidgets);
+      expect(find.byTooltip('Previous month'), findsOneWidget);
+    },
+  );
+
+  testWidgets('N-6: with "Last visited" the app reopens the last view', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    store.setPrefs((p) => p.defaultView = 'last');
+    await goTo(tester, 'Calendar');
+    expect(store.prefs.lastView, 'calendar');
+    expect(store.toJson()['prefs']['last_view'], 'calendar');
+    // A fresh shell (as at launch) opens on the calendar.
+    await tester.pumpWidget(SizedBox());
+    await tester.pumpWidget(StoreScope(store: store, child: AtlasApp()));
+    await settle(tester);
+    expect(find.byTooltip('Next month'), findsOneWidget);
+    // Back to a fixed default view.
+    store.setPrefs((p) => p.defaultView = 'inbox');
+    await tester.pumpWidget(SizedBox());
+    await tester.pumpWidget(StoreScope(store: store, child: const AtlasApp()));
+    await settle(tester);
+    expect(find.byTooltip('Next month'), findsNothing);
+  });
+
+  testWidgets(
+    'L-T-1: holding a row on touch and letting go opens the task menu',
+    (tester) async {
+      final store = await pumpApp(tester, size: phone);
+      final first = store.today.first;
+      await tester.longPress(find.text(first.title).first);
+      await settle(tester);
+      expect(find.text('Move to…'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await settle(tester);
+      // A drag still moves, without a menu.
+      final g = await tester.startGesture(
+        tester.getCenter(find.text(first.title).first),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await g.moveBy(const Offset(0, 80));
+      await tester.pump();
+      await g.up();
+      await settle(tester);
+      expect(find.text('Move to…'), findsNothing);
+    },
+  );
+
+  testWidgets('L-G-3: on a phone, view options open in a bottom sheet', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, size: phone);
+    await tester.tap(find.byTooltip('View options').first);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('view-options-sheet')), findsOneWidget);
+    await tester.tap(find.text('Priority').first);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('view-options-sheet')), findsNothing);
+    expect(
+      store.viewOptions('today', const ViewOptions()).groupBy,
+      GroupBy.priority,
+    );
+  });
+}

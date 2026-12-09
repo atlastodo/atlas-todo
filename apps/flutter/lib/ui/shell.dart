@@ -1,0 +1,1045 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../core/zoned_time.dart';
+import '../data/models.dart';
+import '../data/store.dart';
+
+import 'package:atlas_client/engine.dart';
+
+import 'nav.dart';
+import 'palette.dart';
+import 'screens/account.dart';
+import 'screens/lists.dart';
+import 'screens/more.dart';
+import 'screens/project.dart';
+import 'selection.dart';
+import 'task_detail.dart';
+import 'theme.dart';
+import 'widgets/common.dart';
+import 'widgets/habits_fab.dart';
+import 'widgets/menu_sheet.dart';
+import 'widgets/pickers.dart';
+import 'widgets/quick_add_field.dart';
+import 'widgets/selection_toolbar.dart';
+import 'widgets/sheet.dart' show isPhone;
+import 'widgets/task_row.dart';
+import '../core/haptics.dart';
+import 'icons.dart';
+import 'screens/countdowns.dart';
+import 'screens/focus.dart';
+import 'screens/activity.dart';
+import 'screens/sharing.dart';
+import '../core/project_tree.dart';
+import 'widgets/reminders.dart' show maybeShowPermissionsSheet;
+import 'onboarding.dart';
+import '../core/strings.dart';
+
+/// Sidebar + content on wide screens; bottom tabs, a drawer and a + button on phones
+/// (spec/navigation.md N-1…N-6).
+class AppShell extends StatefulWidget {
+  const AppShell({super.key});
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  Destination? _current;
+
+  /// TZ-2: the device zone is re-read when the app comes back to the foreground.
+  late final _life = AppLifecycleListener(
+    onResume: () => context.readStore.refreshDeviceZone(),
+  );
+  bool _tzPrompt = false;
+  bool _remindersHooked = false;
+  bool _onboardingChecked = false;
+
+  /// OB-1: a first run opens the setup wizard, until it is finished or skipped.
+  void _maybeOnboard(AppStore store) {
+    if (_onboardingChecked) return;
+    _onboardingChecked = true;
+    if (!store.firstRun || store.prefs.onboardingCompleted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _navContext ?? context;
+      if (mounted && ctx.mounted) showOnboarding(ctx);
+    });
+  }
+
+  /// RM-3/RM-5: reminders announced in-app show a banner; a tapped notification opens its task;
+  /// the first reminder added asks for what notifications need, once per device.
+  void _hookReminders(AppStore store) {
+    if (_remindersHooked) return;
+    _remindersHooked = true;
+    final service = store.reminderService;
+    service?.onAnnounce = (t) {
+      final ctx = _navContext;
+      if (ctx == null || !ctx.mounted) return;
+      toast(
+        ctx,
+        'Reminder: ${t.title}',
+        action: 'Open',
+        onAction: () => _openTask(t),
+      );
+    };
+    service?.onOpen = (t) {
+      if (_navContext != null) _openTask(t);
+    };
+    if (service != null) {
+      store.onReminderAdded = ({required bool implicit}) {
+        if (!store.prefs.remindersEnabled) return;
+        final ctx = _navContext;
+        if (ctx != null && ctx.mounted) {
+          maybeShowPermissionsSheet(ctx, service.notifier);
+        }
+      };
+    }
+  }
+
+  /// TZ-2: offers to keep task times on the clock after the device moved zone.
+  void _maybePromptTimezone(AppStore store) {
+    if (_tzPrompt || !store.timezoneChanged) return;
+    _tzPrompt = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final from = store.prefs.lastSeenTimezone, to = store.deviceZone!;
+      final reschedule = await showDialog<bool>(
+        context: _navContext ?? context,
+        builder: (ctx) => AlertDialog(
+          key: const ValueKey('timezone-prompt'),
+          title: Text(tr('Timezone changed')),
+          content: Text(
+            'Your device moved from $from to $to. Reschedule your tasks so their times stay the same on the clock?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Keep as-is')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Reschedule')),
+            ),
+          ],
+        ),
+      );
+      store.acknowledgeTimezone(reschedule: reschedule == true);
+      _tzPrompt = false;
+    });
+  }
+
+  final _scaffold = GlobalKey<ScaffoldState>();
+  final _selection = SelectionController();
+
+  Destination get current => _current ??= _fromUrl() ?? _startView();
+
+  /// N-6: the default view, or with "Last visited" the view open when the app was left (if it still exists).
+  Destination _startView() {
+    final prefs = context.readStore.prefs;
+    if (prefs.defaultView == 'last' && prefs.lastView != null) {
+      final d = _parseView(prefs.lastView!);
+      if (d != null) return d;
+    }
+    return _defaultView(prefs.defaultView);
+  }
+
+  static String _viewKey(Destination d) =>
+      d.id == null ? d.kind.name : '${d.kind.name}:${d.id}';
+
+  Destination? _parseView(String v) {
+    final store = context.readStore;
+    final i = v.indexOf(':');
+    final kind = DestKind.values.asNameMap()[i < 0 ? v : v.substring(0, i)];
+    final id = i < 0 ? null : v.substring(i + 1);
+    if (kind == null) return null;
+    final exists = switch (kind) {
+      DestKind.project => store.activeProjects.any((p) => p.id == id),
+      DestKind.label => id != null && store.label(id) != null,
+      DestKind.filter => store.filters.any((f) => f.id == id),
+      DestKind.habits => store.prefs.habitsEnabled,
+      DestKind.stats => store.prefs.statsEnabled,
+      DestKind.countdowns => store.prefs.countdownsEnabled,
+      DestKind.focus => store.prefs.focusEnabled,
+      _ => true,
+    };
+    return exists ? Destination(kind, id) : null;
+  }
+
+  /// A deep link in the URL fragment on the web: `#habits`, `#calendar`, `#project=Home`.
+  Destination? _fromUrl() {
+    final f = Uri.decodeComponent(Uri.base.fragment);
+    if (f.isEmpty) return null;
+    final store = context.readStore;
+    if (f.startsWith('project=')) {
+      final p = store.activeProjects
+          .where((p) => p.name.toLowerCase() == f.substring(8).toLowerCase())
+          .firstOrNull;
+      return p == null ? null : Destination(DestKind.project, p.id);
+    }
+    final kind = DestKind.values
+        .where(
+          (k) =>
+              k.name == f &&
+              k != DestKind.project &&
+              k != DestKind.filter &&
+              k != DestKind.label,
+        )
+        .firstOrNull;
+    return kind == null ? null : Destination(kind);
+  }
+
+  static Destination _defaultView(String v) => switch (v) {
+    'upcoming' => Destination(DestKind.upcoming),
+    'inbox' => Destination(DestKind.inbox),
+    'all' => Destination(DestKind.all),
+    _ => Destination(DestKind.today),
+  };
+
+  @override
+  void dispose() {
+    _life.dispose();
+    _selection.dispose();
+    super.dispose();
+  }
+
+  void _go(Destination d) {
+    // N-9: on phones Search is a sheet over the current view.
+    final ctx = _navContext;
+    if (d.kind == DestKind.search && ctx != null && isPhone(ctx)) {
+      showSearchSheet(ctx);
+      return;
+    }
+    _selection.clear();
+    setState(() => _current = d);
+    context.readStore.rememberView(_viewKey(d));
+  }
+
+  void _openTask(Task t) => showTaskDetail(_navContext!, t);
+  BuildContext? _navContext;
+
+  /// A feature turned off leaves its view for Today: a disabled feature is gone everywhere.
+  Widget _screen() {
+    final prefs = context.readStore.prefs;
+    final off = switch (current.kind) {
+      DestKind.habits => !prefs.habitsEnabled,
+      DestKind.stats => !prefs.statsEnabled,
+      DestKind.countdowns => !prefs.countdownsEnabled,
+      DestKind.focus => !prefs.focusEnabled,
+      _ => false,
+    };
+    if (off) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _go(const Destination(DestKind.today));
+      });
+      return const TodayScreen();
+    }
+    return _screenOf();
+  }
+
+  Widget _screenOf() => switch (current.kind) {
+    DestKind.today => TodayScreen(),
+    DestKind.upcoming => UpcomingScreen(),
+    DestKind.inbox => InboxScreen(),
+    DestKind.all => AllTasksScreen(),
+    DestKind.completed => CompletedScreen(),
+    DestKind.trash => TrashScreen(),
+    DestKind.archive => ArchiveScreen(),
+    DestKind.projects => ProjectsScreen(),
+    DestKind.project => ProjectScreen(
+      key: ValueKey(current.id),
+      projectId: current.id!,
+    ),
+    DestKind.filter => FilterResultScreen(
+      key: ValueKey(current.id),
+      filterId: current.id!,
+    ),
+    DestKind.label => LabelScreen(
+      key: ValueKey(current.id),
+      labelId: current.id!,
+    ),
+    DestKind.calendar => CalendarScreen(),
+    DestKind.filters => FiltersScreen(),
+    DestKind.habits => HabitsScreen(),
+    DestKind.stats => StatsScreen(),
+    DestKind.countdowns => CountdownScreen(),
+    DestKind.focus => FocusScreen(),
+    DestKind.activity => ActivityScreen(
+      key: ValueKey(current.id),
+      projectId: current.id,
+    ),
+    DestKind.settings => SettingsScreen(),
+    DestKind.search => const SearchScreen(),
+    DestKind.assigned => const AssignedScreen(),
+    DestKind.notifications => const NotificationsScreen(),
+  };
+
+  /// Where the + button adds: the list's own defaults (QA-4).
+  void _compose(BuildContext context) {
+    final store = context.readStore;
+    switch (current.kind) {
+      case DestKind.today:
+        showCompose(context, defaultDue: endOfDay(store.now));
+      case DestKind.upcoming:
+        showCompose(context, defaultDue: endOfDay(addDays(store.now, 1)));
+      case DestKind.label:
+        showCompose(context, labelId: current.id);
+      case DestKind.project:
+        showCompose(context, projectId: current.id);
+      default:
+        showCompose(context);
+    }
+  }
+
+  bool get _hasFab => const {
+    DestKind.today,
+    DestKind.upcoming,
+    DestKind.inbox,
+    DestKind.all,
+    DestKind.project, //
+    DestKind.filter, DestKind.label, DestKind.calendar,
+  }.contains(current.kind);
+
+  static bool _typing() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorStateOfType<EditableTextState>() != null;
+  }
+
+  /// Single-key shortcuts (N-5) fire only when not typing; Ctrl/Cmd+K always does.
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    final ctx = _navContext;
+    if (ctx == null) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    final mod = keys.isControlPressed || keys.isMetaPressed;
+    if (mod && e.logicalKey == LogicalKeyboardKey.keyK) {
+      showCommandPalette(ctx);
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.escape && _selection.active) {
+      _selection.clear();
+      return KeyEventResult.ignored; // an open dialog still closes
+    }
+    if (_typing() || ModalRoute.of(ctx)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    // History (spec/history.md HI-5): outside text fields, which keep their own undo.
+    if (mod && e.logicalKey == LogicalKeyboardKey.keyZ) {
+      keys.isShiftPressed ? redoWithToast(ctx) : undoWithToast(ctx);
+      return KeyEventResult.handled;
+    }
+    if (keys.isControlPressed && e.logicalKey == LogicalKeyboardKey.keyY) {
+      redoWithToast(ctx);
+      return KeyEventResult.handled;
+    }
+    if (mod &&
+        e.logicalKey == LogicalKeyboardKey.keyA &&
+        _selection.visible.isNotEmpty) {
+      _selection.selectAll(_selection.visible);
+      return KeyEventResult.handled;
+    }
+    // The task clipboard (spec/navigation.md N-5): the selection, else the cursor row.
+    if (mod && !keys.isShiftPressed) {
+      final store = context.readStore;
+      final targets = _selection.active
+          ? [for (final id in _selection.ids) ?store.task(id)]
+          : [if (_selection.cursor != null) ?store.task(_selection.cursor!)];
+      final k = e.logicalKey;
+      if (targets.isNotEmpty &&
+          (k == LogicalKeyboardKey.keyC ||
+              k == LogicalKeyboardKey.keyX ||
+              k == LogicalKeyboardKey.keyD)) {
+        final n = targets.length == 1 ? '1 task' : '${targets.length} tasks';
+        if (k == LogicalKeyboardKey.keyC) {
+          copyTasks(ctx, targets);
+        } else if (k == LogicalKeyboardKey.keyX) {
+          copyTasks(ctx, targets).then((_) {
+            final removed = [for (final t in targets) ...store.deleteTask(t)];
+            _selection.clear();
+            if (ctx.mounted) {
+              toast(
+                ctx,
+                'Cut $n',
+                action: 'Undo',
+                onAction: () => store.restoreTasks(removed),
+              );
+            }
+          });
+        } else {
+          final copies = [for (final t in targets) store.duplicateTask(t)];
+          _selection.clear();
+          toast(
+            ctx,
+            'Duplicated $n',
+            action: 'Undo',
+            onAction: () => store.removeTasks(copies),
+          );
+        }
+        return KeyEventResult.handled;
+      }
+    }
+    if (mod || keys.isAltPressed) return KeyEventResult.ignored;
+    switch (e.character) {
+      case '/':
+        _go(const Destination(DestKind.search));
+      case '?':
+        showShortcutsHelp(ctx);
+      case 'h':
+        if (!context.readStore.prefs.habitsEnabled) {
+          return KeyEventResult.ignored;
+        }
+        // H-12: habits over the current screen; on the Habits screen itself, nothing to add.
+        if (current.kind != DestKind.habits) showHabitsDialog(ctx);
+      case 'q' || 'a':
+        // N-7: on a wide window the screen's inline quick add takes the keys; else the dialog.
+        if (MediaQuery.sizeOf(ctx).width < 900 ||
+            !QuickAddField.focusScreenField()) {
+          _compose(ctx);
+        }
+      case 'j':
+        _selection.moveCursor(1);
+      case 'k':
+        _selection.moveCursor(-1);
+      default:
+        // Actions on the cursor row (N-5).
+        final t = _selection.cursor == null
+            ? null
+            : context.readStore.task(_selection.cursor!);
+        if (t == null) return KeyEventResult.ignored;
+        final key = e.logicalKey;
+        if (e.character == 'o' || key == LogicalKeyboardKey.enter) {
+          _openTask(t);
+        } else if (e.character == 'c' || e.character == 'x') {
+          toggleWithUndo(ctx, t);
+        } else if (e.character == 't') {
+          showQuickReschedule(ctx, [t]);
+        } else if (key == LogicalKeyboardKey.f2) {
+          startRename(t); // L-R-1
+        } else if (e.character == '#' ||
+            key == LogicalKeyboardKey.delete ||
+            key == LogicalKeyboardKey.backspace) {
+          final next = _selection.visible.indexOf(t.id);
+          deleteWithUndo(ctx, t);
+          final rest = [..._selection.visible]..remove(t.id);
+          _selection.cursor = rest.isEmpty
+              ? null
+              : rest[next.clamp(0, rest.length - 1)];
+        } else {
+          return KeyEventResult.ignored;
+        }
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    _life;
+    _maybePromptTimezone(store);
+    _hookReminders(store);
+    _maybeOnboard(store);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final collapsed = store.prefs.sidebarCollapsed;
+    final c = context.c;
+    final content = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      child: KeyedSubtree(key: ValueKey(current), child: _screen()),
+    );
+    return Nav(
+      current: current,
+      go: _go,
+      openTask: _openTask,
+      child: SelectionScope(
+        controller: _selection,
+        child: Builder(
+          builder: (navContext) {
+            _navContext = navContext;
+            return Focus(
+              autofocus: true,
+              onKeyEvent: _onKey,
+              child: Scaffold(
+                key: _scaffold,
+                // L-S-6: the + hides while selecting, for the selection toolbar.
+                floatingActionButton: !wide && _hasFab
+                    ? ListenableBuilder(
+                        listenable: _selection,
+                        builder: (_, _) => _selection.active
+                            ? const SizedBox.shrink()
+                            : HabitsFab(onAdd: () => _compose(navContext)),
+                      )
+                    : null,
+                bottomNavigationBar: wide
+                    ? null
+                    : _BottomTabs(
+                        current: current,
+                        go: _go,
+                        openMenu: () => showMenuSheet(navContext),
+                      ),
+                body: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (wide)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                curve: Curves.easeOut,
+                                width: collapsed ? 64 : 280,
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    right: BorderSide(color: c.border),
+                                  ),
+                                ),
+                                child: ClipRect(
+                                  child: Sidebar(collapsed: collapsed),
+                                ),
+                              ),
+                            // FO-2: a running focus timer stays in sight off its own view.
+                            Expanded(
+                              child: Stack(
+                                children: [
+                                  Positioned.fill(child: content),
+                                  Positioned(
+                                    right: 16,
+                                    bottom: wide ? 16 : 88,
+                                    child: const FocusBar(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ListenableBuilder(
+                        listenable: _selection,
+                        builder: (_, _) => _selection.active
+                            ? const SelectionToolbar()
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Phones: Inbox · Today · Upcoming · Menu (N-3).
+class _BottomTabs extends StatelessWidget {
+  const _BottomTabs({
+    required this.current,
+    required this.go,
+    required this.openMenu,
+  });
+  final Destination current;
+  final void Function(Destination) go;
+  final VoidCallback openMenu;
+
+  static const _tabs = [DestKind.inbox, DestKind.today, DestKind.upcoming];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final i = _tabs.indexOf(current.kind);
+    return NavigationBarTheme(
+      data: NavigationBarThemeData(
+        backgroundColor: c.bg,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: Colors.transparent,
+        height: 64,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => TextStyle(
+            fontSize: 12.5,
+            fontWeight: s.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w400,
+            color: s.contains(WidgetState.selected) ? c.accent : c.muted,
+          ),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
+            color: s.contains(WidgetState.selected) ? c.accent : c.muted,
+            size: 25,
+          ),
+        ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: c.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: i < 0 ? 3 : i,
+          onDestinationSelected: (n) {
+            n == 3 ? Haptics.impact(light: true) : Haptics.selection();
+            n == 3 ? openMenu() : go(Destination(_tabs[n]));
+          },
+          destinations: [
+            NavigationDestination(
+              icon: Icon(Icons.inbox_outlined),
+              label: tr('Inbox'),
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.wb_sunny_outlined),
+              label: tr('Today'),
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.event_outlined),
+              label: tr('Upcoming'),
+            ),
+            NavigationDestination(icon: Icon(Icons.menu), label: tr('Menu')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AppTitle extends StatelessWidget {
+  const AppTitle({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.language, color: c.accent, size: 26),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(
+            tr('Atlas Todo'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class Sidebar extends StatelessWidget {
+  const Sidebar({super.key, this.collapsed = false, this.inDrawer = false});
+  final bool collapsed;
+  final bool inDrawer;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    // Lay out by the width actually given, so the expand animation never squeezes full labels.
+    builder: (context, box) => _build(
+      context,
+      collapsed: !inDrawer && (collapsed || box.maxWidth < 220),
+    ),
+  );
+
+  Widget _build(BuildContext context, {required bool collapsed}) {
+    final store = context.store;
+    final nav = Nav.of(context);
+    final c = context.c;
+    final todayCount = store.today.where((t) => t.parentId == null).length;
+    final overdue = store.today.any(store.isOverdue);
+    final hidden = store.prefs.hiddenNav;
+
+    Widget item(
+      IconData icon,
+      String label,
+      Destination d, {
+      Color? iconColor,
+      int? count,
+      bool danger = false,
+    }) => _NavItem(
+      icon: icon,
+      label: label,
+      selected: nav.current == d,
+      onTap: () => nav.go(d),
+      collapsed: collapsed,
+      iconColor: iconColor,
+      count: count,
+      danger: danger,
+    );
+
+    return Container(
+      color: c.bg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(collapsed ? 12 : 20, 18, 10, 12),
+            child: Row(
+              children: [
+                if (!collapsed) const Expanded(child: AppTitle()),
+                // HI-7: Undo / Redo, disabled with nothing to take back or re-apply.
+                if (!collapsed) ...[
+                  IconBtn(
+                    icon: Icons.undo,
+                    size: 18,
+                    tooltip: tr('Undo'),
+                    color: store.canUndo
+                        ? null
+                        : c.faint.withValues(alpha: 0.5),
+                    onTap: store.canUndo ? () => undoWithToast(context) : null,
+                  ),
+                  IconBtn(
+                    icon: Icons.redo,
+                    size: 18,
+                    tooltip: tr('Redo'),
+                    color: store.canRedo
+                        ? null
+                        : c.faint.withValues(alpha: 0.5),
+                    onTap: store.canRedo ? () => redoWithToast(context) : null,
+                  ),
+                ],
+                if (!inDrawer)
+                  IconBtn(
+                    icon: collapsed
+                        ? Icons.keyboard_double_arrow_right
+                        : Icons.keyboard_double_arrow_left,
+                    tooltip: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+                    onTap: () => store.setPrefs(
+                      (p) => p.sidebarCollapsed = !p.sidebarCollapsed,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              children: [
+                item(
+                  Icons.search,
+                  tr('Search'),
+                  const Destination(DestKind.search),
+                ),
+                if (!hidden.contains('today'))
+                  item(
+                    Icons.wb_sunny_outlined,
+                    tr('Today'),
+                    const Destination(DestKind.today),
+                    count: todayCount,
+                    danger: overdue,
+                  ),
+                if (!hidden.contains('upcoming'))
+                  item(
+                    Icons.event_outlined,
+                    tr('Upcoming'),
+                    const Destination(DestKind.upcoming),
+                  ),
+                if (!hidden.contains('inbox'))
+                  item(
+                    Icons.inbox_outlined,
+                    tr('Inbox'),
+                    const Destination(DestKind.inbox),
+                    count: store.inbox.length,
+                  ),
+                if (!hidden.contains('all'))
+                  item(
+                    Icons.checklist,
+                    tr('All tasks'),
+                    const Destination(DestKind.all),
+                  ),
+                // SH-8, SH-6
+                if (store.hasSharedProjects)
+                  item(
+                    Icons.person_outline,
+                    tr('Assigned to me'),
+                    const Destination(DestKind.assigned),
+                    count: store.assignedToMe.length,
+                  ),
+                if (store.actorId != null)
+                  item(
+                    Icons.notifications_none,
+                    tr('Notifications'),
+                    const Destination(DestKind.notifications),
+                  ),
+                _divider(c),
+                item(
+                  Icons.tag,
+                  tr('Projects'),
+                  const Destination(DestKind.projects),
+                ),
+                item(
+                  Icons.calendar_month_outlined,
+                  tr('Calendar'),
+                  const Destination(DestKind.calendar),
+                ),
+                item(
+                  Icons.filter_list,
+                  tr('Filters'),
+                  const Destination(DestKind.filters),
+                ),
+                if (store.prefs.habitsEnabled)
+                  item(
+                    Icons.local_fire_department_outlined,
+                    tr('Habits'),
+                    const Destination(DestKind.habits),
+                  ),
+                if (store.prefs.statsEnabled)
+                  item(
+                    Icons.bar_chart,
+                    tr('Stats'),
+                    const Destination(DestKind.stats),
+                  ),
+                if (store.prefs.focusEnabled)
+                  item(
+                    Icons.timer_outlined,
+                    tr('Focus'),
+                    const Destination(DestKind.focus),
+                  ),
+                if (store.prefs.countdownsEnabled)
+                  item(
+                    Icons.hourglass_bottom,
+                    tr('Countdowns'),
+                    const Destination(DestKind.countdowns),
+                  ),
+                item(
+                  Icons.history,
+                  tr('Activity'),
+                  const Destination(DestKind.activity),
+                ),
+                _divider(c),
+                if (!collapsed)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Caps(tr('My projects'), color: c.faint),
+                        ),
+                        IconBtn(
+                          icon: Icons.add,
+                          size: 17,
+                          tooltip: tr('New project'),
+                          onTap: () => editProjectDialog(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                // PF-2: the folder tree when it is short, else the favourites.
+                for (final r
+                    in store.activeProjects.length <= 8
+                        ? store.projectRows()
+                        : [
+                            for (final p in store.favoriteProjects)
+                              FlatProjectRow(p, 0, 0),
+                          ])
+                  Padding(
+                    key: ValueKey('nav-project-${r.project.id}'),
+                    padding: EdgeInsets.only(
+                      left: collapsed ? 0 : 14.0 * r.depth,
+                    ),
+                    child: r.project.isFolder
+                        ? _NavItem(
+                            icon:
+                                store.prefs.folderCollapsed.containsKey(
+                                  r.project.id,
+                                )
+                                ? Icons.folder_outlined
+                                : Icons.folder_open_outlined,
+                            iconColor: hex(r.project.color),
+                            label: r.project.name,
+                            selected: false,
+                            collapsed: collapsed,
+                            onTap: () => store.toggleFolder(r.project),
+                          )
+                        : item(
+                            iconFor(r.project.icon),
+                            r.project.name,
+                            Destination(DestKind.project, r.project.id),
+                            iconColor: hex(r.project.color),
+                            count: store.liveTasks
+                                .where(
+                                  (t) =>
+                                      t.projectId == r.project.id &&
+                                      !t.isCompleted &&
+                                      t.parentId == null,
+                                )
+                                .length,
+                          ),
+                  ),
+                if (store.sidebarFilters.isNotEmpty && !collapsed) ...[
+                  _divider(c),
+                  for (final f in store.sidebarFilters)
+                    item(
+                      iconFor(f.icon, fallback: Icons.filter_list),
+                      f.name,
+                      Destination(DestKind.filter, f.id),
+                      iconColor: hex(f.color),
+                    ),
+                ],
+                _divider(c),
+                if (!hidden.contains('completed'))
+                  item(
+                    Icons.check_circle_outline,
+                    tr('Completed'),
+                    const Destination(DestKind.completed),
+                  ),
+                item(
+                  Icons.archive_outlined,
+                  tr('Archive'),
+                  const Destination(DestKind.archive),
+                ),
+                item(
+                  Icons.delete_outline,
+                  tr('Recently deleted'),
+                  const Destination(DestKind.trash),
+                ),
+              ],
+            ),
+          ),
+          // Pinned under the list, so they are always in sight.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+            child: item(
+              Icons.settings_outlined,
+              tr('Settings'),
+              const Destination(DestKind.settings),
+            ),
+          ),
+          if (!collapsed) const SyncStatusLine(),
+        ],
+      ),
+    );
+  }
+
+  Widget _divider(AtlasColors c) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Divider(color: c.divider),
+  );
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.collapsed,
+    this.iconColor,
+    this.count,
+    this.danger = false,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool collapsed;
+  final Color? iconColor;
+  final int? count;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final body = Hover(
+      cursor: SystemMouseCursors.click,
+      builder: (_, h) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          margin: const EdgeInsets.symmetric(vertical: 1),
+          padding: EdgeInsets.symmetric(
+            horizontal: collapsed ? 0 : 12,
+            vertical: 9,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? c.selected : (h ? c.hover : null),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: collapsed
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
+            children: [
+              Icon(
+                icon,
+                size: 21,
+                color: selected
+                    ? (iconColor ?? c.accent)
+                    : (iconColor ?? c.muted),
+              ),
+              if (!collapsed) ...[
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      color: selected ? c.accentText : c.text,
+                    ),
+                  ),
+                ),
+                if (count != null && count! > 0)
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: danger ? c.danger : c.faint,
+                      fontWeight: danger ? FontWeight.w600 : null,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    return collapsed ? Tooltip(message: label, child: body) : body;
+  }
+}
+
+/// The sidebar's footer: where the data lives, and how sync is doing (spec/sync.md SY-A-4).
+class SyncStatusLine extends StatelessWidget {
+  const SyncStatusLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final account = AccountScope.maybeOf(context);
+    final engine = account?.engine;
+    final (Color dot, String text) = switch (engine?.phase) {
+      null => (c.success, 'Local · saved on this device'),
+      SyncPhase.syncing => (c.accent, 'Syncing…'),
+      SyncPhase.offline => (c.faint, 'Offline · ${engine!.pending} waiting'),
+      SyncPhase.error => (c.danger, 'Sync failed'),
+      SyncPhase.idle => (
+        c.success,
+        engine!.pending > 0
+            ? 'Synced · ${engine.pending} waiting'
+            : 'Synced · ${account!.session!.email}',
+      ),
+    };
+    return InkWell(
+      onTap: account?.signedIn == true ? account!.syncNow : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 20),
+        child: Row(
+          children: [
+            Dot(dot, size: 7),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(color: c.faint, fontSize: 12),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

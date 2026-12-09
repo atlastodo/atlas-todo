@@ -1,0 +1,59 @@
+{
+  "_doc": "Atlas Todo's app definition (docs/architecture.md#app-definitions in atlastodo/atlas): its kinds beyond the bundled manifest's, how each finds the share scope whose key encrypts it, and the writer field of its entries. Embedded by crates/atlas-todo-rules (Rust); the Flutter app's todoDefinition (apps/flutter/lib/sync/todo_sync.dart) mirrors it, and its test checks the two agree. A new kind, field or link goes here (and there), not in core.",
+  "app": "todo",
+  "kinds": {
+    "project": {
+      "scope": "self"
+    },
+    "task": {
+      "scope": [
+        {
+          "field": "project_id"
+        }
+      ]
+    },
+    "section": {
+      "scope": [
+        {
+          "field": "project_id"
+        }
+      ]
+    },
+    "label": {},
+    "comment": {
+      "scope": [
+        {
+          "field": "task_id",
+          "kind": "task"
+        }
+      ],
+      "actor_field": "author_id"
+    },
+    "preference": {},
+    "saved_filter": {},
+    "reminder": {},
+    "activity": {
+      "scope": [
+        {
+          "field": "task_id",
+          "kind": "task"
+        },
+        {
+          "field": "project_id"
+        }
+      ],
+      "actor_field": "actor_id"
+    },
+    "focus_session": {},
+    "habit": {},
+    "habit_checkin": {},
+    "attachment": {
+      "scope": [
+        {
+          "field": "task_id",
+          "kind": "task"
+        }
+      ]
+    }
+  }
+}

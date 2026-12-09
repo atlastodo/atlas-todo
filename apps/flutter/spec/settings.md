@@ -1,0 +1,97 @@
+# Settings
+
+Source: `screens/SettingsScreen.tsx`, `screens/settings/*`, `nav/settingsNav.ts`, `hooks/usePreferences.ts`.
+Flutter: `lib/ui/screens/more.dart` (SettingsScreen), `lib/data/store.dart` (Preferences).
+
+One section at a time on wide screens (a section list on the left), a list on phones. Sections in scope:
+
+- **SE-1 Appearance**: theme (System/Light/Dark), accent (6), quick-add language.
+- **SE-2 Sidebar**: which smart lists show in the sidebar.
+- **SE-3 Tasks & gestures**: default view, **swipe right action**, **swipe left action**, toast duration,
+  **smart dates in quick add** (off: date and time phrases stay in the title), **haptic feedback**.
+- **SE-P-1** On phones a horizontal, scrolling pill bar under the header switches sections in place
+  (no pushed page). Test: `settings_screen_test`.
+- **SE-4 Calendar & time**: week start, show week numbers, **time format** (24-hour, 12-hour, or
+  Auto: the device clock, else the region's), **date format** (Auto/Short/Medium/Long, each with a
+  preview; Auto is Medium) and **region format** (15 regions after todo-core's `regions.ts`, or the
+  app's own "8 Oct" English). The region decides day/month order and month names in due chips and
+  full dates. Older `use_24h` settings carry over. Tests: `format_test`.
+- **SE-5 Features**: Habits and Stats on/off (hides their nav entries).
+- **SE-6 Labels**: rename, recolour, delete labels.
+- **SE-7 Data**: export JSON, import JSON, restore demo data, delete everything.
+- **SE-8 About**: version, licence (AGPL-3.0-only), keyboard shortcuts (not on phones, N-10).
+
+- **SE-H-1** Haptic feedback (on by default) gates every vibration: tab switches, opening the menu
+  and the task menu, completing a task, checking in a habit, swipe thresholds, drag lift and drop.
+
+Checklist: ✅ SE-1…SE-8, SE-H-1 (`haptics_test`) (tests: test/settings_screen_test.dart, ported from SettingsScreen.test.tsx). Wide
+screens show the section list beside the section; phones push a page per section.
+
+## Time zone
+
+- **TZ-1** Settings → Formatting → Time zone opens a searchable list of IANA zones (with their
+  current UTC offset), "Follow the device" first. A pinned zone (`timezone`, synced) sets where days
+  start and end and how every time is shown; '' follows the device.
+- **TZ-2** While following the device, the device zone last seen is kept (`last_seen_timezone`,
+  synced, seeded silently on first run). When the device reports a different zone (at start or on
+  returning to the foreground) a dialog says "Your device moved from X to Y" and offers Reschedule
+  (every open task's due instant moves so it reads the same on the clock, `shiftWallClockToZone`)
+  or Keep as-is; either answer records the new zone. Tests `timezone_test`.
+
+## Export and import
+
+- **DT-1** Settings → Data → Export… writes atlas-todo's bundle (`{app: "atlas-todo", version: 1,
+  exportedAt, entities: {kind: [{id, fields}]}}`, todo-core `dataTransfer.ts`) to a file named
+  `atlas-todo-export-YYYY-MM-DD.json` through the save dialog; where there is none it shows the JSON
+  with Copy.
+- **DT-2** Signed in, the export first asks for the account password (the file is plaintext); it
+  must open the account's root key slot. A wrong one says so and asks again; no connection cancels.
+- **DT-3** Import… opens a file (or takes pasted text where files cannot be opened) and merges it:
+  each imported field wins over the device's, nothing the file lacks is deleted, unknown kinds and
+  non-canonical ids are skipped, and the port's older export format is read too. The merge is one
+  undo step; the toast offers Undo. Tests `transfer_test`.
+
+## Import from other apps
+
+- **IM-1** Settings → Data → From another app → Todoist… takes one project's CSV export or the
+  backup zip (one CSV per project). The file name names the project (Inbox stays the Inbox);
+  `view_style=board` keeps the board; section rows start sections; INDENT nests subtasks; `@word`s
+  become labels; DESCRIPTION is the notes and note rows become comments; priorities keep their p1–p4;
+  dates and the repeats Atlas can follow ("every friday at 16:00", "every! 2 weeks", "every 15th",
+  "every jan 5", "… starting oct 20") carry over in the row's time zone; a deadline stands in only
+  when there is no date; minute durations become estimates.
+- **IM-2** TickTick… takes the CSV backup: lists become projects (Inbox the Inbox), kanban columns
+  sections in their column order, tags labels, `parentId` subtasks; priorities 5/3/1/0 map to
+  P1/P2/P3/none; completed rows keep their completion time and abandoned ones are archived;
+  all-day dates fall at the end of that day in the row's zone; supported RRULEs carry over.
+- **IM-3** Before merging, a dialog lists what the file holds and what could not come along
+  (unsupported repeats or dates, assignees, reminders, folders…). Ids derive from the user and the
+  source, so importing the same file again updates instead of duplicating. The merge is one
+  undoable change. A file that is not such an export says so. Tests `importers_test` (ported from
+  `importTodoist.test.ts`, `importTicktick.test.ts`).
+
+## Setup wizard
+
+- **OB-1** A first run on a device (nothing saved before) opens the setup wizard over the app,
+  until it is finished or skipped (`onboarding_completed`). Steps: Welcome (local-first, private,
+  syncs) → when signed out, an account choice (Create an account / Sign in, which show the sign-in
+  form and carry on once signed in; or Use this device only) → Make it yours (theme, accent, live
+  preview) → Time & home view (home view, week start, time and date format) → Pick your tools
+  (focus timer, habits, countdowns, stats, smart dates, reminders) → You're all set (an optional
+  first task, added through quick add).
+- **OB-2** Choices apply as they are made. Skip setup closes it for good; Back returns a step (from
+  the sign-in form and the step after it, to the account choice). After finishing with reminders on,
+  the permissions sheet (RM-5) follows if something is missing. Phones show it full screen.
+- **OB-3** Settings → About → Setup wizard → Run again. Tests `onboarding_test`.
+
+## Language
+
+- **L10N-1** Settings → Appearance → Language picks the app's language from English, Dansk,
+  Deutsch, Español, Français, Italiano, Nederlands, Polski and Português (Brasil) (`language`, which
+  quick add's second date language also follows). Text comes from atlas-todo's own catalogs
+  (`todo-core/src/locales/*.json`), looked up by their English wording, plus this port's own
+  strings in `assets/locales/extra/<lang>.json`; anything untranslated stays English. Material's
+  date pickers and dialogs follow too. Switching redraws at once. Tests `i18n_test`.
+  Flutter: different. The original keys strings by id through i18next; here the English text is
+  the key, so a string worded differently from the original's stays English until the supplement
+  catalog has it.

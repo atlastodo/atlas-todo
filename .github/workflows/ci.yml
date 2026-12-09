@@ -28,6 +28,8 @@ defaults:
 
 env:
   NODE_VERSION: "26"
+  # The Flutter the devenv's nixpkgs ships (`flutter --version` in devenv shell).
+  FLUTTER_VERSION: "3.50.1"
 
 jobs:
   # Decides which jobs run. A tag, a manual run or a call from release.yml runs everything; the
@@ -36,16 +38,15 @@ jobs:
   # runs the full suite for that commit.
   changes:
     name: Changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       nix: ${{ steps.filter.outputs.nix }}
-      lint_ts: ${{ steps.filter.outputs.lint_ts }}
-      test_ts: ${{ steps.filter.outputs.test_ts }}
-      mobile: ${{ steps.filter.outputs.mobile }}
+      lint: ${{ steps.filter.outputs.lint }}
+      flutter: ${{ steps.filter.outputs.flutter }}
       deps: ${{ steps.filter.outputs.deps }}
       docker: ${{ steps.filter.outputs.docker }}
     steps:
@@ -60,7 +61,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          set_all() { for k in rust nix lint_ts test_ts mobile deps docker; do echo "$k=$1" >>"$GITHUB_OUTPUT"; done; }
+          set_all() { for k in rust nix lint flutter deps docker; do echo "$k=$1" >>"$GITHUB_OUTPUT"; done; }
           case "$EVENT" in
             schedule)
               set_all false
@@ -82,31 +83,75 @@ jobs:
           esac
           # The compare API lists at most 300 files; past that, assume everything changed.
           if [ "$(grep -c . <<<"$files")" -ge 300 ]; then set_all true; exit 0; fi
-          ci='^(\.github/workflows/ci\.yml|\.bun-version)$'
-          shared="^(package\.json$|bun\.lock$|bunfig\.toml$)|$ci"
-          deps="^(bun\.lock|package\.json|(apps|packages)/[^/]+/package\.json|Cargo\.lock|deny\.toml)$|$ci"
-          # What the flake's JS builds read: the workspace layout and lock, and the nix files.
-          nix="^(package\.json|bun\.lock|bunfig\.toml|flake\.(nix|lock)|nix/|(apps|packages)/[^/]+/package\.json$)|$ci"
-          rust="^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|test-vectors/|packages/todo-core/src/definition\.json$)|$ci"
+          ci='^\.github/workflows/ci\.yml$'
+          deps="^(apps/flutter/pubspec\.(yaml|lock)|Cargo\.lock|deny\.toml)$|$ci"
+          # What the flake's builds read: the app, the landing site, their pins and the nix files.
+          nix="^(flake\.(nix|lock)|nix/|apps/flutter/|site/)|$ci"
+          rust="^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|test-vectors/|app-definition\.json$)|$ci"
+          flutter="^(apps/flutter/|app-definition\.json$|scripts/third-party-licenses\.mjs$)|$ci"
           has() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
           {
-            # Prettier checks Markdown, YAML and JSON too, so every change lints.
             echo "rust=$(has "$rust")"
             echo "nix=$(has "$nix")"
-            echo "lint_ts=$(has .)"
-            echo "test_ts=$(has "$shared|^apps/electron/|^packages/|^test-vectors/")"
-            echo "mobile=$(has "$shared|^apps/mobile/|^packages/")"
+            echo "lint=$(has "^(flake\.lock|devenv\.(lock|yaml|nix))$|^scripts/|$ci")"
+            echo "flutter=$(has "$flutter")"
             echo "deps=$(has "$deps")"
             echo "docker=$(has "^docker/|$ci")"
           } >>"$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+
+  lint:
+    name: Lint
+    needs: changes
+    if: ${{ needs.changes.outputs.lint == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      # devenv.lock's copy of the flake's nixpkgs must match flake.lock.
+      - run: node scripts/check-devenv-lock.mjs
+
+  # The Flutter app (apps/flutter): formatted, analyzed and tested against the client core of the
+  # release it pins (tool/build_core.sh), and its shipped Dart packages' licences checked.
+  test-flutter:
+    name: Test (Flutter)
+    needs: changes
+    if: ${{ needs.changes.outputs.flutter == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: bash tool/build_core.sh linux
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test tool
+      - run: flutter analyze --fatal-infos
+      - run: node ../../scripts/third-party-licenses.mjs --check
+      - run: flutter test
 
   # The atlas-todo CLI and its rules (crates/), on core's atlas-client crate.
   lint-rust:
     name: Lint (Rust)
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,7 +172,7 @@ jobs:
     name: Test (Rust)
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,7 +196,7 @@ jobs:
     name: Docker image
     needs: changes
     if: ${{ needs.changes.outputs.docker == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,122 +224,29 @@ jobs:
       - if: failure()
         run: docker logs server || true
 
-  # The flake's web-dist and atlas-desktop, as a NixOS or Home Manager configuration builds them
-  # (nix/packages/js-source.nix must list every workspace, nix/bun.nix match bun.lock). A tag runs
-  # it too, so a release never ships a flake that does not build.
+  # The flake's web-dist and atlas-desktop (the Flutter web and Linux builds), as a NixOS or Home
+  # Manager configuration builds them; nix/pubspec.lock.json must match apps/flutter/pubspec.lock
+  # (scripts/nix-locks.sh). A tag runs it too, so a release never ships a flake that does not build.
   nix-build:
     name: Nix build
     needs: changes
     if: ${{ needs.changes.outputs.nix == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - run: nix build --print-build-logs .#web-dist .#atlas-desktop
-
-  lint-ts:
-    name: Lint (TypeScript)
-    needs: changes
-    if: ${{ needs.changes.outputs.lint_ts == 'true' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-      - run: bun install --frozen-lockfile
-      # Every workspace that defines `typecheck` (`bun check`): todo-core, mobile and electron.
-      - run: bun run --parallel --filter '*' typecheck
-      # The licences of the JS packages the builds ship, against an allow-list.
-      - run: node scripts/third-party-licenses.mjs --check
-      # devenv.lock's copy of the flake's nixpkgs must match flake.lock.
-      - run: node scripts/check-devenv-lock.mjs
-      - run: bunx oxlint .
-      - run: bun fmt --check
-
-  test-ts:
-    name: Test (TypeScript)
-    needs: changes
-    if: ${{ needs.changes.outputs.test_ts == 'true' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-      - run: bun install --frozen-lockfile
-      # Each package's `test` script: `bun test`, every file in a fresh global (`--parallel`).
-      - name: todo-core
-        working-directory: packages/todo-core
-        run: bun run test
-      - name: electron
-        working-directory: apps/electron
-        run: bun run test
-
-  test-mobile:
-    name: Test (mobile)
-    needs: changes
-    if: ${{ needs.changes.outputs.mobile == 'true' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # jest-expo must run under real Node: under Bun's runtime every suite dies at load
-      # ("Attempted to assign to readonly property"). Bun only installs the deps.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          # Babel transforms of node_modules dominate jest-expo's cold start.
-          path: .jest-cache
-          key: jest-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: jest-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
-      - run: bun install --frozen-lockfile
-      - run: node --version
-      - working-directory: apps/mobile
-        run: bun run test -- --ci --maxWorkers=4 --cacheDirectory="$GITHUB_WORKSPACE/.jest-cache"
+      - run: scripts/nix-locks.sh --check
+      # site renders the landing site and runs its check (site/test/site_test.dart).
+      - run: nix build --print-build-logs .#web-dist .#atlas-desktop .#site
 
   # cargo-deny over the CLI's crates (deny.toml): advisories, licences, bans and sources.
   audit-rust:
     name: Audit (Rust)
     needs: changes
     if: ${{ needs.changes.outputs.deps == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -307,23 +259,3 @@ jobs:
           tool: cargo-deny@0.20.2
           fallback: none
       - run: cargo deny check
-
-  # The audit surfaces advisories without blocking: they often sit in un-updatable transitive
-  # deps. Fixable ones go in `overrides` or a dependency bump, never an ignore list.
-  audit-js:
-    name: Audit (JS)
-    needs: changes
-    if: ${{ needs.changes.outputs.deps == 'true' }}
-    runs-on: ubuntu-24.04
-    # Stays red on the braces and node-forge advisories that have no fix yet: see `//audit-known`
-    # in the root package.json before chasing them.
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      # Reads bun.lock only; no install needed.
-      - run: bun audit

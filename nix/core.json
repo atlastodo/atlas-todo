@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0-rc.1",
+  "sha256": {
+    "linux-x86_64": "642d9761e75a053fee5ba6e0b1c7d6463d6b537336a694d87344b2b8035c977b",
+    "web": "041b614dd76979a225ed106dd4f477f13cf0c7cbcb61d28c229b7416d0f5fc81"
+  }
+}

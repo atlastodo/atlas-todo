@@ -1,121 +1,77 @@
 #!/usr/bin/env node
 // The third-party code Atlas Todo ships, and its licences.
 //
-// Every package reachable through `dependencies` (and installed peer and optional dependencies)
-// from the workspace packages that end up in a build: the app and the desktop shell. Dev
-// dependencies (build tools, tests) are not shipped or listed. The Atlas core packages
-// (@atlastodo/client-core, @atlastodo/todo-core, from the core repository's release) are Atlas's own
-// code under the same licence, so they are walked for their dependencies but not listed. The
-// server's and the CLI's notices (Rust crates) ship with the core repository's releases.
+// The Flutter app's Dart packages: everything reachable from apps/flutter's non-dev dependencies
+// (`flutter pub deps --json`), read where `flutter pub get` put them (.dart_tool/
+// package_config.json). Core's packages (atlas_client, atlas_core) are Atlas's own code under the
+// same licence, so they are walked for their dependencies but not listed; the Flutter SDK's own
+// notices travel in every build's assets/NOTICES. With --rust, also the `atlas-todo` CLI's crates.
 //
 // Usage:
 //   node scripts/third-party-licenses.mjs --check          # fail on a licence outside ALLOW
-//   node scripts/third-party-licenses.mjs --notices FILE   # write the notices file (JS)
+//   node scripts/third-party-licenses.mjs --notices FILE   # write the notices file (Dart)
 //   node scripts/third-party-licenses.mjs --notices FILE --rust   # and the CLI's Rust crates (cargo on PATH)
 //
-// Run `bun install` first. `--check` mirrors the core repository's allow-list (its deny.toml plus
-// the licences only JS packages use); a new licence fails it for a human to review.
+// Needs flutter on PATH (and runs `flutter pub get`). A Dart package declares no SPDX licence, so
+// its licence is recognised from its LICENSE text; one not recognised fails --check for a human
+// to review.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const WORKSPACES = ["apps/mobile", "apps/electron"];
-// First-party packages installed from the core repository's release: not third-party code.
-const FIRST_PARTY = /^@atlastodo\//;
+const APP = path.join(ROOT, "apps/flutter");
+// First-party packages from the core repository: not third-party code.
+const FIRST_PARTY = new Set(["atlas_client", "atlas_core", "atlas_sdk", "atlas_todo"]);
 
-// The core repository's deny.toml list, and the permissive licences the shipped JS tree adds (each checked by hand).
-const ALLOW = new Set([
-  "MIT",
-  "Apache-2.0",
-  "BSD-2-Clause",
-  "BSD-3-Clause",
-  "ISC",
-  "Unicode-3.0",
-  "Zlib",
-  "CDLA-Permissive-2.0",
-  "0BSD",
-  "BlueOak-1.0.0",
-  "Unlicense",
-  "CC0-1.0",
-  "Python-2.0",
-  "MIT-0",
-  // Weak copyleft, compatible with AGPL (MPL 2.0 section 3.3): lightningcss, through Expo's CSS
-  // tooling; also in the core repository's deny.toml, for webauthn-rs.
-  "MPL-2.0",
-  // Browser-support data, not code: caniuse-lite, through browserslist.
-  "CC-BY-4.0",
-]);
+// The core repository's deny.toml list (each checked to be compatible with AGPL-3.0-only).
+const ALLOW = new Set(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "MPL-2.0"]);
 
-/** The licence of a package.json: SPDX `license`, an object, or the legacy `licenses` array. */
-function licenseOf(pkg) {
-  const l = pkg.license ?? pkg.licenses;
-  if (typeof l === "string") return l;
-  if (Array.isArray(l)) return l.map((x) => (typeof x === "string" ? x : x?.type)).join(" OR ");
-  if (l && typeof l === "object") return l.type ?? "UNKNOWN";
+/** The licence a LICENSE text states, by its tell-tale phrases. */
+function classify(text) {
+  const t = text.replace(/\s+/g, " ");
+  if (/Apache License,? Version 2\.0/i.test(t)) return "Apache-2.0";
+  if (/Mozilla Public License,? (version|v\.?) ?2\.0/i.test(t)) return "MPL-2.0";
+  if (/Permission is hereby granted, free of charge/i.test(t)) return "MIT";
+  if (/Permission to use, copy, modify, and\/or distribute this software for any purpose/i.test(t)) return "ISC";
+  if (/This software is provided 'as-is'/i.test(t) && /altered source versions/i.test(t)) return "Zlib";
+  if (/Redistribution and use in source and binary forms/i.test(t)) {
+    return /(endorse or promote|names? of (its|the) (copyright holder|contributors))/i.test(t) ? "BSD-3-Clause" : "BSD-2-Clause";
+  }
   return "UNKNOWN";
 }
 
-/** Whether an SPDX expression is satisfiable with allowed licences (OR picks one; AND needs all). */
-export function allowed(expr) {
-  const clean = expr.replace(/[()]/g, " ").trim();
-  return clean.split(/\s+OR\s+/i).some((alt) =>
-    alt
-      .split(/\s+AND\s+/i)
-      .map((s) => s.trim())
-      .every((id) => ALLOW.has(id)),
-  );
-}
-
-/** Node's lookup: `<dir>/node_modules/<name>`, then each parent's. Bun's isolated layout resolves too. */
-function resolveDep(fromDir, name) {
-  let dir = fromDir;
-  for (;;) {
-    const candidate = path.join(dir, "node_modules", name, "package.json");
-    if (fs.existsSync(candidate)) return path.dirname(fs.realpathSync(candidate));
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-function jsPackages() {
-  const seen = new Map(); // realpath -> entry
-  // A build context may hold only some workspaces.
-  const workspaceDirs = new Set(
-    WORKSPACES.map((w) => path.join(ROOT, w))
-      .filter((d) => fs.existsSync(path.join(d, "package.json")))
-      .map((d) => fs.realpathSync(d)),
-  );
-  const queue = [...workspaceDirs];
+function dartPackages() {
+  execFileSync("flutter", ["pub", "get"], { cwd: APP, stdio: ["ignore", "ignore", "inherit"] });
+  const deps = JSON.parse(execFileSync("flutter", ["pub", "deps", "--json"], { cwd: APP, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
+  const byName = new Map(deps.packages.map((p) => [p.name, p]));
+  const root = deps.packages.find((p) => p.kind === "root");
+  const seen = new Set();
+  const queue = [...root.dependencies];
   while (queue.length) {
-    const dir = queue.shift();
-    if (seen.has(dir)) continue;
-    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-    seen.set(dir, {
-      name: pkg.name,
-      version: pkg.version,
-      license: licenseOf(pkg),
-      dir,
-      own: workspaceDirs.has(dir) || FIRST_PARTY.test(pkg.name ?? ""),
-    });
-    const deps = {
-      ...pkg.dependencies,
-      ...pkg.optionalDependencies,
-      ...pkg.peerDependencies,
-    };
-    for (const name of Object.keys(deps)) {
-      const found = resolveDep(dir, name);
-      // An optional or peer dependency that isn't installed isn't shipped either.
-      if (found && !seen.has(found)) queue.push(found);
-    }
+    const name = queue.shift();
+    if (seen.has(name)) continue;
+    seen.add(name);
+    queue.push(...(byName.get(name)?.dependencies ?? []));
   }
-  return [...seen.values()]
-    .filter((p) => !p.own)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+  const config = JSON.parse(fs.readFileSync(path.join(APP, ".dart_tool/package_config.json"), "utf8"));
+  const dirs = new Map(
+    config.packages.map((p) => [p.name, new URL(p.rootUri, `file://${path.join(APP, ".dart_tool")}/`).pathname]),
+  );
+  return [...seen]
+    .filter((name) => !FIRST_PARTY.has(name))
+    .map((name) => byName.get(name))
+    // The Flutter SDK's packages (flutter, sky_engine, …) come with the SDK, whose notices every
+    // build carries.
+    .filter((p) => p && p.source !== "sdk")
+    .map((p) => {
+      const dir = dirs.get(p.name);
+      const texts = licenseTexts(dir);
+      return { name: p.name, version: p.version, license: texts.length ? classify(texts[0]) : "UNKNOWN", dir };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The licence and notice files a package ships, in a stable order. */
 function licenseTexts(dir) {
   let files;
   try {
@@ -179,7 +135,7 @@ function writeNotices(file, withRust = false) {
     "",
     "Atlas Todo is licensed under the GNU Affero General Public License v3.0 only. It includes the",
     "third-party software below, each under its own licence. Packages with identical licence texts",
-    "share one copy of the text.",
+    "share one copy of the text. The Flutter SDK's own notices are in each build (assets/NOTICES).",
     "",
   ];
   const section = (title, pkgs) => {
@@ -187,9 +143,7 @@ function writeNotices(file, withRust = false) {
     const groups = new Map();
     for (const p of pkgs) {
       const texts = licenseTexts(p.dir);
-      const key = texts.length
-        ? texts.join("\n\n")
-        : `(No licence file is included; the package declares: ${p.license})`;
+      const key = texts.length ? texts.join("\n\n") : `(No licence file is included; the package declares: ${p.license})`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(`${p.name} ${p.version} (${p.license})`);
     }
@@ -198,7 +152,7 @@ function writeNotices(file, withRust = false) {
       out.push(...names, "", text, "", "-".repeat(78), "");
     }
   };
-  section("JavaScript packages (web, Android and desktop apps)", jsPackages());
+  section("Dart packages (the web, Android and Linux apps)", dartPackages());
   if (withRust) section("Rust crates (the atlas-todo CLI)", rustPackages());
   fs.writeFileSync(file, out.join("\n"));
   console.log(`Wrote ${file} (${(fs.statSync(file).size / 1024).toFixed(0)} KiB)`);
@@ -207,21 +161,17 @@ function writeNotices(file, withRust = false) {
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
   const args = process.argv.slice(2);
   if (args.includes("--check")) {
-    const bad = jsPackages().filter((p) => !allowed(p.license));
+    const bad = dartPackages().filter((p) => !ALLOW.has(p.license));
     for (const p of bad) console.error(`${p.name}@${p.version}: ${p.license}`);
     if (bad.length) {
       console.error(
-        `\n${bad.length} shipped JS package(s) with a licence outside the allow-list in scripts/third-party-licenses.mjs. ` +
+        `\n${bad.length} shipped Dart package(s) with a licence outside the allow-list (or not recognised) in scripts/third-party-licenses.mjs. ` +
           "Review each; add a licence to ALLOW only if it is compatible with AGPL-3.0-only.",
       );
       process.exit(1);
     }
-    console.log("Every shipped JS package has an allowed licence.");
+    console.log("Every shipped Dart package has an allowed licence.");
   }
   const at = args.indexOf("--notices");
   if (at >= 0) writeNotices(args[at + 1], args.includes("--rust"));
-  if (!args.includes("--check") && at < 0) {
-    console.error("usage: third-party-licenses.mjs [--check] [--notices FILE [--rust]]");
-    process.exit(2);
-  }
 }

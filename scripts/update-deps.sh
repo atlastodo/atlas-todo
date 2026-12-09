@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Refreshes every dependency Dependabot can't reach, so nothing sits on an old version:
-#   flake.lock(s) and devenv.lock (nixpkgs, shared by the two: Node, Bun, …); the Bun pin
+#   flake.lock(s) and devenv.lock (nixpkgs, shared by the two: Node, Bun, Flutter, …); the Bun pin
 #   (.bun-version) and the docs, which follow the Bun that nixpkgs ships; the core pin (in the apps);
 #   the whole bun.lock, transitive dependencies and overrides included; each Expo app's SDK-managed
-#   packages (`expo install --fix`); Cargo.lock; and nix/bun.nix. Steps for files a repo doesn't have are skipped. Run by
+#   packages (`expo install --fix`); each Dart app's pubspec.lock; Cargo.lock; the flake's Flutter
+#   pins (scripts/nix-locks.sh); and nix/bun.nix. Steps for files a repo doesn't have are skipped. Run by
 #   `.github/workflows/deps-refresh.yml` weekly, or locally as `deps:update`.
 #
 # npm releases must be at least DEPS_MIN_AGE seconds old (default 3 days), a buffer against
@@ -93,20 +94,33 @@ if [[ -f devenv.lock && -f .bun-version ]]; then
   fi
 fi
 
-# The core release an app builds on is pinned at one exact version across the manifests, CI's
-# server image (docker/Dockerfile, devenv's screenshots), devenv and the docs, so it moves here, everywhere at once, rather than
-# through Dependabot. It follows the newest core release, rc or stable.
+# The core release an app builds on is pinned at one exact version across the manifests (an npm
+# app's package.json, a Flutter app's pubspec.yaml git `ref:`), CI's server image, the CLI's
+# atlas-client tag, devenv and the docs, so it moves here, everywhere at once, rather than through
+# Dependabot. It follows the newest core release, rc or stable.
 core_old="$(git grep -hoE '"@atlastodo/client-core": "[0-9][^"]*"' -- '*package.json' | head -1 | cut -d'"' -f4)" || true
+core_new=""
 if [[ -n "$core_old" ]]; then
-  step "Atlas core"
   core_new="$(npm view @atlastodo/client-core dist-tags --json | bun -e '
     const t = Object.values(JSON.parse(await Bun.stdin.text()));
     console.log(t.sort(Bun.semver.order).at(-1))')"
+elif core_old="$(awk '/^  atlas_client:/{f=1} f && /ref: v/{sub(/^v/, "", $2); print $2; exit}' $(git ls-files '*pubspec.yaml') 2>/dev/null)" && [[ -n "$core_old" ]]; then
+  # The newest release of atlastodo/atlas, prereleases included (the API lists newest first).
+  core_new="$(gh api 'repos/atlastodo/atlas/releases?per_page=20' --jq '[.[] | select(.draft | not)][0].tag_name' | sed 's/^v//')"
+fi
+if [[ -n "$core_old" && -n "$core_new" ]]; then
+  step "Atlas core"
   if [[ "$core_new" != "$core_old" ]]; then
     echo "core $core_old -> $core_new"
-    mapfile -t files < <(git grep -lF "$core_old" -- ':!bun.lock' ':!nix/bun.nix' ':!RELEASE_NOTES.md')
-    sed -i -E "/atlastodo|atlas:|CORE_VERSION|[Cc]ore/s/(^|[^0-9.])${core_old//./\\.}([^0-9A-Za-z.-]|$)/\1${core_new}\2/g" "${files[@]}"
-    # Its crates follow the same release (the Cargo.toml git tag); `cargo update` below moves the lock.
+    mapfile -t files < <(git grep -lF "$core_old" -- ':!bun.lock' ':!nix/bun.nix' ':!RELEASE_NOTES.md' ':!*pubspec.lock' ':!nix/*.json')
+    sed -i -E "/atlastodo|atlas:|atlas_|CORE_VERSION|[Cc]ore|ref: v|tag = \"v/s/(^|[^0-9.])${core_old//./\\.}([^0-9A-Za-z.-]|$)/\1${core_new}\2/g" "${files[@]}"
+    # Fixtures copied from core (`vectors:sync`) follow the release they come from.
+    if [[ -f scripts/sync-vectors.mjs ]]; then
+      tmp="$(mktemp -d)"
+      git clone -q --depth 1 --branch "v$core_new" https://github.com/atlastodo/atlas.git "$tmp"
+      node scripts/sync-vectors.mjs "$tmp" HEAD
+      rm -rf "$tmp"
+    fi
   else
     echo "core stays at $core_old"
   fi
@@ -137,9 +151,26 @@ for app in apps/*/; do
   with_release_age bash -c 'cd "$1" && CI=1 EXPO_OFFLINE=1 bunx expo install --fix' _ "$app"
 done
 
+# Each Dart app's pub dependencies (an app commits pubspec.lock; the libraries in dart/ don't).
+while read -r lock; do
+  dir="$(dirname "$lock")"
+  step "Dart packages in $dir"
+  if grep -qE '^\s+sdk: flutter' "$dir/pubspec.yaml"; then
+    (cd "$dir" && flutter pub upgrade)
+  else
+    (cd "$dir" && dart pub upgrade)
+  fi
+done < <(git ls-files '*pubspec.lock')
+
 if [[ -f Cargo.lock ]]; then
   step "Cargo.lock"
   cargo update
+fi
+
+# The flake's Flutter pins (pubspec.lock as JSON, the git dependencies' hashes, the core archives).
+if [[ -f scripts/nix-locks.sh ]]; then
+  step "nix/ Flutter pins"
+  bash scripts/nix-locks.sh
 fi
 
 # nix/bun.nix is generated from bun.lock (as `nix:bun-lock`), with the bun2nix the flake locks.

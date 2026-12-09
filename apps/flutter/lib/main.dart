@@ -1,0 +1,104 @@
+// Atlas Todo, ported to Flutter. A local-first port of https://github.com/atlastodo/atlas-todo
+// (AGPL-3.0-only): the task rules, recurrence, quick add and filters are ported from
+// packages/todo-core and checked against its test vectors (test/vectors_test.dart).
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import 'core/quick_add.dart';
+import 'core/strings.dart';
+
+import 'package:atlas_client/crypto/bytes.dart';
+import 'package:atlas_client/crypto/primitives.dart';
+import 'package:atlas_client/listeners.dart';
+import 'package:atlas_core/atlas_core.dart';
+
+import 'data/attachments.dart';
+import 'data/blob_cache.dart';
+import 'data/store.dart';
+import 'sync/account_controller.dart';
+import 'sync/todo_sync.dart';
+import 'ui/screens/account.dart';
+import 'ui/shell.dart';
+import 'ui/theme.dart';
+import 'data/notifications.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await coreReady(); // the Rust client core (WebAssembly on the web)
+  registerTodoApp();
+  // The bundled Inter font's licence, next to the packages' in the licences page.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Inter',
+    ], await rootBundle.loadString('assets/fonts/inter/OFL.txt'));
+  });
+  atlasLog = debugPrint;
+  final lexicons = QuickAddLexicons.fromJson(
+    await rootBundle.loadString('assets/quick_add_lexicons.json'),
+  );
+  final store = AppStore(lexicons);
+  await store.refreshDeviceZone();
+  await store.load();
+  // A browser check of the WASM Argon2id (`--dart-define=ATLAS_SELFTEST=argon2`): the result
+  // goes to the console. Never in a normal build.
+  if (const String.fromEnvironment('ATLAS_SELFTEST') == 'argon2') {
+    unawaited(argon2SelfTest());
+  }
+  store.attachmentService = AttachmentService(BlobCache.platform());
+  await Strings.load(store.prefs.language, rootBundle.loadString);
+  store.languageLoader = (lang) => Strings.load(lang, rootBundle.loadString);
+  store.reminderService = ReminderService(store, LocalNotifier());
+  unawaited(store.reminderService!.start());
+  final account = AccountController(store);
+  await account.load();
+  runApp(
+    StoreScope(
+      store: store,
+      child: AccountScope(account: account, child: const AtlasApp()),
+    ),
+  );
+}
+
+class AtlasApp extends StatelessWidget {
+  const AtlasApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    return MaterialApp(
+      title: 'Atlas Todo',
+      debugShowCheckedModeBanner: false,
+      themeMode: store.prefs.themeMode,
+      // L10N-1: Material's own words (date pickers, dialogs) in the app's language.
+      locale: Locale(Strings.language),
+      supportedLocales: [for (final l in appLanguages.keys) Locale(l)],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: buildTheme(store.prefs.accent, false),
+      darkTheme: buildTheme(store.prefs.accent, true),
+      home: const AppShell(),
+    );
+  }
+}
+
+/// The core's 64 MiB vector (phc-t2-m16-p1) through [argon2id]; `argon2 ok <ms>` or `argon2 FAIL`.
+Future<void> argon2SelfTest() async {
+  final sw = Stopwatch()..start();
+  final out = await argon2id(
+    utf8Bytes('password'),
+    utf8Bytes('somesalt'),
+    memoryKib: 65536,
+    iterations: 2,
+    parallelism: 1,
+  );
+  final ok =
+      bytesToHex(out) ==
+      '09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7';
+  debugPrint(
+    'ATLAS_SELFTEST ${ok ? 'argon2 ok ${sw.elapsedMilliseconds}ms' : 'argon2 FAIL'}',
+  );
+}

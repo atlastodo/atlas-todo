@@ -1,0 +1,2146 @@
+// The app's state: entities, preferences and the task rules (after packages/todo-core/src/taskOps.ts),
+// persisted locally as JSON. There is no sync: this port is local-first only.
+
+import 'dart:async';
+import 'dart:ui' as ui;
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/filter_query.dart';
+import '../core/format.dart' as fmt;
+import '../core/duplicate.dart';
+import '../core/habit_groups.dart';
+import '../core/habits.dart';
+import '../core/rank.dart';
+import '../core/quick_add.dart';
+import '../core/plan_day.dart';
+import '../core/recurrence.dart';
+import '../core/swipe.dart';
+import '../core/task_tree.dart';
+import '../core/zoned_time.dart';
+import '../core/iana_zone.dart';
+import '../core/activity.dart';
+import 'models.dart';
+import 'seed.dart';
+import '../core/haptics.dart';
+import 'focus.dart';
+import '../core/project_tree.dart';
+import '../core/reminders.dart';
+import 'notifications.dart';
+import '../core/strings.dart';
+import '../core/attachments.dart';
+import 'attachments.dart';
+
+const projectColors = [
+  '#6366f1', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', //
+  '#f97316', '#ef4444', '#ec4899', '#8b5cf6', '#14b8a6', '#a855f7',
+];
+
+enum GroupBy { none, date, priority, label, project }
+
+enum SortBy { manual, due, priority, alpha, created, modified }
+
+class ViewOptions {
+  const ViewOptions({
+    this.groupBy = GroupBy.none,
+    this.sortBy = SortBy.manual,
+    this.showCompleted = false,
+  });
+  final GroupBy groupBy;
+  final SortBy sortBy;
+  final bool showCompleted;
+  ViewOptions copyWith({
+    GroupBy? groupBy,
+    SortBy? sortBy,
+    bool? showCompleted,
+  }) => ViewOptions(
+    groupBy: groupBy ?? this.groupBy,
+    sortBy: sortBy ?? this.sortBy,
+    showCompleted: showCompleted ?? this.showCompleted,
+  );
+  Map<String, dynamic> toJson() => {
+    'group': groupBy.name,
+    'sort': sortBy.name,
+    'completed': showCompleted,
+  };
+  factory ViewOptions.fromJson(Map<String, dynamic> j) => ViewOptions(
+    groupBy: GroupBy.values.asNameMap()[j['group']] ?? GroupBy.none,
+    sortBy: SortBy.values.asNameMap()[j['sort']] ?? SortBy.manual,
+    showCompleted: j['completed'] == true,
+  );
+}
+
+class Preferences {
+  ThemeMode themeMode = ThemeMode.system;
+  String accent = 'indigo';
+  int weekStartsOn = 1;
+
+  /// Time format (SE-4): `24h`, `12h`, or `auto` (the device's clock, else the region's).
+  String timeFormat = '24h';
+
+  /// Date format (SE-4): `auto`, `short`, `medium`, `long`.
+  String dateFormat = 'auto';
+
+  /// Region format (SE-4): a BCP-47 tag, or '' for the app's own English format.
+  String region = '';
+
+  bool get use24h => switch (timeFormat) {
+    '12h' => false,
+    '24h' => true,
+    _ =>
+      ui.PlatformDispatcher.instance.alwaysUse24HourFormat ||
+          !(region.isEmpty
+                  ? ui.PlatformDispatcher.instance.locale.toLanguageTag()
+                  : region)
+              .startsWith('en-US'),
+  };
+  set use24h(bool v) => timeFormat = v ? '24h' : '12h';
+  String language = 'en';
+  bool sidebarCollapsed = false;
+  Map<String, ViewOptions> viewOptions = {};
+
+  /// Swipe gestures on task rows (spec/tasks.md T-SW-3).
+  TaskSwipeAction swipeRight = TaskSwipeAction.indent;
+  TaskSwipeAction swipeLeft = TaskSwipeAction.schedule;
+
+  /// The view the app opens on: a smart list (today, upcoming, inbox, all) or `last` (N-6).
+  String defaultView = 'today';
+
+  /// The last view visited, as `kind` or `kind:id`, for `defaultView == 'last'`.
+  String? lastView;
+  bool showWeekNumbers = true;
+  bool habitsEnabled = true;
+  bool statsEnabled = true;
+
+  /// CD-1: the Countdowns view, and the presets it shows, in the order they were turned on.
+  bool countdownsEnabled = true;
+
+  /// OB-1: the setup wizard was finished or skipped (it opens by itself on a first run until then).
+  bool onboardingCompleted = false;
+
+  /// RM-4: reminders and habit nudges notify (the master switch; reminders stay either way).
+  bool remindersEnabled = true;
+
+  /// TZ-1: an IANA zone for day boundaries and display, or '' to follow the device; and the device
+  /// zone last seen, so a change can be offered as a reschedule (TZ-2).
+  String timezone = '';
+
+  /// B-4: projects showing their completed tasks (a Done column on the board), by id.
+  Map<String, bool> projectShowDone = {};
+
+  /// PF-2: folders shown collapsed in the sidebar and Projects, by id (expanded otherwise).
+  Map<String, bool> folderCollapsed = {};
+  String lastSeenTimezone = '';
+
+  /// FO-*: the focus timer, its phase lengths (minutes) and long-break cadence.
+  bool focusEnabled = true;
+  num pomodoroWorkMin = 25,
+      pomodoroShortBreakMin = 5,
+      pomodoroLongBreakMin = 15;
+  int pomodoroLongBreakEvery = 4;
+  List<String> countdownPresets = [];
+
+  /// Smart dates in quick add: phrases like "tomorrow" or "5pm" set the due date (SE-3).
+  bool smartDates = true;
+
+  /// How long an undo toast stays, in seconds.
+  int toastSeconds = 4;
+
+  /// Tactile feedback on phones (ST-H-1).
+  bool hapticsEnabled = true;
+
+  /// The add button's hold has been used (or its tip dismissed): no more tip (H-13).
+  bool habitsHoldTipSeen = false;
+
+  /// Smart lists hidden from the sidebar.
+  Set<String> hiddenNav = {};
+
+  Map<String, dynamic> toJson() => {
+    'theme': themeMode.name,
+    'accent': accent,
+    'week_starts_on': weekStartsOn,
+    'time_format': timeFormat,
+    'date_format': dateFormat,
+    'region': region,
+    'language': language,
+    'sidebar_collapsed': sidebarCollapsed,
+    'view_options': viewOptions.map((k, v) => MapEntry(k, v.toJson())),
+    'swipe_right': swipeRight.name,
+    'swipe_left': swipeLeft.name,
+    'default_view': defaultView,
+    'last_view': ?lastView,
+    'show_week_numbers': showWeekNumbers,
+    'habits_enabled': habitsEnabled,
+    'stats_enabled': statsEnabled,
+    'countdowns_enabled': countdownsEnabled,
+    'reminders_enabled': remindersEnabled,
+    'onboarding_completed': onboardingCompleted,
+    'timezone': timezone,
+    'project_show_done': projectShowDone,
+    'folder_collapsed': folderCollapsed,
+    'last_seen_timezone': lastSeenTimezone,
+    'focus_enabled': focusEnabled,
+    'pomodoro_work_min': pomodoroWorkMin,
+    'pomodoro_short_break_min': pomodoroShortBreakMin,
+    'pomodoro_long_break_min': pomodoroLongBreakMin,
+    'pomodoro_long_break_every': pomodoroLongBreakEvery,
+    'default_countdowns': countdownPresets,
+    'smart_dates': smartDates,
+    'toast_seconds': toastSeconds,
+    'haptics_enabled': hapticsEnabled,
+    'habits_tip_seen_hold': habitsHoldTipSeen,
+    'hidden_nav': hiddenNav.toList(),
+  };
+
+  void readJson(Map<String, dynamic> j) {
+    themeMode = ThemeMode.values.asNameMap()[j['theme']] ?? ThemeMode.system;
+    accent = j['accent'] as String? ?? 'indigo';
+    weekStartsOn = (j['week_starts_on'] as num?)?.toInt() ?? 1;
+    final tf = j['time_format'];
+    timeFormat = tf == 'auto' || tf == '12h' || tf == '24h'
+        ? tf as String
+        : (j['use_24h'] == false ? '12h' : '24h');
+    final df = j['date_format'];
+    dateFormat = const {'auto', 'short', 'medium', 'long'}.contains(df)
+        ? df as String
+        : 'auto';
+    region = j['region'] as String? ?? '';
+    language = j['language'] as String? ?? 'en';
+    sidebarCollapsed = j['sidebar_collapsed'] as bool? ?? false;
+    viewOptions = ((j['view_options'] as Map?) ?? {}).map(
+      (k, v) => MapEntry(k as String, ViewOptions.fromJson((v as Map).cast())),
+    );
+    swipeRight =
+        TaskSwipeAction.values.asNameMap()[j['swipe_right']] ??
+        TaskSwipeAction.indent;
+    swipeLeft =
+        TaskSwipeAction.values.asNameMap()[j['swipe_left']] ??
+        TaskSwipeAction.schedule;
+    defaultView = j['default_view'] as String? ?? 'today';
+    lastView = j['last_view'] as String?;
+    showWeekNumbers = j['show_week_numbers'] as bool? ?? true;
+    habitsEnabled = j['habits_enabled'] as bool? ?? true;
+    statsEnabled = j['stats_enabled'] as bool? ?? true;
+    countdownsEnabled = j['countdowns_enabled'] as bool? ?? true;
+    remindersEnabled = j['reminders_enabled'] != false;
+    onboardingCompleted = j['onboarding_completed'] == true;
+    timezone = j['timezone'] is String ? j['timezone'] as String : '';
+    projectShowDone = {
+      for (final e in ((j['project_show_done'] as Map?) ?? const {}).entries)
+        if (e.key is String && e.value is bool)
+          e.key as String: e.value as bool,
+    };
+    folderCollapsed = {
+      for (final e in ((j['folder_collapsed'] as Map?) ?? const {}).entries)
+        if (e.key is String && e.value == true) e.key as String: true,
+    };
+    lastSeenTimezone = j['last_seen_timezone'] is String
+        ? j['last_seen_timezone'] as String
+        : '';
+    focusEnabled = j['focus_enabled'] as bool? ?? true;
+    num minutes(Object? v, num d) => v is num && v > 0 && v <= 600 ? v : d;
+    pomodoroWorkMin = minutes(j['pomodoro_work_min'], 25);
+    pomodoroShortBreakMin = minutes(j['pomodoro_short_break_min'], 5);
+    pomodoroLongBreakMin = minutes(j['pomodoro_long_break_min'], 15);
+    pomodoroLongBreakEvery = minutes(j['pomodoro_long_break_every'], 4).floor();
+    countdownPresets = [
+      for (final e in (j['default_countdowns'] as List? ?? const []))
+        if (e is String) e,
+    ];
+    smartDates = j['smart_dates'] as bool? ?? true;
+    toastSeconds = (j['toast_seconds'] as num?)?.toInt() ?? 4;
+    hapticsEnabled = j['haptics_enabled'] as bool? ?? true;
+    habitsHoldTipSeen = j['habits_tip_seen_hold'] as bool? ?? false;
+    hiddenNav = {...((j['hidden_nav'] as List?) ?? const []).cast<String>()};
+  }
+}
+
+class AppStore extends ChangeNotifier {
+  AppStore(this.lexicons);
+
+  static const _key = 'atlas.v1';
+
+  final QuickAddLexicons lexicons;
+  final prefs = Preferences();
+  List<Task> tasks = [];
+  List<Project> projects = [];
+  List<Section> sections = [];
+  List<Label> labels = [];
+  List<SavedFilter> filters = [];
+  List<Habit> habits = [];
+  List<HabitCheckin> checkins = [];
+  List<FocusSession> focusSessions = [];
+
+  /// AC-*: activity entries and task comments (synced as `activity` and `comment`).
+  List<Activity> activities = [];
+  List<TaskComment> comments = [];
+
+  /// SH: the members of shared projects, as the server lists them (read only here).
+  List<ProjectMember> members = [];
+
+  /// RM-*: task reminders (synced as `reminder`).
+  List<Reminder> reminders = [];
+
+  /// AT-*: task attachments (synced as `attachment` once released).
+  List<Attachment> attachments = [];
+
+  /// AT-*: seals, keeps and fetches attachment files; set by `main` (tests set their own).
+  AttachmentService? attachmentService;
+
+  /// L10N-1: switches the app's language (and quick add's) and redraws once its strings are in.
+  Future<void> setLanguage(
+    String lang,
+    Future<String> Function(String path) read,
+  ) async {
+    setPrefs((x) => x.language = lang);
+    await Strings.load(lang, read);
+    notifyListeners();
+  }
+
+  /// OB-1: nothing was saved on this device before this launch.
+  bool firstRun = false;
+
+  /// Delivers reminders; started by `main` (tests start their own).
+  ReminderService? reminderService;
+
+  /// Who the activity and comments here are by: the signed-in user's id, else 'local'.
+  String? actorId;
+  String get actor => actorId ?? 'local';
+
+  /// The focus timer (FO-*), here so it outlives every screen.
+  late final FocusController focus = FocusController(this);
+  final _rng = Random();
+  Timer? _saveTimer;
+
+  int get now => DateTime.now().millisecondsSinceEpoch;
+  String get todayKey => dateKeyFromMs(now);
+
+  String newId() {
+    final b = List<int>.generate(16, (_) => _rng.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+  }
+
+  // ─── Persistence ──────────────────────────────────────────────────────────
+
+  Future<void> load() async {
+    final sp = await SharedPreferences.getInstance();
+    final raw = sp.getString(_key);
+    if (raw == null) {
+      firstRun = true;
+      seedDemo(this);
+    } else {
+      _read(jsonDecode(raw) as Map<String, dynamic>);
+    }
+    _applyPrefs();
+    // TZ-2: a first run seeds the last-seen zone silently, so a new install never prompts.
+    if (prefs.timezone.isEmpty &&
+        prefs.lastSeenTimezone.isEmpty &&
+        deviceZone != null) {
+      prefs.lastSeenTimezone = deviceZone!;
+    }
+    _resetHistory();
+    await focus.load();
+    notifyListeners();
+  }
+
+  void _read(Map<String, dynamic> j) {
+    _readData(j);
+    prefs.readJson((j['prefs'] as Map?)?.cast() ?? {});
+  }
+
+  /// The data part of a document: everything but the preferences.
+  void _readData(Map<String, dynamic> j) {
+    List<Map<String, dynamic>> list(String k) =>
+        ((j[k] as List?) ?? const []).cast<Map<String, dynamic>>();
+    tasks = list('tasks').map(Task.fromJson).toList();
+    projects = list('projects').map(Project.fromJson).toList();
+    sections = list('sections').map(Section.fromJson).toList();
+    labels = list('labels').map(Label.fromJson).toList();
+    filters = list('filters').map(SavedFilter.fromJson).toList();
+    habits = list('habits').map(Habit.fromJson).toList();
+    checkins = list('checkins').map(HabitCheckin.fromJson).toList();
+    focusSessions = list('focus_sessions').map(FocusSession.fromJson).toList();
+    activities = [for (final a in list('activities')) ?Activity.fromJson(a)];
+    comments = list('comments').map(TaskComment.fromJson).toList();
+    if (j.containsKey('members')) {
+      members = list('members').map(ProjectMember.fromJson).toList();
+    }
+    reminders = list('reminders').map(Reminder.fromJson).toList();
+    attachments = [
+      for (final a in list('attachments')) ?Attachment.fromJson(a),
+    ];
+    _snapActivity();
+  }
+
+  /// Everything as one JSON document (Settings → Data → Export).
+  String exportJson() => const JsonEncoder.withIndent('  ').convert(toJson());
+
+  /// Replaces everything with an exported document. Throws [FormatException] when it is not one.
+  void importJson(String text) {
+    final j = jsonDecode(text);
+    if (j is! Map<String, dynamic> || j['tasks'] is! List) {
+      throw const FormatException('Not an Atlas export');
+    }
+    _read(j);
+    _applyPrefs();
+    changed();
+  }
+
+  Map<String, dynamic> toJson() => {...dataJson(), 'prefs': prefs.toJson()};
+
+  /// What sync diffs and rebuilds: the data and the preferences (SY-M-6 picks the shared ones).
+  Map<String, dynamic> syncJson() => toJson();
+
+  /// L10N-1: loads a language's strings; set by `main` (a synced language change goes through it).
+  Future<void> Function(String lang)? languageLoader;
+
+  /// The data without the preferences: what the history (spec/history.md HI-1) records.
+  Map<String, dynamic> dataJson() => {
+    'version': 1,
+    'tasks': tasks.map((e) => e.toJson()).toList(),
+    'projects': projects.map((e) => e.toJson()).toList(),
+    'sections': sections.map((e) => e.toJson()).toList(),
+    'labels': labels.map((e) => e.toJson()).toList(),
+    'filters': filters.map((e) => e.toJson()).toList(),
+    'habits': habits.map((e) => e.toJson()).toList(),
+    'checkins': checkins.map((e) => e.toJson()).toList(),
+    'focus_sessions': focusSessions.map((e) => e.toJson()).toList(),
+    'activities': activities.map((e) => e.toJson()).toList(),
+    'comments': comments.map((e) => e.toJson()).toList(),
+    if (members.isNotEmpty) 'members': members.map((e) => e.toJson()).toList(),
+    'reminders': reminders.map((e) => e.toJson()).toList(),
+    'attachments': attachments.map((e) => e.toJson()).toList(),
+  };
+
+  // ─── History (spec/history.md) ───────────────────────────────────────────
+
+  static const historyDepth = 100;
+
+  /// Changes closer together than this join one step (HI-2). Tests set it to zero.
+  Duration historyCoalesce = const Duration(milliseconds: 500);
+
+  /// Snapshots of the data before each step, oldest first, and of the undone steps' results.
+  final List<String> _undo = [];
+  final List<String> _redo = [];
+  String _current = '';
+  final _sinceStep = Stopwatch();
+
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
+
+  void _resetHistory() {
+    _snapActivity();
+    _activityOn = true;
+    _printTasks();
+    _undo.clear();
+    _redo.clear();
+    _current = jsonEncode(dataJson());
+    _sinceStep
+      ..reset()
+      ..stop();
+  }
+
+  /// Records a step when the data changed (HI-1); changes close together join one step (HI-2).
+  void _record({bool newStep = false}) {
+    final now = jsonEncode(dataJson());
+    if (now == _current) return;
+    final joins =
+        !newStep &&
+        _sinceStep.isRunning &&
+        _sinceStep.elapsed < historyCoalesce &&
+        _undo.isNotEmpty;
+    if (!joins) {
+      _undo.add(_current);
+      if (_undo.length > historyDepth) _undo.removeAt(0);
+    }
+    _current = now;
+    _redo.clear();
+    _sinceStep
+      ..reset()
+      ..start();
+  }
+
+  /// Puts the data back as it was before the newest step (HI-3). False when there is none.
+  bool undo() => _travel(_undo, _redo);
+
+  /// Re-applies the newest undone step (HI-3). False when there is none.
+  bool redo() => _travel(_redo, _undo);
+
+  bool _travel(List<String> from, List<String> to) {
+    if (from.isEmpty) return false;
+    to.add(_current);
+    _current = from.removeLast();
+    _readData(jsonDecode(_current) as Map<String, dynamic>);
+    _printTasks();
+    _sinceStep
+      ..reset()
+      ..stop();
+    _persist();
+    return true;
+  }
+
+  /// [newStep] keeps the change out of a step still coalescing (an import is undone alone).
+  void changed({bool newStep = false}) {
+    _recordActivity();
+    _stampModified();
+    _record(newStep: newStep);
+    _persist();
+  }
+
+  /// A change that is not a step of its own (a reminder's fired stamp): saved and synced, never
+  /// offered to Undo.
+  void changedQuietly() {
+    _current = jsonEncode(dataJson());
+    _persist();
+  }
+
+  /// Tasks as they were at the last change, without `updated_at`, to tell which ones changed.
+  Map<String, String> _taskPrints = {};
+
+  /// A task that changed since the last change gets `updatedAt` now (sort by Last modified).
+  void _stampModified() {
+    final n = now;
+    final prints = <String, String>{};
+    for (final t in tasks) {
+      final j = t.toJson()..remove('updated_at');
+      final p = jsonEncode(j);
+      prints[t.id] = p;
+      final old = _taskPrints[t.id];
+      if (old != null && old != p) t.updatedAt = n;
+    }
+    _taskPrints = prints;
+  }
+
+  void _printTasks() => _taskPrints = {
+    for (final t in tasks) t.id: jsonEncode(t.toJson()..remove('updated_at')),
+  };
+
+  // ─── Activity (AC-*) ─────────────────────────────────────────────────────
+
+  /// Off until the first load settles, so seeding the demo records nothing.
+  bool _activityOn = false;
+  Map<String, Map<String, dynamic>> _snapTasks = {},
+      _snapProjects = {},
+      _snapSections = {};
+
+  void _snapActivity() {
+    _snapTasks = {for (final t in tasks) t.id: t.toJson()};
+    _snapProjects = {for (final p in projects) p.id: p.toJson()};
+    _snapSections = {for (final x in sections) x.id: x.toJson()};
+  }
+
+  /// Records what changed since the last change as activity entries (taskOps' writeActivity
+  /// calls, derived here from the data instead of at each operation).
+  void _recordActivity() {
+    if (!_activityOn) return;
+    final at = now;
+    void put(
+      String kind, {
+      String taskId = '',
+      String? projectId,
+      String? sectionId,
+      String? from,
+      String? to,
+    }) => recordActivity(
+      activities,
+      newId: newId,
+      actorId: actor,
+      kind: kind,
+      taskId: taskId,
+      projectId: projectId,
+      sectionId: sectionId,
+      from: from,
+      to: to,
+      now: at,
+    );
+    String? str(Object? v) => v is num ? '${v.toInt()}' : null;
+    for (final t in tasks) {
+      final was = _snapTasks[t.id];
+      if (was == null) {
+        if (t.deletedAt == null) put('created', taskId: t.id);
+        continue;
+      }
+      final cur = t.toJson();
+      if ((was['deleted_at'] == null) != (cur['deleted_at'] == null)) {
+        put(cur['deleted_at'] == null ? 'restored' : 'deleted', taskId: t.id);
+      }
+      if (was['is_completed'] != cur['is_completed']) {
+        put(
+          'status',
+          taskId: t.id,
+          to: t.isCompleted ? 'completed' : 'reopened',
+        );
+      }
+      if (was['due_at'] != cur['due_at']) {
+        put(
+          'due',
+          taskId: t.id,
+          from: str(was['due_at']),
+          to: str(cur['due_at']),
+        );
+      }
+      if (was['start_at'] != cur['start_at']) {
+        put(
+          'start',
+          taskId: t.id,
+          from: str(was['start_at']),
+          to: str(cur['start_at']),
+        );
+      }
+      if (was['priority'] != cur['priority']) {
+        put(
+          'priority',
+          taskId: t.id,
+          from: str(was['priority']),
+          to: str(cur['priority']),
+        );
+      }
+      if (was['title'] != cur['title']) {
+        put('title', taskId: t.id, from: '${was['title'] ?? ''}', to: t.title);
+      }
+      if (was['notes'] != cur['notes']) {
+        put(
+          'description',
+          taskId: t.id,
+          from: '${was['notes'] ?? ''}',
+          to: hashText(t.notes),
+        );
+      }
+      final lf = encodeLabels([
+            for (final x in (was['label_ids'] as List? ?? const [])) '$x',
+          ]),
+          lt = encodeLabels(t.labelIds);
+      if (lf != lt) put('labels', taskId: t.id, from: lf, to: lt);
+      if (was['project_id'] != cur['project_id'] ||
+          was['section_id'] != cur['section_id']) {
+        put(
+          'move',
+          taskId: t.id,
+          from: encodePlace(
+            was['project_id'] as String?,
+            was['section_id'] as String?,
+          ),
+          to: encodePlace(t.projectId, t.sectionId),
+        );
+      }
+    }
+    for (final p in projects) {
+      final was = _snapProjects[p.id];
+      if (was == null) continue;
+      if (was['name'] != p.name) {
+        put(
+          'project_renamed',
+          projectId: p.id,
+          from: '${was['name']}',
+          to: p.name,
+        );
+      }
+      if ((was['archived_at'] == null) != (p.archivedAt == null)) {
+        p.archivedAt == null
+            ? put(
+                'project_unarchived',
+                projectId: p.id,
+                from: str(was['archived_at']),
+                to: p.name,
+              )
+            : put('project_archived', projectId: p.id, to: p.name);
+      }
+    }
+    for (final e in _snapProjects.entries) {
+      if (!projects.any((p) => p.id == e.key)) {
+        put('project_deleted', projectId: e.key, to: '${e.value['name']}');
+      }
+    }
+    for (final x in sections) {
+      final was = _snapSections[x.id];
+      if (was == null) continue;
+      if (was['name'] != x.name) {
+        put(
+          'section_renamed',
+          projectId: x.projectId,
+          sectionId: x.id,
+          from: '${was['name']}',
+          to: x.name,
+        );
+      }
+      if ((was['archived_at'] == null) != (x.archivedAt == null)) {
+        x.archivedAt == null
+            ? put(
+                'section_unarchived',
+                projectId: x.projectId,
+                sectionId: x.id,
+                from: str(was['archived_at']),
+                to: x.name,
+              )
+            : put(
+                'section_archived',
+                projectId: x.projectId,
+                sectionId: x.id,
+                to: x.name,
+              );
+      }
+    }
+    for (final e in _snapSections.entries) {
+      if (!sections.any((x) => x.id == e.key) &&
+          projects.any((p) => p.id == e.value['project_id'])) {
+        put(
+          'section_deleted',
+          projectId: e.value['project_id'] as String?,
+          sectionId: e.key,
+          to: '${e.value['name']}',
+        );
+      }
+    }
+    _snapActivity();
+  }
+
+  // ─── Reminders (RM-*) ─────────────────────────────────────────────────────
+
+  /// A task's reminder (the app keeps one per task), or null.
+  Reminder? reminderOf(String taskId) => reminders
+      .where((r) => r.taskId == taskId && r.deletedAt == null)
+      .firstOrNull;
+
+  /// Called after a reminder is added, e.g. to ask for notification permission ([implicit] for
+  /// quick add's morning reminder, which nobody asked for).
+  void Function({required bool implicit})? onReminderAdded;
+
+  /// RM-1: sets [t]'s reminder to an instant ([at]) or minutes before its due date ([offsetMin]),
+  /// replacing the one it had.
+  Reminder setReminder(Task t, {int? at, int? offsetMin}) {
+    final had = reminders
+        .where((r) => r.taskId == t.id && r.deletedAt == null)
+        .toList();
+    for (final extra in had.skip(1)) {
+      extra.deletedAt = now;
+    }
+    final r =
+        had.firstOrNull ?? Reminder(id: newId(), taskId: t.id, createdAt: now);
+    r
+      ..at = at
+      ..offsetMinBeforeDue = at == null ? offsetMin : null
+      ..firedAt = null;
+    if (had.isEmpty) reminders.add(r);
+    changed();
+    onReminderAdded?.call(implicit: false);
+    return r;
+  }
+
+  void removeReminder(Reminder r, {bool removed = true}) {
+    r.deletedAt = removed ? now : null;
+    changed();
+  }
+
+  /// RM-3: fires again at [at] (Snooze on a notification).
+  void snoozeReminder(String id, int at) {
+    final r = reminders.where((x) => x.id == id).firstOrNull;
+    if (r == null) return;
+    r
+      ..at = at
+      ..offsetMinBeforeDue = null
+      ..firedAt = null;
+    changed(newStep: true);
+  }
+
+  /// AC-2: a comment on [t] by this device's actor.
+  TaskComment addComment(Task t, String body) {
+    final c = TaskComment(
+      id: newId(),
+      taskId: t.id,
+      authorId: actor,
+      body: body.trim(),
+      createdAt: now,
+    );
+    comments.add(c);
+    changed();
+    return c;
+  }
+
+  void deleteComment(TaskComment c, {bool deleted = true}) {
+    c.deletedAt = deleted ? now : null;
+    changed();
+  }
+
+  /// AT-1: [a] made on this device; it stays here until sync releases it.
+  void addAttachment(Attachment a) {
+    a.sortOrder = attachments
+        .where((x) => x.taskId == a.taskId)
+        .fold(0, (m, x) => x.sortOrder >= m ? x.sortOrder + 1 : m);
+    attachments.add(a);
+    changed(newStep: true);
+  }
+
+  /// AT-3: a soft delete (the server reclaims the blob later); undone with [deleted] false.
+  void deleteAttachment(Attachment a, {bool deleted = true}) {
+    a.deletedAt = deleted ? now : null;
+    changed(newStep: true);
+  }
+
+  /// AT-2: its blob is up and its key wrapped: the metadata may sync.
+  void releaseAttachment(Attachment a, Map<String, Object?> wrappedKey) {
+    a.wrappedKey = wrappedKey;
+    changedQuietly();
+  }
+
+  /// The task's attachments, hidden with a trashed task.
+  List<Attachment> attachmentsOn(String taskId) {
+    final t = task(taskId);
+    return attachmentsOfTask(
+      attachments,
+      taskId,
+      taskLive: t != null && t.deletedAt == null,
+    );
+  }
+
+  List<TaskComment> commentsOn(String taskId) =>
+      comments.where((c) => c.taskId == taskId && c.deletedAt == null).toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  /// DT-3: replaces the data as one undoable change (an import's merge).
+  void replaceData(Map<String, dynamic> data) {
+    _readData(data);
+    changed(newStep: true);
+  }
+
+  /// Replaces the data with what sync merged (spec/sync.md SY-S-5). The history restarts: undoing
+  /// past another device's change would silently revert it there too.
+  void applySynced(Map<String, dynamic> data) {
+    // AT-2: attachments not yet released stay, and this device's file keys stay with theirs.
+    final local = {for (final a in attachments) a.id: a};
+    _readData(data);
+    for (final a in attachments) {
+      a.localKey ??= local[a.id]?.localKey;
+    }
+    final have = {for (final a in attachments) a.id};
+    attachments.addAll(
+      local.values.where((a) => !a.released && !have.contains(a.id)),
+    );
+    // SY-M-6: the shared settings another device changed.
+    final synced = data['prefs'];
+    if (synced is Map) {
+      final lang = prefs.language;
+      prefs.readJson({...prefs.toJson(), ...synced.cast<String, dynamic>()});
+      _applyPrefs();
+      if (prefs.language != lang) {
+        languageLoader?.call(prefs.language).then((_) => notifyListeners());
+      }
+    }
+    _resetHistory();
+    _persist();
+  }
+
+  /// Remembers the view on screen (N-6): saved, but not an undoable change.
+  void rememberView(String v) {
+    if (prefs.lastView == v) return;
+    prefs.lastView = v;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 300), _save);
+  }
+
+  Future<void> _save() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_key, jsonEncode(toJson()));
+  }
+
+  void _persist() {
+    notifyListeners();
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 300), _save);
+  }
+
+  Future<void> resetDemo() async {
+    tasks = [];
+    projects = [];
+    sections = [];
+    labels = [];
+    filters = [];
+    habits = [];
+    checkins = [];
+    seedDemo(this);
+    changed();
+  }
+
+  Future<void> clearAll() async {
+    tasks = [];
+    projects = [];
+    sections = [];
+    labels = [];
+    filters = [];
+    habits = [];
+    checkins = [];
+    changed();
+  }
+
+  // ─── Lookups ──────────────────────────────────────────────────────────────
+
+  Project? project(String? id) =>
+      id == null ? null : projects.where((p) => p.id == id).firstOrNull;
+  Section? section(String? id) =>
+      id == null ? null : sections.where((s) => s.id == id).firstOrNull;
+  Label? label(String id) => labels.where((l) => l.id == id).firstOrNull;
+  Task? task(String id) => tasks.where((t) => t.id == id).firstOrNull;
+  Label? labelByName(String name) => labels
+      .where((l) => l.name.toLowerCase() == name.toLowerCase())
+      .firstOrNull;
+  Project? projectByName(String name) => activeProjects
+      .where((p) => p.name.toLowerCase() == name.toLowerCase())
+      .firstOrNull;
+
+  /// Task-holding projects in sight: not archived, nor under an archived folder (PF-1).
+  List<Project> get activeProjects {
+    final hidden = hiddenProjectIds(projects);
+    return projects.where((p) => !p.isFolder && !hidden.contains(p.id)).toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  }
+
+  /// PF-1: folders in sight.
+  List<Project> get activeFolders {
+    final hidden = hiddenProjectIds(projects);
+    return projects.where((p) => p.isFolder && !hidden.contains(p.id)).toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  }
+
+  /// PF-2: the folders and projects in sight as an indented tree; a collapsed folder's subtree is left out
+  /// unless [expandAll].
+  List<FlatProjectRow> projectRows({bool expandAll = false}) {
+    final hidden = hiddenProjectIds(projects);
+    return flattenProjectTree(
+      projects.where((p) => !hidden.contains(p.id)).toList(),
+      expandAll ? const {} : prefs.folderCollapsed.keys.toSet(),
+    );
+  }
+
+  void toggleFolder(Project f) {
+    setPrefs((x) {
+      if (x.folderCollapsed.remove(f.id) == null) {
+        x.folderCollapsed[f.id] = true;
+      }
+    });
+  }
+
+  /// "Work / Clients": the folders above [p], outermost first, then its name.
+  String projectPath(Project p) => [
+    ...projectAncestors(projects, p.id).reversed.map((a) => a.name),
+    p.name,
+  ].join(' / ');
+  List<Project> get favoriteProjects =>
+      activeProjects.where((p) => p.isFavorite).toList();
+
+  /// A project's sections, archived ones left out.
+  List<Section> sectionsOf(String projectId) =>
+      sections
+          .where((s) => s.projectId == projectId && s.archivedAt == null)
+          .toList()
+        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
+  /// Not deleted, not archived, and not in an archived project or section (taskOps' read cascade).
+  Iterable<Task> get liveTasks {
+    final archived = hiddenProjectIds(projects);
+    final archivedSections = sections
+        .where((s) => s.archivedAt != null)
+        .map((s) => s.id)
+        .toSet();
+    return tasks.where(
+      (t) =>
+          t.deletedAt == null &&
+          t.archivedAt == null &&
+          !archived.contains(t.projectId) &&
+          (t.sectionId == null || !archivedSections.contains(t.sectionId)),
+    );
+  }
+
+  // ─── Archive (AR-*) ───────────────────────────────────────────────────────
+
+  /// Archived tasks, not deleted; those hidden only by an archived project come back with it.
+  List<Task> get archivedTasks =>
+      tasks.where((t) => t.archivedAt != null && t.deletedAt == null).toList()
+        ..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+  List<Project> get archivedProjects =>
+      projects.where((p) => p.archivedAt != null).toList()
+        ..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+  List<Section> get archivedSections =>
+      sections.where((s) => s.archivedAt != null).toList()
+        ..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+
+  void setTaskArchived(Task t, bool archived) =>
+      updateTask(t, (x) => x.archivedAt = archived ? now : null);
+
+  void setSectionArchived(Section s, bool archived) {
+    s.archivedAt = archived ? now : null;
+    changed();
+  }
+
+  List<Task> subtasks(String parentId) =>
+      liveTasks.where((t) => t.parentId == parentId).toList()..sort(_byManual);
+
+  static int _byManual(Task a, Task b) {
+    final c = a.sortOrder.compareTo(b.sortOrder);
+    return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
+  }
+
+  String breadcrumb(Task t) {
+    final p = project(t.projectId);
+    if (p == null) return 'Inbox';
+    final s = section(t.sectionId);
+    return s == null ? p.name : '${p.name} › ${s.name}';
+  }
+
+  ViewOptions viewOptions(
+    String key, [
+    ViewOptions fallback = const ViewOptions(),
+  ]) => prefs.viewOptions[key] ?? fallback;
+
+  void setViewOptions(String key, ViewOptions v) {
+    prefs.viewOptions[key] = v;
+    changed();
+  }
+
+  // ─── Smart lists (packages/todo-core/src/smartLists.ts) ──────────────────
+
+  bool isOverdue(Task t) => !t.isCompleted && t.dueAt != null && t.dueAt! < now;
+
+  List<Task> get inbox => liveTasks
+      .where((t) => !t.isCompleted && t.projectId == null && t.parentId == null)
+      .toList();
+  List<Task> get today => liveTasks
+      .where(
+        (t) =>
+            !t.isCompleted && t.dueAt != null && dayOffset(t.dueAt!, now) <= 0,
+      )
+      .toList();
+  List<Task> get upcoming =>
+      liveTasks
+          .where(
+            (t) =>
+                !t.isCompleted &&
+                t.dueAt != null &&
+                dayOffset(t.dueAt!, now) > 0,
+          )
+          .toList()
+        ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+  List<Task> get openTasks => liveTasks.where((t) => !t.isCompleted).toList();
+
+  // ─── SH: shared projects ────────────────────────────────────────────────────────────────────
+
+  /// The active members of [projectId], owner first (empty when it is not shared).
+  List<ProjectMember> membersOf(String? projectId) {
+    final out = [
+      for (final m in members)
+        if (m.projectId == projectId && m.active) m,
+    ];
+    if (out.length < 2 && !out.any((m) => m.userId != actorId)) return const [];
+    out.sort(
+      (a, b) => (a.role == 'owner' ? 0 : 1) - (b.role == 'owner' ? 0 : 1),
+    );
+    return out;
+  }
+
+  bool isShared(String? projectId) =>
+      projectId != null && membersOf(projectId).isNotEmpty;
+  bool get hasSharedProjects => projects.any((p) => isShared(p.id));
+
+  /// This account's role in [projectId] ('owner' for a project that is not shared).
+  String roleIn(String? projectId) {
+    if (!isShared(projectId)) return 'owner';
+    return membersOf(projectId)
+            .where((m) => m.userId == actorId)
+            .firstOrNull
+            ?.role ??
+        'commenter';
+  }
+
+  /// SH-8: a commenter reads and comments, but changes nothing else in the project.
+  bool canEdit(String? projectId) => roleIn(projectId) != 'commenter';
+
+  /// SH-8: open tasks assigned to this account.
+  List<Task> get assignedToMe => actorId == null
+      ? const []
+      : liveTasks
+            .where((t) => !t.isCompleted && t.assigneeId == actorId)
+            .toList();
+
+  /// A member's name by user id, from any shared project.
+  String? memberName(String userId) => members
+      .where((m) => m.userId == userId && m.name.isNotEmpty)
+      .firstOrNull
+      ?.name;
+  List<Task> get completed =>
+      liveTasks.where((t) => t.isCompleted).toList()
+        ..sort((a, b) => (b.completedAt ?? 0).compareTo(a.completedAt ?? 0));
+
+  FilterTask filterTaskOf(Task t) => FilterTask(
+    title: t.title,
+    priority: t.priority,
+    dueAt: t.dueAt,
+    isCompleted: t.isCompleted,
+    labels: [for (final id in t.labelIds) ?label(id)?.name],
+    project: project(t.projectId)?.name,
+  );
+
+  List<Task> filterTasks(FilterNode ast) => liveTasks
+      .where(
+        (t) =>
+            !t.isCompleted &&
+            evaluateFilter(
+              ast,
+              filterTaskOf(t),
+              now: now,
+              weekStartsOn: prefs.weekStartsOn,
+            ),
+      )
+      .toList();
+
+  List<Task> search(String q) {
+    final needle = q.trim().toLowerCase();
+    if (needle.isEmpty) return [];
+    return liveTasks
+        .where(
+          (t) =>
+              t.title.toLowerCase().contains(needle) ||
+              t.notes.toLowerCase().contains(needle),
+        )
+        .toList()
+      ..sort((a, b) => (a.isCompleted ? 1 : 0) - (b.isCompleted ? 1 : 0));
+  }
+
+  // ─── Task rules ───────────────────────────────────────────────────────────
+
+  double _nextSortOrder(bool Function(Task) sibling) {
+    final orders = liveTasks.where(sibling).map((t) => t.sortOrder);
+    return orders.isEmpty ? 1 : orders.reduce(max) + 1;
+  }
+
+  Task addTask({
+    required String title,
+    String notes = '',
+    String? projectId,
+    String? sectionId,
+    String? parentId,
+    int priority = 4,
+    int? dueAt,
+    String? recurrence,
+    List<String> labelIds = const [],
+    bool notify = true,
+  }) {
+    final n = now;
+    final t = Task(
+      id: newId(),
+      title: title,
+      notes: notes,
+      projectId: projectId,
+      sectionId: sectionId,
+      parentId: parentId,
+      priority: priority,
+      dueAt: dueAt,
+      recurrence: recurrence != null && dueAt != null
+          ? anchorMonthDay(recurrence, dueAt)
+          : recurrence,
+      labelIds: [...labelIds],
+      sortOrder: _nextSortOrder(
+        (x) =>
+            x.projectId == projectId &&
+            x.sectionId == sectionId &&
+            x.parentId == parentId,
+      ),
+      createdAt: n,
+      updatedAt: n,
+    );
+    tasks.add(t);
+    if (notify) changed();
+    return t;
+  }
+
+  /// Create from quick-add text; [defaults] fills what the text does not say.
+  /// [draft] holds what the compose bar picked (QA-9); it overrides what the text says. With
+  /// [ignoreDates] the text's date phrase stays in the title (QA-10).
+  Task? addFromQuickAdd(
+    String text, {
+    String? projectId,
+    String? sectionId,
+    String? parentId,
+    int? defaultDue,
+    bool ignoreDates = false,
+    ComposeDraft? draft,
+  }) {
+    final r = parse(text, ignoreDates: ignoreDates || (draft?.dueSet ?? false));
+    if (r.title.isEmpty) return null;
+    final labelIds = <String>[];
+    for (final name in r.labels) {
+      final l = labelByName(name) ?? _createLabel(name);
+      labelIds.add(l.id);
+    }
+    var pid = projectId;
+    var sid = sectionId;
+    if (r.projectName != null) {
+      final p = r.projectId != null ? project(r.projectId) : null;
+      if (p != null && p.id != projectId) {
+        pid = p.id;
+        sid = null;
+      }
+    }
+    if (draft != null && draft.projectSet) {
+      pid = draft.projectId;
+      sid = draft.sectionId;
+    }
+    final recurrence = draft != null && draft.recurrenceSet
+        ? draft.recurrence
+        : r.recurrence;
+    final due = draft != null && draft.dueSet
+        ? draft.dueAt
+        : r.dueAt ?? (recurrence == null ? defaultDue : null);
+    final t = addTask(
+      title: r.title,
+      projectId: pid,
+      sectionId: sid,
+      parentId: parentId,
+      priority: draft?.priority ?? r.priority ?? 4,
+      dueAt: due,
+      recurrence: recurrence,
+      labelIds: {...labelIds, ...?draft?.labelIds}.toList(),
+    );
+    if (draft != null && draft.notes.trim().isNotEmpty) {
+      t.notes = draft.notes.trim();
+      changed();
+    }
+    // RM-2: an all-day task gets a reminder at 09:00 on its day.
+    if (prefs.remindersEnabled &&
+        morningReminderOffset(t.dueAt, now, TimeZoneRules.current) != null) {
+      reminders.add(
+        Reminder(
+          id: newId(),
+          taskId: t.id,
+          offsetMinBeforeDue: 0,
+          createdAt: now,
+        ),
+      );
+      changed();
+      onReminderAdded?.call(implicit: true);
+    }
+    return t;
+  }
+
+  QuickAddContext get quickAddContext => QuickAddContext(
+    language: prefs.language,
+    // SE-3: with Smart dates off, quick add takes "tomorrow 5pm" literally.
+    disableDates: !prefs.smartDates,
+    projectIdByName: (n) => projectByName(n)?.id,
+    isKnownLabel: (_) => true,
+  );
+
+  QuickAddResult parse(String text, {bool ignoreDates = false}) {
+    final c = quickAddContext;
+    return parseQuickAdd(
+      text,
+      now,
+      lexicons,
+      ignoreDates
+          ? QuickAddContext(
+              language: c.language,
+              disableDates: true,
+              projectIdByName: c.projectIdByName,
+              isKnownLabel: c.isKnownLabel,
+            )
+          : c,
+    );
+  }
+
+  void updateTask(Task t, void Function(Task) edit) {
+    edit(t);
+    t.updatedAt = now;
+    changed();
+  }
+
+  /// Complete or reopen. Completing a recurring task with a due date spawns the next occurrence
+  /// (taskOps.ts `toggleTask`). Returns the spawned task, for undo.
+  Task? toggleTask(Task t) {
+    final completing = !t.isCompleted;
+    Task? spawned;
+    if (completing && t.recurrence != null && t.dueAt != null) {
+      final adv = advanceSeries(t.recurrence!, t.dueAt!, now);
+      if (adv != null) {
+        final shift = adv.next - t.dueAt!;
+        spawned = addTask(
+          title: t.title,
+          notes: t.notes,
+          projectId: t.projectId,
+          sectionId: t.sectionId,
+          parentId: t.parentId,
+          priority: t.priority,
+          dueAt: adv.next,
+          recurrence: adv.rule,
+          labelIds: t.labelIds,
+          notify: false,
+        );
+        if (t.startAt != null) spawned.startAt = t.startAt! + shift;
+        spawned.sortOrder = t.sortOrder;
+      }
+    }
+    t.isCompleted = completing;
+    t.completedAt = completing ? now : null;
+    t.updatedAt = now;
+    changed();
+    return spawned;
+  }
+
+  void undoToggle(Task t, Task? spawned) {
+    if (spawned != null) tasks.remove(spawned);
+    t.isCompleted = !t.isCompleted;
+    t.completedAt = t.isCompleted ? now : null;
+    changed();
+  }
+
+  /// Soft delete, with the subtree.
+  List<Task> deleteTask(Task t) {
+    final removed = <Task>[t, ..._descendants(t.id)];
+    for (final x in removed) {
+      x.deletedAt = now;
+    }
+    changed();
+    return removed;
+  }
+
+  void restoreTasks(List<Task> ts) {
+    for (final x in ts) {
+      x.deletedAt = null;
+    }
+    changed();
+  }
+
+  /// Removes tasks and their subtrees outright (undoing a duplicate or a paste).
+  void removeTasks(List<Task> ts) {
+    final ids = {for (final t in ts) t.id};
+    var grew = true;
+    while (grew) {
+      final before = ids.length;
+      ids.addAll(
+        tasks
+            .where((x) => x.parentId != null && ids.contains(x.parentId))
+            .map((x) => x.id),
+      );
+      grew = ids.length != before;
+    }
+    tasks.removeWhere((x) => ids.contains(x.id));
+    changed();
+  }
+
+  List<Task> _descendants(String id) {
+    final out = <Task>[];
+    for (final c in tasks.where(
+      (x) => x.parentId == id && x.deletedAt == null,
+    )) {
+      out
+        ..add(c)
+        ..addAll(_descendants(c.id));
+    }
+    return out;
+  }
+
+  Task duplicateTask(Task t) {
+    final copy = addTask(
+      title: '${t.title} (copy)',
+      notes: t.notes,
+      projectId: t.projectId,
+      sectionId: t.sectionId,
+      parentId: t.parentId,
+      priority: t.priority,
+      dueAt: t.dueAt,
+      recurrence: t.recurrence,
+      labelIds: t.labelIds,
+      notify: false,
+    );
+    for (final s in subtasks(t.id)) {
+      addTask(
+        title: s.title,
+        notes: s.notes,
+        projectId: t.projectId,
+        sectionId: t.sectionId,
+        parentId: copy.id,
+        priority: s.priority,
+        dueAt: s.dueAt,
+        notify: false,
+      );
+    }
+    changed();
+    return copy;
+  }
+
+  /// Move into a project/section (with the subtree), at the end.
+  void moveTask(Task t, {String? projectId, String? sectionId}) {
+    t.projectId = projectId;
+    t.sectionId = sectionId;
+    t.parentId = null;
+    t.sortOrder = _nextSortOrder(
+      (x) =>
+          x.projectId == projectId &&
+          x.sectionId == sectionId &&
+          x.parentId == null &&
+          x.id != t.id,
+    );
+    for (final d in _descendants(t.id)) {
+      d.projectId = projectId;
+      d.sectionId = sectionId;
+    }
+    t.updatedAt = now;
+    changed();
+  }
+
+  /// Drop [t] into section [sectionId] before [before] (or at the end), among the children of
+  /// [parentId] (top level when null).
+  void moveToSection(
+    Task t,
+    String projectId,
+    String? sectionId, {
+    Task? before,
+    String? parentId,
+  }) {
+    final siblings =
+        liveTasks
+            .where(
+              (x) =>
+                  x.projectId == projectId &&
+                  x.sectionId == sectionId &&
+                  x.parentId == parentId &&
+                  !x.isCompleted &&
+                  x.id != t.id,
+            )
+            .toList()
+          ..sort(_byManual);
+    t.projectId = projectId;
+    t.sectionId = sectionId;
+    t.parentId = parentId;
+    final idx = before == null ? siblings.length : siblings.indexOf(before);
+    siblings.insert(idx < 0 ? siblings.length : idx, t);
+    for (var i = 0; i < siblings.length; i++) {
+      siblings[i].sortOrder = i + 1.0;
+    }
+    for (final d in _descendants(t.id)) {
+      d.projectId = projectId;
+      d.sectionId = sectionId;
+    }
+    t.updatedAt = now;
+    changed();
+  }
+
+  /// Drag and drop in a project list (spec T-DD-*): [t] lands next to [target] at its level,
+  /// before it or after it. Returns false when that would put a task inside its own subtree.
+  bool dropNextTo(Task t, Task target, {bool after = false}) {
+    if (t.id == target.id ||
+        wouldCycle(liveTasks.toList(), t.id, target.parentId)) {
+      return false;
+    }
+    final pid = target.projectId;
+    if (pid == null) return false;
+    Task? before = target;
+    if (after) {
+      final siblings =
+          liveTasks
+              .where(
+                (x) =>
+                    x.projectId == pid &&
+                    x.sectionId == target.sectionId &&
+                    x.parentId == target.parentId &&
+                    !x.isCompleted &&
+                    x.id != t.id,
+              )
+              .toList()
+            ..sort(_byManual);
+      final i = siblings.indexOf(target);
+      before = i + 1 < siblings.length ? siblings[i + 1] : null;
+    }
+    moveToSection(
+      t,
+      pid,
+      target.sectionId,
+      before: before,
+      parentId: target.parentId,
+    );
+    return true;
+  }
+
+  /// L-D-1: moves [t] just before or after [target] in manual order without changing its project:
+  /// its rank falls between [target] and [target]'s neighbour among all siblings, so it lands there
+  /// in any list that shows both. A subtask dropped by another parent's subtask joins that parent.
+  bool reorderNextTo(Task t, Task target, {bool after = false}) {
+    if (t.id == target.id ||
+        wouldCycle(liveTasks.toList(), t.id, target.parentId)) {
+      return false;
+    }
+    final siblings =
+        liveTasks
+            .where((x) => x.parentId == target.parentId && x.id != t.id)
+            .toList()
+          ..sort(_byManual);
+    final i = siblings.indexOf(target);
+    final j = after ? i + 1 : i - 1;
+    final neighbour = j >= 0 && j < siblings.length ? siblings[j] : null;
+    t.sortOrder = neighbour == null
+        ? target.sortOrder + (after ? 1 : -1)
+        : (target.sortOrder + neighbour.sortOrder) / 2;
+    if (t.parentId != target.parentId) {
+      t.parentId = target.parentId;
+      if (target.parentId != null) {
+        t.projectId = target.projectId;
+        t.sectionId = target.sectionId;
+      }
+    }
+    t.updatedAt = now;
+    changed();
+    return true;
+  }
+
+  /// Drops [t] onto [parent], making it [parent]'s last subtask (spec T-DD-3). False on a cycle.
+  bool nestUnder(Task t, Task parent) {
+    if (wouldCycle(liveTasks.toList(), t.id, parent.id)) return false;
+    t.sortOrder = rankAfterChildren(liveTasks.toList(), parent.id, t.id);
+    t.parentId = parent.id;
+    t.projectId = parent.projectId;
+    t.sectionId = parent.sectionId;
+    for (final d in _descendants(t.id)) {
+      d.projectId = parent.projectId;
+      d.sectionId = parent.sectionId;
+    }
+    t.updatedAt = now;
+    changed();
+    return true;
+  }
+
+  void reorder(List<Task> ordered) {
+    for (var i = 0; i < ordered.length; i++) {
+      ordered[i].sortOrder = i + 1.0;
+    }
+    changed();
+  }
+
+  /// Open tasks a row can be nested among: the tree rules look at siblings in the same project/section.
+  List<Task> get _treeTasks => liveTasks.where((t) => !t.isCompleted).toList();
+
+  bool canIndent(Task t) =>
+      indentTarget(_treeTasks, t.id, liveTasks.toList()) != null;
+  bool canOutdent(Task t) => outdentTarget(_treeTasks, t.id) != null;
+
+  /// Nests [t] under the sibling above it (spec T-ST-1). Returns false when there is none.
+  bool indent(Task t) =>
+      _applyReparent(t, indentTarget(_treeTasks, t.id, liveTasks.toList()));
+
+  /// Lifts a subtask to its grandparent, after its former parent (spec T-ST-2).
+  bool outdent(Task t) => _applyReparent(t, outdentTarget(_treeTasks, t.id));
+
+  bool _applyReparent(Task t, ReparentTarget? target) {
+    if (target == null) return false;
+    t.parentId = target.parentId;
+    for (final w in target.writes) {
+      task(w.id)?.sortOrder = w.sortOrder;
+    }
+    t.sortOrder = target.sortOrder;
+    t.updatedAt = now;
+    changed();
+    return true;
+  }
+
+  /// RE-1 (taskOps.ts `updateRecurringTask`): an edit to a recurring task, for the whole series or
+  /// for [thisOnly] this occurrence. A rule change is always a series edit. A due-date change to the
+  /// series re-anchors its month day. "This occurrence" detaches this task as a one-off and spawns
+  /// the series again from its next occurrence.
+  void editRecurring(
+    Task t,
+    void Function(Task) edit, {
+    required bool thisOnly,
+  }) {
+    final before = Task.fromJson(t.toJson());
+    if (!thisOnly || t.recurrence == null || t.dueAt == null) {
+      edit(t);
+      if (before.recurrence != null &&
+          t.recurrence == before.recurrence &&
+          t.dueAt != null &&
+          t.dueAt != before.dueAt) {
+        t.recurrence = anchorMonthDay(t.recurrence!, t.dueAt!);
+      }
+      t.updatedAt = now;
+      changed();
+      return;
+    }
+    edit(t);
+    if (t.recurrence != before.recurrence) {
+      // A rule change is a series edit: never fork.
+      t.updatedAt = now;
+      changed();
+      return;
+    }
+    final adv = advanceSeries(before.recurrence!, before.dueAt!, now);
+    if (adv != null) {
+      final next = addTask(
+        title: before.title,
+        notes: before.notes,
+        projectId: before.projectId,
+        sectionId: before.sectionId,
+        parentId: before.parentId,
+        priority: before.priority,
+        dueAt: adv.next,
+        recurrence: adv.rule,
+        labelIds: before.labelIds,
+        notify: false,
+      );
+      next.estimateMin = before.estimateMin;
+      if (before.startAt != null) {
+        next.startAt = before.startAt! + (adv.next - before.dueAt!);
+      }
+      next.sortOrder = before.sortOrder;
+    }
+    t.recurrence = null;
+    t.updatedAt = now;
+    changed();
+  }
+
+  /// Moves a recurring task to its next occurrence without completing it (spec T-M-3).
+  bool skipOccurrence(Task t) {
+    if (t.recurrence == null || t.dueAt == null) return false;
+    final adv = advanceSeries(t.recurrence!, t.dueAt!, now);
+    if (adv == null) return false;
+    final shift = adv.next - t.dueAt!;
+    t.dueAt = adv.next;
+    t.recurrence = adv.rule;
+    if (t.startAt != null) t.startAt = t.startAt! + shift;
+    t.updatedAt = now;
+    changed();
+    return true;
+  }
+
+  /// Applies one edit to several tasks as one change. Returns their JSON before, for undo.
+  List<Map<String, dynamic>> bulkEdit(
+    Iterable<Task> ts,
+    void Function(Task) edit,
+  ) {
+    final before = [for (final t in ts) t.toJson()];
+    for (final t in ts) {
+      edit(t);
+      t.updatedAt = now;
+    }
+    changed();
+    return before;
+  }
+
+  /// Restores tasks from snapshots taken by [bulkEdit].
+  void restoreSnapshots(List<Map<String, dynamic>> snapshots) {
+    for (final j in snapshots) {
+      final i = tasks.indexWhere((t) => t.id == j['id']);
+      if (i >= 0) tasks[i] = Task.fromJson(j);
+    }
+    changed();
+  }
+
+  /// Due-date changes from the plan-day review (spec L-PD-4).
+  List<Map<String, dynamic>> applyPlanDay(List<PlanDayWrite> writes) {
+    final byId = {for (final w in writes) w.id: w.dueAt};
+    return bulkEdit(
+      liveTasks.where((t) => byId.containsKey(t.id)).toList(),
+      (t) => t.dueAt = byId[t.id],
+    );
+  }
+
+  // ─── Trash ────────────────────────────────────────────────────────────────
+
+  /// Deleted tasks, newest first. Subtasks of a deleted parent go with it.
+  List<Task> get trash =>
+      tasks.where((t) => t.deletedAt != null).toList()
+        ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
+
+  void restoreFromTrash(Task t) {
+    // Restoring a subtask whose parent is still deleted brings it back at top level.
+    if (t.parentId != null && task(t.parentId!)?.deletedAt != null) {
+      t.parentId = null;
+    }
+    final group = [
+      t,
+      ...tasks.where(
+        (x) => x.deletedAt == t.deletedAt && _isDescendant(x, t.id),
+      ),
+    ];
+    restoreTasks(group);
+  }
+
+  bool _isDescendant(Task x, String ancestorId) {
+    var p = x.parentId;
+    final seen = <String>{};
+    while (p != null && seen.add(p)) {
+      if (p == ancestorId) return true;
+      p = task(p)?.parentId;
+    }
+    return false;
+  }
+
+  void purge(Task t) {
+    tasks.removeWhere(
+      (x) => x.id == t.id || (x.deletedAt != null && _isDescendant(x, t.id)),
+    );
+    changed();
+  }
+
+  void emptyTrash() {
+    tasks.removeWhere((t) => t.deletedAt != null);
+    changed();
+  }
+
+  // ─── Projects, sections, labels, filters ─────────────────────────────────
+
+  Project addProject(
+    String name, {
+    String? color,
+    ProjectView view = ProjectView.list,
+    String? parentId,
+    bool folder = false,
+  }) {
+    final p = Project(
+      id: newId(),
+      name: name,
+      color: color ?? projectColors[projects.length % projectColors.length],
+      view: view,
+      sortOrder: projects.isEmpty
+          ? 1
+          : projects.map((p) => p.sortOrder).reduce(max) + 1,
+      kind: folder ? 'folder' : 'project',
+      icon: folder ? 'folder' : 'hash',
+      parentId: project(parentId)?.isFolder == true ? parentId : null,
+    );
+    projects.add(p);
+    changed();
+    return p;
+  }
+
+  void updateProject(Project p, void Function(Project) edit) {
+    edit(p);
+    changed();
+  }
+
+  /// Deletes [p]; a folder takes everything inside it along (PF-3).
+  void deleteProject(Project p) {
+    final gone = {p.id, ...projectDescendantIds(projects, p.id)};
+    for (final t in tasks.where((t) => gone.contains(t.projectId))) {
+      t.deletedAt ??= now;
+    }
+    sections.removeWhere((s) => gone.contains(s.projectId));
+    projects.removeWhere((x) => gone.contains(x.id));
+    changed();
+  }
+
+  /// PF-3: moves [p] into [folderId] (null: the top level), last among its new siblings. False when
+  /// that would put a folder inside itself.
+  bool moveProject(Project p, String? folderId) {
+    if (folderId != null && project(folderId)?.isFolder != true) return false;
+    if (wouldCycleProject(projects, p.id, folderId)) return false;
+    final siblings = projects.where(
+      (x) => x.id != p.id && x.parentId == folderId,
+    );
+    p
+      ..parentId = folderId
+      ..sortOrder = siblings.isEmpty
+          ? 1
+          : siblings.map((x) => x.sortOrder).reduce(max) + 1;
+    changed();
+    return true;
+  }
+
+  /// B-5: moves [s] to position [to] among its project's sections (renumbering them).
+  void reorderSection(Section s, int to) {
+    final list = sectionsOf(s.projectId)..remove(s);
+    list.insert(to.clamp(0, list.length), s);
+    for (var i = 0; i < list.length; i++) {
+      list[i].sortOrder = i + 1.0;
+    }
+    changed();
+  }
+
+  Section addSection(String projectId, String name) {
+    final existing = sectionsOf(projectId);
+    final s = Section(
+      id: newId(),
+      projectId: projectId,
+      name: name,
+      sortOrder: existing.isEmpty ? 1 : existing.last.sortOrder + 1,
+    );
+    sections.add(s);
+    changed();
+    return s;
+  }
+
+  /// P-5: the project, its sections and open tasks, copied beside the original.
+  Project duplicateProject(Project p) {
+    final plan = planProjectDuplicate(
+      p,
+      sectionsOf(p.id),
+      tasks.where((t) => t.projectId == p.id).toList(),
+      mkId: newId,
+      now: now,
+    );
+    final ordered = [...projects]
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final after = ordered.skipWhile((x) => x != p).skip(1).firstOrNull;
+    plan.project
+      ..sortOrder = rankBetween(p.sortOrder, after?.sortOrder)
+      ..parentId = p.parentId;
+    projects.add(plan.project);
+    sections.addAll(plan.sections);
+    tasks.addAll(plan.tasks);
+    changed();
+    return plan.project;
+  }
+
+  /// P-2: a section and its open tasks, copied right below it.
+  Section duplicateSection(Section s) {
+    final plan = planSectionDuplicate(s, tasks, mkId: newId, now: now);
+    final list = sectionsOf(s.projectId);
+    final after = list.skipWhile((x) => x != s).skip(1).firstOrNull;
+    plan.section.sortOrder = rankBetween(s.sortOrder, after?.sortOrder);
+    sections.add(plan.section);
+    tasks.addAll(plan.tasks);
+    changed();
+    return plan.section;
+  }
+
+  /// P-2: moves a section, with its tasks, to the end of another project.
+  void moveSection(Section s, String projectId) {
+    final target = sectionsOf(projectId);
+    moveSectionToProject(s, projectId, tasks, now);
+    s.sortOrder = target.isEmpty ? 1 : target.last.sortOrder + 1;
+    changed();
+  }
+
+  /// P-2: moves a section one place up (-1) or down (+1) within its project.
+  void shiftSection(Section s, int delta) {
+    final list = sectionsOf(s.projectId);
+    final i = list.indexOf(s);
+    final j = i + delta;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    final other = list[j];
+    final tmp = s.sortOrder;
+    s.sortOrder = other.sortOrder;
+    other.sortOrder = tmp;
+    if (s.sortOrder == other.sortOrder) s.sortOrder += delta * 0.5;
+    changed();
+  }
+
+  void renameSection(Section s, String name) {
+    s.name = name;
+    changed();
+  }
+
+  void deleteSection(Section s) {
+    for (final t in tasks.where((t) => t.sectionId == s.id)) {
+      t.deletedAt ??= now;
+    }
+    sections.remove(s);
+    changed();
+  }
+
+  Label _createLabel(String name) {
+    final l = Label(
+      id: newId(),
+      name: name,
+      color: projectColors[(labels.length + 1) % projectColors.length],
+    );
+    labels.add(l);
+    return l;
+  }
+
+  Label addLabel(String name) {
+    final l = labelByName(name) ?? _createLabel(name);
+    changed();
+    return l;
+  }
+
+  void deleteLabel(Label l) {
+    for (final t in tasks) {
+      t.labelIds = t.labelIds.where((id) => id != l.id).toList();
+    }
+    labels.remove(l);
+    changed();
+  }
+
+  SavedFilter addFilter(String name, String query, String color) {
+    final f = SavedFilter(id: newId(), name: name, query: query, color: color);
+    filters.add(f);
+    changed();
+    return f;
+  }
+
+  void updateFilter(SavedFilter f, void Function(SavedFilter) edit) {
+    edit(f);
+    changed();
+  }
+
+  /// Removes [f]; returns its position for [restoreFilter] (the Undo).
+  int deleteFilter(SavedFilter f) {
+    final at = filters.indexOf(f);
+    filters.remove(f);
+    changed();
+    return at;
+  }
+
+  void restoreFilter(SavedFilter f, int at) {
+    filters.insert(at.clamp(0, filters.length), f);
+    changed();
+  }
+
+  /// The filters the sidebar lists: the favourites, or every filter when none is one.
+  List<SavedFilter> get sidebarFilters {
+    final favs = filters.where((f) => f.isFavorite).toList();
+    return favs.isEmpty ? filters : favs;
+  }
+
+  // ─── Habits ───────────────────────────────────────────────────────────────
+
+  List<Habit> get activeHabits =>
+      habits.where((h) => h.archivedAt == null).toList()
+        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
+  /// date key → state for one habit.
+  CheckinStates statesOf(Habit h) => {
+    for (final c in checkins)
+      if (c.habitId == h.id) c.date: c.state,
+  };
+
+  Habit addHabit(
+    String name,
+    String color, {
+    HabitGoal goal = HabitGoal.daily,
+    List<int> days = const [],
+    int target = 1,
+    String notes = '',
+    List<String> steps = const [],
+    String? parentId,
+    HabitKind kind = HabitKind.habit,
+  }) {
+    final h = Habit(
+      id: newId(),
+      name: name,
+      color: color,
+      goal: goal,
+      days: days,
+      target: target,
+      notes: notes,
+      steps: steps,
+      parentId: parentId,
+      kind: kind,
+      createdAt: now,
+      sortOrder: habits.isEmpty
+          ? 1
+          : habits.map((h) => h.sortOrder).reduce(max) + 1,
+    );
+    habits.add(h);
+    changed();
+    return h;
+  }
+
+  void updateHabit(Habit h, void Function(Habit) edit) {
+    edit(h);
+    changed();
+  }
+
+  /// A routine (H-10): a group that records nothing itself.
+  Habit addHabitGroup(String name, String color) =>
+      addHabit(name, color, kind: HabitKind.group);
+
+  /// Deletes [h] and its check-ins; returns what [restoreHabit] needs for Undo. A deleted group's
+  /// members keep their link and render at the top level until it comes back (the orphan rule).
+  ({Habit habit, int at, List<HabitCheckin> checkins}) deleteHabit(Habit h) {
+    final at = habits.indexOf(h);
+    final mine = checkins.where((c) => c.habitId == h.id).toList();
+    habits.remove(h);
+    checkins.removeWhere((c) => c.habitId == h.id);
+    changed();
+    return (habit: h, at: at, checkins: mine);
+  }
+
+  void restoreHabit(({Habit habit, int at, List<HabitCheckin> checkins}) d) {
+    habits.insert(d.at.clamp(0, habits.length), d.habit);
+    checkins.addAll(d.checkins);
+    changed();
+  }
+
+  /// Into a group, or out to the top level with [groupId] null. False when refused (groups never nest).
+  bool moveHabit(Habit h, String? groupId) {
+    final move = moveHabitTarget(habits, h.id, groupId);
+    if (move == null) return false;
+    h.parentId = move.parentId;
+    h.sortOrder = move.sortOrder;
+    changed();
+    return true;
+  }
+
+  /// The members of [group] with their check-ins, for the routine maths.
+  List<HabitGroupMember> groupMembers(Habit group) => [
+    for (final h in habitGroupMembers(habits, group.id))
+      if (h.archivedAt == null) (habit: h, states: statesOf(h)),
+  ];
+
+  /// Changes the goal, recording a schedule version so the past keeps its old rules.
+  void setHabitGoal(Habit h, {HabitGoal? goal, List<int>? days, int? target}) {
+    final history = appendScheduleChange(
+      h,
+      goal: goal,
+      days: days,
+      target: target,
+      nowMs: now,
+    );
+    if (history == null) return;
+    h.scheduleHistory = history;
+    if (goal != null) h.goal = goal;
+    if (days != null) h.days = days;
+    if (target != null) h.target = target;
+    changed();
+  }
+
+  /// Renumbers habits in [ordered] (the "All" list after a drag).
+  void reorderHabits(List<Habit> ordered) {
+    for (var i = 0; i < ordered.length; i++) {
+      ordered[i].sortOrder = i + 1.0;
+    }
+    changed();
+  }
+
+  void archiveHabit(Habit h, bool archived) {
+    h.archivedAt = archived ? now : null;
+    changed();
+  }
+
+  CheckinState? checkinOn(Habit h, String date) => checkins
+      .where((c) => c.habitId == h.id && c.date == date)
+      .firstOrNull
+      ?.state;
+
+  /// Sets one day's state (null clears it).
+  void setCheckin(Habit h, String date, CheckinState? state) {
+    checkins.removeWhere((c) => c.habitId == h.id && c.date == date);
+    if (state != null) {
+      checkins.add(
+        HabitCheckin(habitId: h.id, date: date, state: state, createdAt: now),
+      );
+    }
+    changed();
+  }
+
+  /// Advances a day: clear → done → skip → clear, so a mis-tap can always return to "no data".
+  /// Returns the new state and the previous one, for undo.
+  ({CheckinState? next, CheckinState? previous}) cycleCheckin(
+    Habit h,
+    String date,
+  ) {
+    final previous = checkinOn(h, date);
+    final next = previous == null
+        ? CheckinState.done
+        : previous == CheckinState.done
+        ? CheckinState.skip
+        : null;
+    setCheckin(h, date, next);
+    return (next: next, previous: previous);
+  }
+
+  // ─── Preferences ──────────────────────────────────────────────────────────
+
+  /// The device's IANA zone; set at start-up (and by tests). Null when it could not be read.
+  String? deviceZone;
+
+  /// Reads the device zone (TZ-2). A platform that cannot say leaves it as it was.
+  Future<void> refreshDeviceZone() async {
+    try {
+      final z = (await FlutterTimezone.getLocalTimezone()).identifier;
+      if (z != deviceZone) {
+        deviceZone = z;
+        notifyListeners();
+      }
+    } on Object {
+      // No plugin (tests) or no answer: keep what we had.
+    }
+  }
+
+  /// Puts the preferences that live outside the store (formatting, the zone, haptics) into effect.
+  void _applyPrefs() {
+    fmt.use24h = prefs.use24h;
+    fmt.region = prefs.region.isEmpty ? null : prefs.region;
+    fmt.dateFormat = prefs.dateFormat;
+    Haptics.enabled = prefs.hapticsEnabled;
+    TimeZoneRules.current =
+        prefs.timezone.isNotEmpty && isValidZoneName(prefs.timezone)
+        ? zoneByName(prefs.timezone)
+        : const LocalZone();
+  }
+
+  /// TZ-2: the device zone moved away from the one last seen, while following the device.
+  bool get timezoneChanged =>
+      prefs.timezone.isEmpty &&
+      deviceZone != null &&
+      prefs.lastSeenTimezone.isNotEmpty &&
+      prefs.lastSeenTimezone != deviceZone;
+
+  /// Records the device zone as seen: silently the first time, or as the answer to TZ-2. With
+  /// [reschedule], every open task's due time is moved so it reads the same on the clock.
+  void acknowledgeTimezone({bool reschedule = false}) {
+    final to = deviceZone;
+    if (to == null) return;
+    final from = prefs.lastSeenTimezone;
+    if (reschedule &&
+        from.isNotEmpty &&
+        isValidZoneName(from) &&
+        isValidZoneName(to)) {
+      final f = zoneByName(from), t = zoneByName(to);
+      for (final task in tasks) {
+        if (task.dueAt != null && !task.isCompleted && task.deletedAt == null) {
+          task.dueAt = shiftWallClockToZone(task.dueAt!, f, t);
+          task.updatedAt = now;
+        }
+      }
+    }
+    prefs.lastSeenTimezone = to;
+    changed();
+  }
+
+  void setPrefs(void Function(Preferences) edit) {
+    edit(prefs);
+    _applyPrefs();
+    changed();
+  }
+}
+
+class StoreScope extends InheritedNotifier<AppStore> {
+  const StoreScope({super.key, required AppStore store, required super.child})
+    : super(notifier: store);
+
+  static AppStore of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static AppStore read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static AppStore? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<StoreScope>()?.notifier;
+}
+
+extension StoreContext on BuildContext {
+  AppStore get store => StoreScope.of(this);
+  AppStore get readStore => StoreScope.read(this);
+}
+
+/// QA-9: what the compose bar under quick add has picked; each set value overrides the text.
+class ComposeDraft {
+  bool dueSet = false;
+  int? dueAt;
+  int? priority;
+  bool projectSet = false;
+  String? projectId, sectionId;
+  Set<String> labelIds = {};
+  bool recurrenceSet = false;
+  String? recurrence;
+  String notes = '';
+
+  bool get isEmpty =>
+      !dueSet &&
+      priority == null &&
+      !projectSet &&
+      labelIds.isEmpty &&
+      !recurrenceSet &&
+      notes.trim().isEmpty;
+}

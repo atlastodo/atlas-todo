@@ -1,0 +1,1049 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/quick_add.dart';
+import '../../data/models.dart';
+import '../../data/store.dart';
+import '../theme.dart';
+import 'common.dart';
+import '../../core/format.dart';
+import '../../core/recurrence.dart';
+import 'pickers.dart';
+import 'repeat_editor.dart';
+import 'sheet.dart';
+import '../palette.dart' show showCompose;
+import 'task_row.dart' show pickLabels;
+import '../../core/strings.dart';
+
+/// Highlights the phrases quick add recognised (dates, #project, @labels) as you type.
+class QuickAddController extends TextEditingController {
+  List<Span> spans = [];
+  Color highlight = Colors.transparent;
+  Color highlightText = Colors.black;
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (spans.isEmpty || value.composing.isValid) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    final sorted = [...spans]..sort((a, b) => a.start.compareTo(b.start));
+    final children = <TextSpan>[];
+    var pos = 0;
+    for (final s in sorted) {
+      if (s.start < pos || s.end > text.length) continue;
+      if (s.start > pos) {
+        children.add(TextSpan(text: text.substring(pos, s.start)));
+      }
+      children.add(
+        TextSpan(
+          text: text.substring(s.start, s.end),
+          style: TextStyle(
+            backgroundColor: highlight,
+            color: highlightText,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
+      pos = s.end;
+    }
+    if (pos < text.length) children.add(TextSpan(text: text.substring(pos)));
+    return TextSpan(style: style, children: children);
+  }
+}
+
+/// The quick-add input: natural language in, a task out. "Buy milk tomorrow 5pm #Home @errand p1".
+class QuickAddField extends StatefulWidget {
+  const QuickAddField({
+    super.key,
+    this.projectId,
+    this.sectionId,
+    this.parentId,
+    this.defaultDue,
+    this.labelId,
+    this.hint = 'Add a task…',
+    this.autofocus = false,
+    this.onClose,
+    this.onCreated,
+    this.onDraftChanged,
+    this.dense = false,
+    this.sheet = false,
+  });
+  final String? projectId;
+  final String? sectionId;
+  final String? parentId;
+  final int? defaultDue;
+
+  /// QA-4: a label's list adds its label to every task.
+  final String? labelId;
+  final String hint;
+  final bool autofocus;
+  final VoidCallback? onClose;
+  final ValueChanged<Task>? onCreated;
+
+  /// Whether the field holds a draft (any non-blank text), on each change of that.
+  final ValueChanged<bool>? onDraftChanged;
+  final bool dense;
+
+  /// In the phone compose sheet (QA-13: no example line).
+  final bool sheet;
+
+  @override
+  State<QuickAddField> createState() => _QuickAddFieldState();
+
+  static final _screenFields = <_QuickAddFieldState>[];
+
+  /// N-7: focuses the screen's own quick add (not a section's or a subtask's) when one is shown.
+  /// Returns false when there is none, so the caller can open the compose dialog instead.
+  static bool focusScreenField() {
+    for (final s in _screenFields.reversed) {
+      if (s.mounted && (ModalRoute.of(s.context)?.isCurrent ?? true)) {
+        s._focus.requestFocus();
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
+/// One row of the `#` / `@` suggestion list (QA-8).
+class _Suggestion {
+  _Suggestion(this.label, this.insert, {this.create = false, this.color});
+  final String label;
+  final String insert;
+  final bool create;
+  final Color? color;
+}
+
+class _QuickAddFieldState extends State<QuickAddField> {
+  final _ctrl = QuickAddController();
+  late final _focus = FocusNode(onKeyEvent: _onKey);
+  QuickAddResult? _parsed;
+
+  /// QA-10: the date phrase the user unlinked; forgotten once it leaves the text.
+  String? _ignoredDate;
+
+  /// QA-9: what the compose bar picked.
+  final _draft = ComposeDraft();
+  bool _notesOpen = false;
+  final _notes = TextEditingController();
+
+  /// QA-17: ✕ on the Labels chip dropped the list's label.
+  bool _dropLabel = false;
+
+  /// QA-8: suggestions for the `#`/`@` word at the caret, and the highlighted one.
+  List<_Suggestion> _suggestions = [];
+  int _highlight = 0;
+  bool _suggestClosed = false;
+
+  /// The `#`/`@` word the caret is in: its start and text, or null.
+  (int, String)? _tokenAtCaret() {
+    final sel = _ctrl.selection;
+    if (!sel.isValid || !sel.isCollapsed) return null;
+    final text = _ctrl.text;
+    final caret = sel.baseOffset;
+    var start = caret;
+    while (start > 0 && !RegExp(r'\s').hasMatch(text[start - 1])) {
+      start--;
+    }
+    final word = text.substring(start, caret);
+    if (word.isEmpty || (word[0] != '#' && word[0] != '@')) return null;
+    return (start, word);
+  }
+
+  void _suggest() {
+    final store = context.readStore;
+    final tok = _tokenAtCaret();
+    if (tok == null || _suggestClosed) {
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      if (tok == null) _suggestClosed = false;
+      return;
+    }
+    final (_, word) = tok;
+    final q = word.substring(1).toLowerCase();
+    final out = <_Suggestion>[];
+    if (word[0] == '#') {
+      for (final p in store.activeProjects) {
+        if (p.name.toLowerCase().contains(q)) {
+          out.add(_Suggestion(p.name, '#${p.name}', color: hex(p.color)));
+        }
+      }
+      if (q.isNotEmpty &&
+          !store.activeProjects.any((p) => p.name.toLowerCase() == q)) {
+        out.add(
+          _Suggestion(
+            'Create project “${word.substring(1)}”',
+            '#${word.substring(1)}',
+            create: true,
+          ),
+        );
+      }
+    } else {
+      for (final l in store.labels) {
+        if (l.name.toLowerCase().contains(q)) {
+          out.add(_Suggestion(l.name, '@${l.name}', color: hex(l.color)));
+        }
+      }
+      if (q.isNotEmpty && !store.labels.any((l) => l.name.toLowerCase() == q)) {
+        out.add(
+          _Suggestion(
+            'Create label “${word.substring(1)}”',
+            '@${word.substring(1)}',
+            create: true,
+          ),
+        );
+      }
+    }
+    setState(() {
+      _suggestions = out.take(8).toList();
+      _highlight = _highlight.clamp(
+        0,
+        _suggestions.isEmpty ? 0 : _suggestions.length - 1,
+      );
+    });
+  }
+
+  void _accept(_Suggestion s) {
+    final store = context.readStore;
+    final tok = _tokenAtCaret();
+    if (tok == null) return;
+    if (s.create) {
+      if (s.insert.startsWith('#')) {
+        store.addProject(s.insert.substring(1));
+      } else {
+        store.addLabel(s.insert.substring(1));
+      }
+    }
+    final (start, word) = tok;
+    final text = _ctrl.text;
+    final end = start + word.length;
+    final next =
+        '${text.substring(0, start)}${s.insert} ${text.substring(end).trimLeft()}';
+    _ctrl.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + s.insert.length + 1),
+    );
+    setState(() {
+      _suggestions = const [];
+      _highlight = 0;
+    });
+    _focus.requestFocus();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final k = e.logicalKey;
+    if (_suggestions.isNotEmpty) {
+      if (k == LogicalKeyboardKey.arrowDown) {
+        setState(() => _highlight = (_highlight + 1) % _suggestions.length);
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowUp) {
+        setState(
+          () => _highlight =
+              (_highlight - 1 + _suggestions.length) % _suggestions.length,
+        );
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.tab) {
+        _accept(_suggestions[_highlight]);
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.escape) {
+        setState(() {
+          _suggestions = const [];
+          _suggestClosed = true;
+        });
+        return KeyEventResult.handled;
+      }
+    }
+    // QA-10: Backspace right after the recognised date unlinks it and keeps the words.
+    if (k == LogicalKeyboardKey.backspace) {
+      final m = _parsed?.dateMatch;
+      final sel = _ctrl.selection;
+      if (m != null &&
+          sel.isValid &&
+          sel.isCollapsed &&
+          sel.baseOffset == m.end) {
+        _unlinkDate();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _unlinkDate() {
+    final m = _parsed?.dateMatch;
+    if (m == null) return;
+    _ignoredDate = m.text;
+    _reparse();
+    setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.addListener(_reparse);
+    _ctrl.addListener(_suggest);
+    _focus.addListener(() => setState(() {}));
+    if (!widget.dense && widget.parentId == null) {
+      QuickAddField._screenFields.add(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    QuickAddField._screenFields.remove(this);
+    _ctrl.dispose();
+    _focus.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  bool _hadDraft = false;
+
+  void _reparse() {
+    final store = context.readStore;
+    final text = _ctrl.text;
+    final draft = text.trim().isNotEmpty;
+    if (draft != _hadDraft) {
+      _hadDraft = draft;
+      widget.onDraftChanged?.call(draft);
+      if (mounted) setState(() {}); // QA-12's send button
+    }
+    if (_ignoredDate != null && !_containsPhrase(text, _ignoredDate!)) {
+      _ignoredDate = null;
+    }
+    final r = text.trim().isEmpty
+        ? null
+        : store.parse(text, ignoreDates: _ignoredDate != null || _draft.dueSet);
+    _ctrl.spans = r?.spans ?? [];
+    if (r?.chips.length != _parsed?.chips.length ||
+        r?.title != _parsed?.title) {
+      setState(() => _parsed = r);
+    }
+    _parsed = r;
+  }
+
+  void _submit() {
+    final store = context.readStore;
+    _draft.notes = _notes.text;
+    final label = widget.labelId;
+    final withLabel =
+        label != null && !_dropLabel && _draft.labelIds.add(label);
+    final t = store.addFromQuickAdd(
+      _ctrl.text,
+      projectId: widget.projectId,
+      sectionId: widget.sectionId,
+      parentId: widget.parentId,
+      defaultDue: widget.defaultDue,
+      ignoreDates: _ignoredDate != null,
+      draft: _draft.isEmpty ? null : _draft,
+    );
+    if (withLabel) _draft.labelIds.remove(label);
+    if (t == null) return;
+    _ignoredDate = null;
+    setState(() {
+      _draft
+        ..dueSet = false
+        ..dueAt = null
+        ..priority = null
+        ..projectSet = false
+        ..projectId = null
+        ..sectionId = null
+        ..labelIds = {}
+        ..recurrenceSet = false
+        ..recurrence = null
+        ..notes = '';
+      _notes.clear();
+      _notesOpen = false;
+      _dropLabel = false;
+    });
+    _ctrl.clear();
+    _focus.requestFocus();
+    widget.onCreated?.call(t);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    _ctrl
+      ..highlight = c.accentSoft
+      ..highlightText = c.accentText;
+    final focused = _focus.hasFocus;
+    final phone = isPhone(context);
+    final chips = _parsed?.chips ?? [];
+    if (widget.sheet) return _sheetLayout(context, chips);
+    return CallbackShortcuts(
+      bindings: {
+        if (widget.onClose != null)
+          const SingleActivator(LogicalKeyboardKey.escape): widget.onClose!,
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: widget.dense ? 2 : 6,
+        ),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: focused ? c.accent : c.border,
+            width: focused ? 1.5 : 1,
+          ),
+          boxShadow: focused
+              ? [
+                  BoxShadow(
+                    color: c.accent.withValues(alpha: 0.12),
+                    blurRadius: 0,
+                    spreadRadius: 3,
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.add, size: 20, color: focused ? c.accent : c.faint),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _ctrl,
+                    focusNode: _focus,
+                    autofocus: widget.autofocus,
+                    onSubmitted: (_) => _submit(),
+                    style: TextStyle(fontSize: 15, color: c.text),
+                    decoration: InputDecoration(
+                      hintText: widget.hint,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+                if (widget.onClose != null)
+                  IconBtn(
+                    icon: Icons.close,
+                    size: 16,
+                    tooltip: phone ? tr('Cancel') : tr('Cancel (Esc)'),
+                    onTap: widget.onClose,
+                  ),
+                // QA-12: adds like Enter, for when the keyboard is down.
+                if (!widget.dense)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: IconButton.filled(
+                      key: const ValueKey('quick-add-send'),
+                      tooltip: tr('Add task'),
+                      onPressed: _hadDraft ? _submit : null,
+                      icon: const Icon(Icons.arrow_upward, size: 18),
+                      style: IconButton.styleFrom(
+                        backgroundColor: c.accent,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: c.accent.withValues(
+                          alpha: 0.35,
+                        ),
+                        disabledForegroundColor: Colors.white,
+                        fixedSize: const Size(32, 32),
+                        minimumSize: const Size(32, 32),
+                        padding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (chips.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 30, bottom: 8),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final ch in chips)
+                      _ChipView(
+                        ch,
+                        onRemove: ch.kind == ChipKind.due ? _unlinkDate : null,
+                      ),
+                  ],
+                ),
+              )
+            else if (focused && _ctrl.text.isEmpty && !widget.sheet)
+              Padding(
+                padding: const EdgeInsets.only(left: 30, bottom: 8),
+                child: Text(
+                  'Try “Pay rent every month on 1st p1” or “Call mum fri 6pm #Home”',
+                  style: TextStyle(fontSize: 12.5, color: c.faint),
+                ),
+              ),
+            if (_suggestions.isNotEmpty) _suggestionList(c),
+            if (!widget.dense && (focused || !_draft.isEmpty || _notesOpen))
+              _composeBar(context),
+            if (_notesOpen)
+              Padding(
+                padding: const EdgeInsets.only(left: 30, bottom: 8),
+                child: TextField(
+                  key: const ValueKey('compose-notes-field'),
+                  controller: _notes,
+                  minLines: 1,
+                  maxLines: 4,
+                  style: const TextStyle(fontSize: 13.5),
+                  decoration: InputDecoration(
+                    hintText: tr('Notes'),
+                    isDense: true,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// QA-16: the phone compose sheet, as atlas-todo's `QuickAdd` with `isModal`.
+  Widget _sheetLayout(BuildContext context, List<ParsedChip> chips) {
+    final c = context.c;
+    InputDecoration bare(String hint) => InputDecoration(
+      hintText: hint,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      filled: false,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: 6),
+    );
+    return CallbackShortcuts(
+      bindings: {
+        if (widget.onClose != null)
+          const SingleActivator(LogicalKeyboardKey.escape): widget.onClose!,
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _ctrl,
+            focusNode: _focus,
+            autofocus: widget.autofocus,
+            onSubmitted: (_) => _submit(),
+            textInputAction: TextInputAction.done,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+              color: c.text,
+            ),
+            decoration: bare(widget.hint),
+          ),
+          if (chips.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final ch in chips)
+                    _ChipView(
+                      ch,
+                      onRemove: ch.kind == ChipKind.due ? _unlinkDate : null,
+                    ),
+                ],
+              ),
+            ),
+          if (_suggestions.isNotEmpty) _suggestionList(c),
+          TextField(
+            key: const ValueKey('compose-notes-field'),
+            controller: _notes,
+            minLines: 1,
+            maxLines: 5,
+            style: TextStyle(fontSize: 14, color: c.muted),
+            decoration: bare(tr('Description…')),
+          ),
+          Divider(height: 17, color: c.border),
+          Row(
+            children: [
+              Expanded(child: _composeBar(context)),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                key: const ValueKey('quick-add-send'),
+                tooltip: tr('Add task'),
+                onPressed: _hadDraft ? _submit : null,
+                icon: const Icon(Icons.arrow_upward, size: 26),
+                style: IconButton.styleFrom(
+                  backgroundColor: c.accent,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: c.hover,
+                  disabledForegroundColor: c.faint,
+                  fixedSize: const Size(48, 48),
+                  minimumSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _suggestionList(AtlasColors c) => Container(
+    key: ValueKey('qa-suggestions'),
+    margin: EdgeInsets.only(left: widget.sheet ? 0 : 30, bottom: 8),
+    decoration: BoxDecoration(
+      color: c.raised,
+      border: Border.all(color: c.border),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, s) in _suggestions.indexed)
+          InkWell(
+            onTap: () => _accept(s),
+            child: Container(
+              color: i == _highlight ? c.hover : null,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(
+                    s.create
+                        ? Icons.add
+                        : (s.insert.startsWith('#')
+                              ? Icons.tag
+                              : Icons.label_outline),
+                    size: 16,
+                    color: s.color ?? c.muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(s.label, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// QA-9: pick or clear due, priority, project, labels and repeat; and add notes.
+  Widget _composeBar(BuildContext context) {
+    final store = context.store;
+    final c = context.c;
+    final d = _draft;
+    Widget btn(
+      String key,
+      IconData icon,
+      String label,
+      bool set,
+      Future<void> Function() pick,
+      VoidCallback clear,
+    ) => Padding(
+      padding: EdgeInsets.only(right: 6, bottom: 6),
+      child: InputChip(
+        key: ValueKey('compose-$key'),
+        avatar: Icon(icon, size: 16, color: set ? c.accentText : c.muted),
+        label: Text(
+          label,
+          style: TextStyle(fontSize: 12.5, color: set ? c.accentText : c.muted),
+        ),
+        selected: set,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        onPressed: () async {
+          await pick();
+          if (mounted) {
+            _reparse();
+            setState(() {});
+          }
+        },
+        onDeleted: set
+            ? () {
+                clear();
+                _reparse();
+                setState(() {});
+              }
+            : null,
+        deleteButtonTooltipMessage: tr('Clear'),
+      ),
+    );
+    final project = d.projectId == null ? null : store.project(d.projectId);
+    // QA-17: where it was opened shows on the chips; what the text says still wins.
+    final typed = _parsed?.chips ?? const <ParsedChip>[];
+    final defaultDue = !d.dueSet && _parsed?.dateMatch == null
+        ? widget.defaultDue
+        : null;
+    final defaultProject =
+        !d.projectSet &&
+            widget.parentId == null &&
+            !typed.any((ch) => ch.kind == ChipKind.project)
+        ? store.project(widget.projectId)
+        : null;
+    final defaultSection = defaultProject == null
+        ? null
+        : store.section(widget.sectionId);
+    final defaultLabel = _dropLabel || widget.labelId == null
+        ? null
+        : store.label(widget.labelId!);
+    final labels = [
+      ?defaultLabel,
+      for (final id in d.labelIds)
+        if (id != defaultLabel?.id) ?store.label(id),
+    ];
+    final phone = isPhone(context);
+    final buttons = <Widget>[
+      btn(
+        'due',
+        Icons.event_outlined,
+        d.dueSet
+            ? (d.dueAt == null ? tr('No date') : formatDue(d.dueAt!))
+            : defaultDue != null
+            ? formatDue(defaultDue)
+            : tr('Date'),
+        d.dueSet || defaultDue != null,
+        () async {
+          final r = await pickDue(context, d.dueAt ?? defaultDue);
+          if (r != null) {
+            d.dueSet = true;
+            d.dueAt = r.dueAt;
+          }
+        },
+        () {
+          if (!d.dueSet && defaultDue != null) {
+            // Drops the list's default: no date.
+            d.dueSet = true;
+            d.dueAt = null;
+          } else {
+            d.dueSet = false;
+            d.dueAt = null;
+          }
+        },
+      ),
+      btn(
+        'priority',
+        Icons.outlined_flag,
+        d.priority == null ? tr('Priority') : 'P${d.priority}',
+        d.priority != null,
+        () async {
+          if (phone) {
+            final p = await pickPrioritySheet(context, d.priority);
+            if (p != null) d.priority = p;
+            return;
+          }
+          final box = context.findRenderObject() as RenderBox?;
+          final at = box == null ? Offset.zero : box.localToGlobal(Offset.zero);
+          final p = await showMenu<int>(
+            context: context,
+            position: RelativeRect.fromLTRB(
+              at.dx + 30,
+              at.dy + 40,
+              at.dx + 31,
+              at.dy + 41,
+            ),
+            items: [
+              for (final p in [1, 2, 3, 4])
+                PopupMenuItem(
+                  value: p,
+                  child: Text(p == 4 ? tr('No priority') : 'Priority $p'),
+                ),
+            ],
+          );
+          if (p != null) d.priority = p;
+        },
+        () => d.priority = null,
+      ),
+      if (widget.parentId == null)
+        btn(
+          'project',
+          Icons.folder_outlined,
+          d.projectSet
+              ? (project?.name ?? tr('Inbox'))
+              : defaultProject != null
+              ? [defaultProject.name, ?defaultSection?.name].join(' / ')
+              : tr('Project'),
+          d.projectSet || defaultProject != null,
+          () async {
+            final loc = await pickLocation(context, title: tr('Add to'));
+            if (loc != null) {
+              d.projectSet = true;
+              d.projectId = loc.$1;
+              d.sectionId = loc.$2;
+            }
+          },
+          () {
+            // Over the list's project, ✕ means Inbox.
+            d.projectSet = !d.projectSet && defaultProject != null;
+            d.projectId = null;
+            d.sectionId = null;
+          },
+        ),
+      btn(
+        'labels',
+        Icons.label_outline,
+        labels.isEmpty ? tr('Labels') : labels.map((l) => l.name).join(', '),
+        labels.isNotEmpty,
+        () async {
+          final chosen = await pickLabels(context, {
+            ?defaultLabel?.id,
+            ...d.labelIds,
+          });
+          if (chosen != null) {
+            if (defaultLabel != null && !chosen.contains(defaultLabel.id)) {
+              _dropLabel = true;
+            }
+            d.labelIds = chosen;
+          }
+        },
+        () {
+          d.labelIds = {};
+          if (defaultLabel != null) _dropLabel = true;
+        },
+      ),
+      btn(
+        'repeat',
+        Icons.repeat,
+        d.recurrenceSet
+            ? (d.recurrence == null
+                  ? 'No repeat'
+                  : formatRule(d.recurrence!) ?? tr('Repeat'))
+            : tr('Repeat'),
+        d.recurrenceSet,
+        () async {
+          if (phone) {
+            final r = await pickRepeatSheet(
+              context,
+              d.recurrenceSet ? d.recurrence : null,
+            );
+            if (r != null) {
+              d.recurrenceSet = true;
+              d.recurrence = r.rule;
+            }
+            return;
+          }
+          final box = context.findRenderObject() as RenderBox?;
+          final at = box == null ? Offset.zero : box.localToGlobal(Offset.zero);
+          final r = await showMenu<String>(
+            context: context,
+            position: RelativeRect.fromLTRB(
+              at.dx + 30,
+              at.dy + 40,
+              at.dx + 31,
+              at.dy + 41,
+            ),
+            items: [
+              for (final (rule, label) in [
+                ('', tr('Does not repeat')),
+                ('FREQ=DAILY', tr('Daily')),
+                ('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', 'Weekdays'),
+                ('FREQ=WEEKLY', tr('Weekly')),
+                ('FREQ=MONTHLY', tr('Monthly')),
+                ('FREQ=YEARLY', tr('Yearly')),
+              ])
+                PopupMenuItem(value: rule, child: Text(label)),
+            ],
+          );
+          if (r != null) {
+            d.recurrenceSet = true;
+            d.recurrence = r.isEmpty ? null : r;
+          }
+        },
+        () {
+          d.recurrenceSet = false;
+          d.recurrence = null;
+        },
+      ),
+      if (!widget.sheet)
+        btn(
+          'notes',
+          Icons.notes,
+          tr('Notes'),
+          _notesOpen || _notes.text.isNotEmpty,
+          () async => _notesOpen = true,
+          () {
+            _notes.clear();
+            _notesOpen = false;
+          },
+        ),
+    ];
+    // QA-11: one row that scrolls sideways on phones.
+    return Padding(
+      padding: EdgeInsets.only(left: phone ? 0 : 30, bottom: 2),
+      child: phone
+          // The end fades, so a chip cut off there shows the row scrolls.
+          ? ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => const LinearGradient(
+                colors: [Colors.white, Colors.white, Colors.transparent],
+                stops: [0, 0.85, 1],
+              ).createShader(rect),
+              child: SingleChildScrollView(
+                key: const ValueKey('compose-bar'),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: 28),
+                child: Row(children: buttons),
+              ),
+            )
+          : Wrap(key: const ValueKey('compose-bar'), children: buttons),
+    );
+  }
+}
+
+/// Whether [phrase] still appears in [value] as whole words (case-insensitive), like the parser
+/// tokenises (QuickAdd.tsx `containsTokenPhrase`).
+bool _containsPhrase(String value, String phrase) {
+  final p = phrase.toLowerCase().trim();
+  if (p.isEmpty) return true;
+  final tokens = value
+      .toLowerCase()
+      .trim()
+      .split(RegExp(r'\s+'))
+      .map((t) => t.replaceAll(RegExp(r'[.,:;!?]+$'), ''))
+      .toList();
+  final want = p.split(RegExp(r'\s+'));
+  for (var i = 0; i + want.length <= tokens.length; i++) {
+    var ok = true;
+    for (var j = 0; j < want.length; j++) {
+      if (tokens[i + j] != want[j]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+class _ChipView extends StatelessWidget {
+  const _ChipView(this.chip, {this.onRemove});
+  final ParsedChip chip;
+
+  /// QA-10: ✕ on the due chip unlinks the date phrase.
+  final VoidCallback? onRemove;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final (icon, color) = switch (chip.kind) {
+      ChipKind.due => (Icons.calendar_today_outlined, c.success),
+      ChipKind.recurrence => (Icons.repeat, c.accent),
+      ChipKind.project => (Icons.tag, c.accent),
+      ChipKind.label => (Icons.label_outline, c.accent),
+      ChipKind.priority => (
+        Icons.flag_outlined,
+        priorityColors[int.tryParse(chip.label.substring(1))] ?? c.muted,
+      ),
+    };
+    return Pill(
+      color: color.withValues(alpha: 0.1),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+          Text(
+            chip.label,
+            style: TextStyle(color: color, fontWeight: FontWeight.w500),
+          ),
+          if (onRemove != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: InkWell(
+                key: const ValueKey('unlink-date'),
+                onTap: onRemove,
+                child: Tooltip(
+                  message: tr('Keep as text'),
+                  child: Icon(Icons.close, size: 13, color: color),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "+ Add task" that turns into a [QuickAddField] in place.
+class InlineAddTask extends StatefulWidget {
+  const InlineAddTask({
+    super.key,
+    this.projectId,
+    this.sectionId,
+    this.parentId,
+    this.defaultDue,
+    this.label = 'Add task',
+  });
+  final String? projectId;
+  final String? sectionId;
+  final String? parentId;
+  final int? defaultDue;
+  final String label;
+  @override
+  State<InlineAddTask> createState() => _InlineAddTaskState();
+}
+
+class _InlineAddTaskState extends State<InlineAddTask> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    if (_open) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: QuickAddField(
+          projectId: widget.projectId,
+          sectionId: widget.sectionId,
+          parentId: widget.parentId,
+          defaultDue: widget.defaultDue,
+          autofocus: true,
+          dense: true,
+          onClose: () => setState(() => _open = false),
+        ),
+      );
+    }
+    return Hover(
+      cursor: SystemMouseCursors.click,
+      builder: (_, h) => GestureDetector(
+        key: const ValueKey('inline-add'),
+        behavior: HitTestBehavior.opaque, // the whole row, not just its words
+        // QA-15: phones add through the compose sheet, with this place's defaults.
+        onTap: () => isPhone(context)
+            ? showCompose(
+                context,
+                projectId: widget.projectId,
+                sectionId: widget.sectionId,
+                parentId: widget.parentId,
+                defaultDue: widget.defaultDue,
+              )
+            : setState(() => _open = true),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          child: Row(
+            children: [
+              Icon(Icons.add, size: 20, color: h ? c.accent : c.faint),
+              const SizedBox(width: 12),
+              Text(
+                widget.label,
+                style: TextStyle(
+                  color: h ? c.accentText : c.faint,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
