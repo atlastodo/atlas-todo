@@ -38,6 +38,10 @@ class Destination {
       other is Destination && other.kind == kind && other.id == id;
   @override
   int get hashCode => Object.hash(kind, id);
+
+  /// The same sidebar entry: Settings is one entry whatever section it shows (N-20).
+  bool sameEntry(Destination other) =>
+      kind == other.kind && (kind == DestKind.settings || id == other.id);
 }
 
 class Nav extends InheritedWidget {

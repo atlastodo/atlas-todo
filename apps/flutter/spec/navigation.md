@@ -117,6 +117,21 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 - **N-18** Keyboard shortcuts (N-5, L-S-3) work on every list screen, projects and their sections
   and board included, whatever was focused last, as long as no text field has focus.
   Test: `shortcuts_test`.
+- **N-20** On the web the address keeps where you are, so a reload comes back to it: the view, by id
+  (`#/today`, `#/project/<id>`, `#/label/<id>`, `#/filter/<id>`, `#/settings/appearance` with the
+  Settings section), and the task open in the detail (`?task=<id>`). Ids, never names, so renames
+  keep links working and no project or task name lands in the browser's history.
+  - Each new view is a step in the browser's history: Back and Forward move between the views
+    visited. Opening or closing a task, or another Settings section, replaces the step instead.
+  - The address can be typed or edited while the app runs; the view and the open task follow it
+    (a task open that the address no longer names closes).
+  - The older links still open: `#today`, `#habits`, … (a view's name) and `#project=<name>` (case
+    ignored).
+  - An address that names nothing, a view that is off or a project, label, filter or task that does
+    not exist leaves the screen as it is and puts the address back on it; it never breaks the app.
+  - Search text, scroll position and open dialogs are not kept. Android and the desktop open the
+    start view (N-6) as before; only the web keeps this.
+  Test: `deep_link_test`.
 
 ## Toasts
 
@@ -137,4 +152,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

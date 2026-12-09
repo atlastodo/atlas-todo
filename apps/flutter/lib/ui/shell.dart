@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +7,7 @@ import '../core/zoned_time.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 
+import 'deep_link.dart';
 import 'nav.dart';
 import 'palette.dart';
 import 'screens/lists.dart';
@@ -188,14 +191,79 @@ class _AppShellState extends State<AppShell> {
       DestKind.stats => store.prefs.statsEnabled,
       DestKind.countdowns => store.prefs.countdownsEnabled,
       DestKind.focus => store.prefs.focusEnabled,
+      DestKind.settings =>
+        id == null || SettingsSection.values.asNameMap().containsKey(id),
       _ => true,
     };
     return exists ? Destination(kind, id) : null;
   }
 
-  /// A deep link in the URL fragment on the web: `#habits`, `#calendar`, `#project=Home`.
+  /// N-20: where the URL points: `/project/<id>?task=<id>`, `/settings/appearance`, or an older
+  /// link. A view that does not exist (any more) is null.
+  (Destination?, String?) _fromLocation(String location) {
+    final u = Uri.tryParse(location.startsWith('/') ? location : '/$location');
+    if (u == null) return (null, null);
+    final parts = u.pathSegments.where((p) => p.isNotEmpty).toList();
+    final task = u.queryParameters['task'];
+    final openTask = task != null && context.readStore.task(task) != null
+        ? task
+        : null;
+    if (parts.isEmpty) return (null, openTask);
+    final d = parts.length == 1
+        ? _fromLegacy(parts.single) ?? _parseView(parts.single)
+        : _parseView('${parts[0]}:${parts.sublist(1).join('/')}');
+    return (d, openTask);
+  }
+
   Destination? _fromUrl() {
-    final f = Uri.decodeComponent(Uri.base.fragment);
+    final f = Uri.base.fragment;
+    if (f.isEmpty) return null;
+    final (d, task) = _fromLocation(f);
+    _urlTask = task;
+    return d;
+  }
+
+  /// The task the start URL names, opened once the shell is up.
+  String? _urlTask;
+  bool _urlStarted = false;
+
+  /// N-20: once up, the URL shows where the app opened, and a task the start URL names opens.
+  void _startUrl() {
+    if (_urlStarted) return;
+    _urlStarted = true;
+    current;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final t = _urlTask == null ? null : context.readStore.task(_urlTask!);
+      _urlTask = null;
+      if (t != null && _navContext != null) {
+        _openTask(t);
+      } else {
+        _writeUrl(replace: true);
+      }
+    });
+  }
+
+  /// N-20: the tasks open in the detail, the topmost last.
+  final _openTasks = <String>[];
+
+  /// The URL of what is on screen.
+  Uri get _location {
+    final d = current, top = _openTasks.lastOrNull;
+    return Uri(
+      path: '/${[d.kind.name, ?d.id].map(Uri.encodeComponent).join('/')}',
+      queryParameters: top == null ? null : {'task': top},
+    );
+  }
+
+  /// N-20: a new view is a step in the browser's history; a task opened or closed, or another
+  /// Settings section, replaces the step.
+  void _writeUrl({required bool replace}) {
+    DeepLinkScope.maybeOf(context)?.show(context, _location, replace: replace);
+  }
+
+  /// The older links: `#habits`, `#project=Home` (a project by name, case ignored).
+  Destination? _fromLegacy(String f) {
     if (f.isEmpty) return null;
     final store = context.readStore;
     if (f.startsWith('project=')) {
@@ -225,6 +293,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // N-20: a fragment pushed while the app runs opens its view; one naming nothing is ignored.
+    DeepLinkScope.maybeOf(context)?.onLink = _followLink;
+  }
+
+  @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_unfocusedKey);
     _shellFocus.dispose();
@@ -240,12 +315,47 @@ class _AppShellState extends State<AppShell> {
       showSearchSheet(ctx);
       return;
     }
+    final before = _location, step = !current.sameEntry(d);
     _selection.clear();
     setState(() => _current = d);
     context.readStore.rememberView(_viewKey(d));
+    if (_location != before) _writeUrl(replace: !step);
   }
 
-  void _openTask(Task t) => showTaskDetail(_navContext!, t);
+  /// N-20: Back, Forward or an edited address: the view and the open task follow the URL; one that
+  /// names nothing leaves the screen as it is and the URL back on it.
+  void _followLink(String location) {
+    if (!mounted) return;
+    final (d, task) = _fromLocation(location);
+    if (d != null && d != current) {
+      _selection.clear();
+      setState(() => _current = d);
+      context.readStore.rememberView(_viewKey(d));
+    }
+    if (task != _openTasks.lastOrNull) {
+      final nav = _navContext;
+      final own = nav == null ? null : ModalRoute.of(nav);
+      if (nav != null && own != null && _openTasks.isNotEmpty) {
+        Navigator.of(nav).popUntil((r) => r == own);
+      }
+      final t = task == null ? null : context.readStore.task(task);
+      if (t != null) _openTask(t);
+    }
+    // The address is what is on screen: a link naming nothing (or an older form) is put back.
+    _writeUrl(replace: true);
+  }
+
+  Future<void> _openTask(Task t) async {
+    _openTasks.add(t.id);
+    _writeUrl(replace: true);
+    try {
+      await showTaskDetail(_navContext!, t);
+    } finally {
+      _openTasks.remove(t.id);
+      if (mounted) _writeUrl(replace: true);
+    }
+  }
+
   BuildContext? _navContext;
 
   /// A feature turned off leaves its view for Today: a disabled feature is gone everywhere.
@@ -479,6 +589,7 @@ class _AppShellState extends State<AppShell> {
     _maybePromptTimezone(store);
     _hookReminders(store);
     _maybeOnboard(store);
+    _startUrl();
     final wide = !isPhone(context);
     // N-2b: a narrow window (tiled, half-screen) starts with the sidebar as icons.
     final narrow = MediaQuery.sizeOf(context).width < 1200;
@@ -486,7 +597,13 @@ class _AppShellState extends State<AppShell> {
     final c = context.c;
     final content = AnimatedSwitcher(
       duration: const Duration(milliseconds: 180),
-      child: KeyedSubtree(key: ValueKey(current), child: _screen()),
+      // Another Settings section is the same page (N-20).
+      child: KeyedSubtree(
+        key: ValueKey(
+          current.kind == DestKind.settings ? DestKind.settings : current,
+        ),
+        child: _screen(),
+      ),
     );
     return Nav(
       current: current,
@@ -727,7 +844,7 @@ class Sidebar extends StatelessWidget {
     }) => _NavItem(
       icon: icon,
       label: label,
-      selected: nav.current == d,
+      selected: nav.current.sameEntry(d),
       onTap: () => nav.go(d),
       collapsed: collapsed,
       iconColor: iconColor,

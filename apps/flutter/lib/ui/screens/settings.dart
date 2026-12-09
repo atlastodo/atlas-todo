@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../core/swipe.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
+import '../nav.dart';
 import '../palette.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -65,7 +66,14 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  SettingsSection _section = SettingsSection.account;
+  /// N-20: the section is part of the view (`Destination(settings, 'appearance')`), so the URL
+  /// keeps it and a reload comes back to it.
+  SettingsSection get _section =>
+      SettingsSection.values.asNameMap()[Nav.maybeOf(context)?.current.id] ??
+      SettingsSection.account;
+
+  void _show(SettingsSection s) =>
+      Nav.maybeOf(context)?.go(Destination(DestKind.settings, s.name));
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +129,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         fontSize: 14,
                       ),
                       shape: const StadiumBorder(),
-                      onSelected: (_) => setState(() => _section = s),
+                      onSelected: (_) => _show(s),
                     ),
                   ),
               ],
@@ -162,7 +170,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             sectionTile(
                               s,
                               selected: s == _section,
-                              onTap: () => setState(() => _section = s),
+                              onTap: () => _show(s),
                             ),
                         ],
                       ),

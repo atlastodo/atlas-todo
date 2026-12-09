@@ -28,6 +28,7 @@ import 'data/store.dart';
 import 'sync/account_controller.dart';
 import 'sync/todo_sync.dart';
 import 'ui/browser_menu.dart';
+import 'ui/deep_link.dart';
 import 'ui/screens/account.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -72,13 +73,41 @@ Future<void> main() async {
   );
 }
 
-class AtlasApp extends StatelessWidget {
+class AtlasApp extends StatefulWidget {
   const AtlasApp({super.key});
+
+  @override
+  State<AtlasApp> createState() => _AtlasAppState();
+}
+
+class _AtlasAppState extends State<AtlasApp> {
+  // N-20: the address follows the shell, and Back and Forward step through the views.
+  final _delegate = AppRouter(home: const AppShell());
+  late final _provider = PlatformRouteInformationProvider(
+    initialRouteInformation: RouteInformation(
+      uri: Uri.parse(
+        WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+      ),
+    ),
+  );
+  late final _router = RouterConfig<Uri>(
+    routerDelegate: _delegate,
+    routeInformationParser: const AppRouteParser(),
+    routeInformationProvider: _provider,
+    backButtonDispatcher: RootBackButtonDispatcher(),
+  );
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    _provider.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'Atlas Todo',
       debugShowCheckedModeBanner: false,
       themeMode: store.prefs.themeMode,
@@ -88,7 +117,7 @@ class AtlasApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: buildTheme(store.prefs.accent, false),
       darkTheme: buildTheme(store.prefs.accent, true),
-      home: const AppShell(),
+      routerConfig: _router,
     );
   }
 }

@@ -75,13 +75,13 @@ class _MenuSheet extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 16,
-          fontWeight: nav.current == d ? FontWeight.w600 : null,
+          fontWeight: nav.current.sameEntry(d) ? FontWeight.w600 : null,
         ),
       ),
       trailing: count != null && count > 0
           ? Text('$count', style: TextStyle(color: c.faint))
           : null,
-      selected: nav.current == d,
+      selected: nav.current.sameEntry(d),
       selectedColor: c.accentText,
       onTap: () => go(d),
       onLongPress: onLongPress == null
