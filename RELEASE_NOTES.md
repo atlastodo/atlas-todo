@@ -1,12 +1,13 @@
-## v0.2.0-rc.4
+## v0.2.0-rc.5
 
 ### Features
-- Section selection, toasts with Open and Undo, Esc one layer at a time
-- Theme-wide Inter, title hover, version in About, aligned settings, quick add notes, shortcuts everywhere
+- One device per install, offline export check, web login form for password managers
+- Guard Delete all; signing out can remove the data from the device
+- Right-aligned settings, Esc discards quick add, web right-click, sidebar order
 
 ### Fixes
-- Add task in a project expands quick add in place on wide screens (QA-15)
+- Never push the defaults filled in for a partly received entity
+- Read picked files in the page, so Import works under the CSP
 
-### Documentation
-- AGENTS.md gives direction; project details move to docs/development.md
-- Flutter 3.50.2 from nixpkgs-flutter; self-hosted web fallback fonts
+### Maintenance
+- 1 dependency update ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0-rc.4...v0.2.0-rc.5))
