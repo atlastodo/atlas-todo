@@ -107,6 +107,12 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
 - **SY-A-10** Settings → Account → Devices & sessions lists every signed-in device (this one
   marked, first), with Rename, Sign out for each other device, and Sign out other devices
   (confirmed).
+- **SY-A-10b** Each install is one device. A sign-in (password, passkey, sign-up, recovery) sends a
+  name for the device and the install's key: a random value made once and kept across sign-outs
+  (on the web, per site). Signing in again from the same install replaces its earlier session
+  (core's install key), so signing out and in never adds a device. The name is what the device
+  calls itself: the phone's model ("Pixel 11 Pro"), the computer's host name ("ideapad"), or the
+  browser and system ("Firefox on Linux"). Test: `account_ui_test`.
 - **SY-A-11** Recovery phrase → Create new recovery phrase (the password proves it): a new phrase,
   shown once as at sign-up; the old one stops working.
 - **SY-A-12** Delete account (the password confirms): the server schedules the account and its data
@@ -117,8 +123,12 @@ Checklist: ✅ SY-A-1…12 (`sync_server_test`, `account_ui_test`, `account_secu
 - **SY-A-13** The sign-in and sign-up forms work with the browser's password manager (and Android's
   autofill): email and password form one autofill group (email as the username, the password as
   current or new), the server address stays outside it, and a successful sign-in or sign-up tells
-  the platform to offer to save them. Test: `sidebar_polish_test`. (The Linux desktop app has no
-  autofill: Flutter's GTK embedder doesn't support it.)
+  the platform to offer to save them. On the web, email and password are a real HTML form on the
+  page from the start (two `<input>`s, `autocomplete` username and current or new password, in a
+  `<form>` Enter submits): Flutter's own fields exist in the page only while focused, and then as
+  zero-size inputs, which password managers skip. Test: `sidebar_polish_test`; the web form is
+  checked in a browser (manual). (The Linux desktop app has no autofill: Flutter's GTK embedder
+  doesn't support it.)
 
 ## Sync status (SY-U)
 

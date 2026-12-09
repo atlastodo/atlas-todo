@@ -26,6 +26,7 @@ import 'package:atlas_client/passkeys.dart';
 
 import 'state_store.dart';
 import 'mapping.dart';
+import 'device_identity.dart';
 import 'todo_sync.dart';
 import '../core/attachments.dart' show defaultMaxBlobBytes;
 
@@ -51,6 +52,7 @@ class AccountController extends ChangeNotifier {
 
   static const _sessionKey = 'atlas.account.v1';
   static const _serverKey = 'atlas.server';
+  static const _passwordCheckKey = 'atlas.password_check.v1';
 
   final AppStore store;
 
@@ -139,6 +141,8 @@ class AccountController extends ChangeNotifier {
       email: email,
       password: password,
       displayName: displayName,
+      deviceName: await deviceName(),
+      installKey: await installKey(),
     );
     recoveryPhrase = r.recoveryPhrase;
     await _begin(api, r.session, keepLocal: true);
@@ -153,7 +157,13 @@ class AccountController extends ChangeNotifier {
     Future<bool> Function(int count)? askMerge,
   }) async {
     final api = _newApi();
-    final s = await acct.signIn(api, email: email, password: password);
+    final s = await acct.signIn(
+      api,
+      email: email,
+      password: password,
+      deviceName: await deviceName(),
+      installKey: await installKey(),
+    );
     await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
   }
 
@@ -165,7 +175,13 @@ class AccountController extends ChangeNotifier {
     final auth = passkeys;
     if (auth == null) throw const PasskeyUnavailable();
     final api = _newApi();
-    final s = await acct.signInWithPasskey(api, auth, email: email);
+    final s = await acct.signInWithPasskey(
+      api,
+      auth,
+      email: email,
+      deviceName: await deviceName(),
+      installKey: await installKey(),
+    );
     await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
   }
 
@@ -229,6 +245,8 @@ class AccountController extends ChangeNotifier {
       displayName: displayName,
       passkey: auth,
       passkeyName: passkeyName,
+      deviceName: await deviceName(),
+      installKey: await installKey(),
     );
     recoveryPhrase = r.recoveryPhrase;
     await _begin(api, r.session, keepLocal: true);
@@ -247,6 +265,8 @@ class AccountController extends ChangeNotifier {
       email: email,
       phrase: phrase,
       newPassword: newPassword,
+      deviceName: await deviceName(),
+      installKey: await installKey(),
     );
     await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
   }
@@ -259,11 +279,43 @@ class AccountController extends ChangeNotifier {
     return n > 0 && ask != null && await ask(n);
   }
 
-  /// DT-2: checks the signed-in account's password (before a plaintext export).
+  /// DT-2: checks the signed-in account's password (before a plaintext export); offline, against
+  /// the check kept from the last time online.
   Future<bool> verifyPassword(String password) async {
     final s = session, api = _api;
     if (s == null || api == null) return true;
-    return acct.verifyPassword(api, s, password);
+    Map<String, Object?>? check;
+    try {
+      check = await _refreshPasswordCheck(api, s);
+    } on NetworkError {
+      check = await _keptPasswordCheck(s);
+      if (check == null) rethrow;
+    }
+    return acct.checkPassword(check, s, password);
+  }
+
+  /// Fetches the password check and keeps it for offline use (DT-2).
+  Future<Map<String, Object?>> _refreshPasswordCheck(
+    AtlasApi api,
+    AccountSession s,
+  ) async {
+    final check = await acct.passwordCheck(api, s);
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(
+      _passwordCheckKey,
+      jsonEncode({'user': s.userId, 'check': check}),
+    );
+    return check;
+  }
+
+  Future<Map<String, Object?>?> _keptPasswordCheck(AccountSession s) async {
+    final raw = (await SharedPreferences.getInstance()).getString(
+      _passwordCheckKey,
+    );
+    if (raw == null) return null;
+    final j = jsonDecode(raw) as Map;
+    if (j['user'] != s.userId) return null;
+    return (j['check'] as Map).cast<String, Object?>();
   }
 
   /// SY-T-1: the account's API tokens, newest first.
@@ -376,6 +428,10 @@ class AccountController extends ChangeNotifier {
     await _saveSession();
     _start(s, state, api: api);
     notifyListeners();
+    // DT-2: kept for an export made offline later (a passkey-only account has no password slot).
+    unawaited(
+      _refreshPasswordCheck(api, s).then((_) {}, onError: (Object _) {}),
+    );
   }
 
   void confirmRecoveryPhrase() {
@@ -505,6 +561,7 @@ class AccountController extends ChangeNotifier {
     recoveryPhrase = null;
     final sp = await SharedPreferences.getInstance();
     await sp.remove(_sessionKey);
+    await sp.remove(_passwordCheckKey);
     await stateStore.clear();
     notifyListeners();
   }

@@ -16,6 +16,7 @@ import 'package:atlas_client/engine.dart';
 
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/web_login.dart';
 import '../../core/strings.dart';
 
 class AccountScope extends InheritedNotifier<AccountController> {
@@ -240,6 +241,8 @@ class _SignInFormState extends State<_SignInForm> {
               controller: _server,
               decoration: deco(tr('Server'), hint: 'https://atlas.example.com'),
               keyboardType: TextInputType.url,
+              // SY-A-13: not part of the login a password manager saves.
+              autofillHints: null,
               enabled: !_busy,
             ),
             const SizedBox(height: 12),
@@ -252,45 +255,58 @@ class _SignInFormState extends State<_SignInForm> {
               ),
               const SizedBox(height: 12),
             ],
-            TextField(
-              controller: _email,
-              decoration: deco(tr('Email')),
-              keyboardType: TextInputType.emailAddress,
-              // SY-A-13: the account name a password manager files the login under.
-              autofillHints: const [
-                AutofillHints.username,
-                AutofillHints.email,
-              ],
-              readOnly: _busy,
-            ),
-            const SizedBox(height: 12),
-            if (_mode == _Mode.recover) ...[
+            if (webLoginForm && _mode != _Mode.recover)
+              webLoginFields(
+                email: _email,
+                password: _password,
+                newPassword: _creating,
+                busy: _busy,
+                onSubmit: _submit,
+                emailLabel: tr('Email'),
+                passwordLabel: tr('Password'),
+              )
+            else ...[
               TextField(
-                controller: _phrase,
-                decoration: deco(tr('Recovery phrase'), hint: '24 words'),
-                minLines: 2,
-                maxLines: 3,
+                controller: _email,
+                decoration: deco(tr('Email')),
+                keyboardType: TextInputType.emailAddress,
+                // SY-A-13: the account name a password manager files the login under.
+                autofillHints: const [
+                  AutofillHints.username,
+                  AutofillHints.email,
+                ],
                 readOnly: _busy,
-                autocorrect: false,
               ),
               const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: _password,
-              decoration: deco(
-                _mode == _Mode.recover ? tr('New password') : tr('Password'),
-              ),
-              obscureText: true,
-              autofillHints: [
-                _mode == _Mode.signIn
-                    ? AutofillHints.password
-                    : AutofillHints.newPassword,
+              if (_mode == _Mode.recover) ...[
+                TextField(
+                  controller: _phrase,
+                  decoration: deco(tr('Recovery phrase'), hint: '24 words'),
+                  autofillHints: null,
+                  minLines: 2,
+                  maxLines: 3,
+                  readOnly: _busy,
+                  autocorrect: false,
+                ),
+                const SizedBox(height: 12),
               ],
-              // Read-only, not disabled, while signing in: a disabled field drops the browser's form
-              // before it can offer to save the login (SY-A-13).
-              readOnly: _busy,
-              onSubmitted: (_) => _submit(),
-            ),
+              TextField(
+                controller: _password,
+                decoration: deco(
+                  _mode == _Mode.recover ? tr('New password') : tr('Password'),
+                ),
+                obscureText: true,
+                autofillHints: [
+                  _mode == _Mode.signIn
+                      ? AutofillHints.password
+                      : AutofillHints.newPassword,
+                ],
+                // Read-only, not disabled, while signing in: a disabled field drops the browser's form
+                // before it can offer to save the login (SY-A-13).
+                readOnly: _busy,
+                onSubmitted: (_) => _submit(),
+              ),
+            ],
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),

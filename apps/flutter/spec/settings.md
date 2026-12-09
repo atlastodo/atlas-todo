@@ -55,7 +55,10 @@ screens show the section list beside the section; phones push a page per section
   `atlas-todo-export-YYYY-MM-DD.json` through the save dialog; where there is none it shows the JSON
   with Copy.
 - **DT-2** Signed in, the export first asks for the account password (the file is plaintext); it
-  must open the account's root key slot. A wrong one says so and asks again; no connection cancels.
+  must open the account's root key slot. A wrong one says so and asks again. Offline, the password
+  is checked against the slot this device kept from its last check or sign-in (core's
+  `passwordCheck`), so exporting works without a connection; only a device that never had one
+  online says to try again when online. Test: `account_security_test`.
 - **DT-3** Import… opens a file (or takes pasted text where files cannot be opened) and merges it:
   each imported field wins over the device's, nothing the file lacks is deleted, unknown kinds and
   non-canonical ids are skipped, and the port's older export format is read too. The merge is one

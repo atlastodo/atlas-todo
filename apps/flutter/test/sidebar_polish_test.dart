@@ -133,6 +133,11 @@ void main() {
         find.ancestor(of: email, matching: find.byType(AutofillGroup)),
         findsOneWidget,
       );
+      // The server address is not part of the saved login.
+      final server = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Server'),
+      );
+      expect(server.autofillHints, isNull);
       // Read-only, not disabled, while busy: a disabled field drops the browser's form.
       final src = File('lib/ui/screens/account.dart').readAsStringSync();
       expect(src, contains('TextInput.finishAutofillContext()'));

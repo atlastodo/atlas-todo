@@ -2,6 +2,8 @@
 // the current KDF and gets a root key at sign-in; devices list, rename and sign out; a new
 // recovery phrase replaces the old; deleting the account ends its sessions.
 
+import 'dart:convert';
+
 import 'package:atlas_client/account.dart';
 import 'package:atlas_client/api.dart';
 import 'package:atlas_client/crypto/bytes.dart';
@@ -192,6 +194,8 @@ void main() async {
             : 'discarding leaves only the account’s',
         () async {
           final (first, e) = await account(merge ? 'merge' : 'discard');
+          // Another install: its own storage, so its own install key (SY-A-10b).
+          SharedPreferences.setMockInitialValues({});
           final store = emptyStore()..addTask(title: 'Made here');
           store.setPrefs((p) => p.accent = 'rose');
           final second = AccountController(store);
@@ -226,4 +230,60 @@ void main() async {
       );
     }
   });
+
+  test(
+    'SY-A-10b: signing out and in again from one install leaves one device, with its name',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final e = email('install');
+      final other = (await signUp(
+        AtlasApi(server),
+        email: e,
+        password: pw,
+        deviceName: 'Phone',
+      )).session;
+      final c = AccountController(emptyStore());
+      await c.setServer(server);
+      await c.signIn(email: e, password: pw);
+      // Signed out without reaching the server: its session stays live there.
+      await c.signOut(serverToo: false);
+      await c.signIn(email: e, password: pw);
+      final list = await authed(other).sessions();
+      expect(list, hasLength(2), reason: 'Phone, and this install once');
+      final mine = list.firstWhere(
+        (s) => s['device_id'] == c.session!.deviceId,
+      );
+      expect('${mine['device_name']}', isNotEmpty);
+      await c.signOut();
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'DT-2: offline, the export password is checked against the slot kept online',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final e = email('offline');
+      final c = AccountController(emptyStore());
+      await c.setServer(server);
+      await c.signUp(email: e, password: pw);
+      expect(await c.verifyPassword(pw), isTrue); // online; keeps the check
+      // The same device, later, with its server out of reach.
+      final sp = await SharedPreferences.getInstance();
+      final saved = jsonDecode(sp.getString('atlas.account.v1')!) as Map;
+      await sp.setString(
+        'atlas.account.v1',
+        jsonEncode({...saved, 'server': 'http://127.0.0.1:9'}),
+      );
+      final later = AccountController(emptyStore());
+      await later.load();
+      expect(await later.verifyPassword(pw), isTrue);
+      expect(await later.verifyPassword('not the password'), isFalse);
+      later.dispose();
+      await c.signOut();
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }
