@@ -1,10 +1,12 @@
-## v0.2.0-rc.3
+## v0.2.0-rc.4
 
 ### Features
-- Add task in a project opens quick add on wide screens too (QA-15)
-- Sync badge and details, the title goes home, no sample data on a new install
+- Section selection, toasts with Open and Undo, Esc one layer at a time
+- Theme-wide Inter, title hover, version in About, aligned settings, quick add notes, shortcuts everywhere
 
 ### Fixes
-- Web fallback fonts from the app's own server; no demo data in released apps
-- Native Wayland on Flutter 3.50.2, title bar follows dark mode
-- A desktop browser keeps the desktop layout down to 600 px
+- Add task in a project expands quick add in place on wide screens (QA-15)
+
+### Documentation
+- AGENTS.md gives direction; project details move to docs/development.md
+- Flutter 3.50.2 from nixpkgs-flutter; self-hosted web fallback fonts
