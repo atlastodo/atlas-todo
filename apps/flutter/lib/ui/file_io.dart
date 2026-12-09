@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:file_selector/file_selector.dart';
 
+import 'file_pick.dart';
+
 class FileIo {
   const FileIo();
 
@@ -33,6 +35,10 @@ class FileIo {
 
   /// A picked file's text; null when cancelled. Throws [UnsupportedError] where files cannot be opened.
   Future<String?> openText() async {
+    if (kIsWeb) {
+      final f = await pickFileWeb(accept: '.json,application/json');
+      return f == null ? null : utf8.decode(f.bytes);
+    }
     final XFile? f;
     try {
       f = await openFile(acceptedTypeGroups: const [_json]);
@@ -48,6 +54,12 @@ class FileIo {
     List<String> extensions,
     String label,
   ) async {
+    if (kIsWeb) {
+      final f = await pickFileWeb(
+        accept: [for (final e in extensions) '.$e'].join(','),
+      );
+      return f == null ? null : (name: f.name, bytes: f.bytes);
+    }
     final XFile? f;
     try {
       f = await openFile(
@@ -63,6 +75,7 @@ class FileIo {
   /// AT-1: any picked file's name, bytes and type; null when cancelled. Throws [UnsupportedError]
   /// where files cannot be opened.
   Future<({String name, List<int> bytes, String? mime})?> openAny() async {
+    if (kIsWeb) return pickFileWeb();
     final XFile? f;
     try {
       f = await openFile();

@@ -60,6 +60,9 @@ screens show the section list beside the section; phones push a page per section
   each imported field wins over the device's, nothing the file lacks is deleted, unknown kinds and
   non-canonical ids are skipped, and the port's older export format is read too. The merge is one
   undo step; the toast offers Undo. Tests `transfer_test`.
+- **DT-3b** On the web a picked file (an import, another app's export, an attachment) is read in
+  the page itself, so opening files works under the server's CSP (N-14: no `blob:` in
+  `connect-src`). Checked in a browser under that CSP (manual).
 
 ## Import from other apps
 
