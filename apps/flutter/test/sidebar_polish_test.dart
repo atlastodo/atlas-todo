@@ -120,6 +120,13 @@ void main() {
     },
   );
 
+  test('only a debug build offers the demo data (SE-7b)', () {
+    final src = File('lib/ui/screens/settings.dart').readAsStringSync();
+    final row = src.indexOf("tr('Demo data')");
+    expect(row, isNot(-1));
+    expect(src.lastIndexOf('if (kDebugMode)', row), greaterThan(row - 200));
+  });
+
   test('a new install starts empty (SE-7b)', () async {
     SharedPreferences.setMockInitialValues({});
     final store = AppStore(

@@ -18,10 +18,11 @@ One section at a time on wide screens (a section list on the left), a list on ph
   full dates. Older `use_24h` settings carry over. Tests: `format_test`.
 - **SE-5 Features**: Habits and Stats on/off (hides their nav entries).
 - **SE-6 Labels**: rename, recolour, delete labels.
-- **SE-7 Data**: export JSON, import JSON, restore demo data, delete everything.
+- **SE-7 Data**: export JSON, import JSON, delete everything.
 - **SE-7b** A new install starts empty: no sample tasks, projects or habits, with or without an
-  account, so creating an account or signing in on a new device never brings samples along. The
-  samples load only on request (SE-7's restore demo data). Test: `sidebar_polish_test`.
+  account, so creating an account or signing in on a new device never brings samples along. A
+  released app has no way to load samples; only a debug build (`flutter run`) offers Restore demo
+  data, for development. Test: `sidebar_polish_test`.
 - **SE-8 About**: version, licence (AGPL-3.0-only), keyboard shortcuts (not on phones, N-10).
 
 - **SE-H-1** Haptic feedback (on by default) gates every vibration: tab switches, opening the menu

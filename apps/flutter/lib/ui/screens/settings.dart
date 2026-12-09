@@ -1,6 +1,7 @@
 // Settings (spec/settings.md SE-1…8), after apps/mobile/src/screens/SettingsScreen.tsx and
 // screens/settings/*. Wide: a section list beside one section. Phones: the list, then a section page.
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -741,24 +742,26 @@ class _SectionBody extends StatelessWidget {
               'A Todoist project CSV or backup zip, or a TickTick CSV backup.',
             ),
           ),
-          _Row(
-            tr('Demo data'),
-            OutlinedButton(
-              onPressed: () async {
-                if (await confirm(
-                  context,
-                  title: tr('Restore demo data?'),
-                  message: tr(
-                    'This replaces everything with the demo projects, tasks and habits.',
-                  ),
-                  action: tr('Restore'),
-                )) {
-                  store.resetDemo();
-                }
-              },
-              child: Text(tr('Restore')),
+          // SE-7b: samples are for development only, never in a released app.
+          if (kDebugMode)
+            _Row(
+              tr('Demo data'),
+              OutlinedButton(
+                onPressed: () async {
+                  if (await confirm(
+                    context,
+                    title: tr('Restore demo data?'),
+                    message: tr(
+                      'This replaces everything with the demo projects, tasks and habits.',
+                    ),
+                    action: tr('Restore'),
+                  )) {
+                    store.resetDemo();
+                  }
+                },
+                child: Text(tr('Restore')),
+              ),
             ),
-          ),
           _Row(
             tr('Start empty'),
             OutlinedButton(

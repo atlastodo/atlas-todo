@@ -50,6 +50,45 @@ void main() {
     },
   );
 
+  testWidgets(
+    '"Add task" in a project opens the compose dialog on wide screens too (QA-15)',
+    (tester) async {
+      final store = await pumpApp(tester); // desktop and web size
+      final web = store.activeProjects.firstWhere(
+        (p) => p.name == 'Website relaunch',
+      );
+      nav(tester).go(Destination(DestKind.project, web.id));
+      await settle(tester);
+      final add = find.byKey(const ValueKey('inline-add')).first;
+      await tester.runAsync(
+        () => Scrollable.ensureVisible(tester.element(add), alignment: 0.5),
+      );
+      await settle(tester);
+      await tester.tap(add);
+      await settle(tester);
+      final dialog = find.byType(Dialog);
+      expect(dialog, findsOneWidget);
+      final project = tester.widget<InputChip>(
+        find.descendant(
+          of: dialog,
+          matching: find.byKey(const ValueKey('compose-project')),
+        ),
+      );
+      expect(project.selected, isTrue);
+      await tester.enterText(
+        find.descendant(of: dialog, matching: find.byType(TextField)).first,
+        'Pick a font',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(
+        store.liveTasks.firstWhere((t) => t.title == 'Pick a font').projectId,
+        web.id,
+      );
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
   testWidgets('a date typed in the text beats the list default (QA-17)', (
     tester,
   ) async {

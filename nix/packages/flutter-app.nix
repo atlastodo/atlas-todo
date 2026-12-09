@@ -7,6 +7,9 @@
   lib,
   flutter,
   fetchurl,
+  stdenvNoCC,
+  curl,
+  cacert,
   copyDesktopItems,
   makeDesktopItem,
   version,
@@ -22,6 +25,24 @@ let
       sha256 = core.sha256.${target};
     };
   web = targetFlutterPlatform == "web";
+
+  # N-14: the fallback fonts Flutter's web engine loads (emoji, symbols, other scripts), served with
+  # the app instead of from Google. The list comes from this Flutter's SDK, so nix/fallback-fonts.json
+  # names the Flutter it was hashed for: after a Flutter update, set its sha256 to "" and build to
+  # get the new one.
+  fonts = lib.importJSON ../fallback-fonts.json;
+  fallbackFonts =
+    assert lib.assertMsg (fonts.flutter == flutter.version)
+      "nix/fallback-fonts.json is for Flutter ${fonts.flutter}, not ${flutter.version}: update its sha256";
+    stdenvNoCC.mkDerivation {
+      name = "flutter-${flutter.version}-web-fallback-fonts";
+      nativeBuildInputs = [ curl ];
+      SSL_CERT_FILE = "${cacert}/etc/ssl/certs/ca-bundle.crt";
+      buildCommand = "bash ${../../apps/flutter/tool/fallback_fonts.sh} ${flutter} $out";
+      outputHashMode = "recursive";
+      outputHashAlgo = "sha256";
+      outputHash = fonts.sha256;
+    };
 in
 flutter.buildFlutterApplication (
   {
@@ -80,6 +101,13 @@ flutter.buildFlutterApplication (
       platforms = if web then lib.platforms.linux else [ "x86_64-linux" ];
     }
     // lib.optionalAttrs (!web) { mainProgram = "atlas-desktop"; };
+  }
+  // lib.optionalAttrs web {
+    postInstall = ''
+      # Next to web/fonts/fallback/OFL.txt, their licence.
+      mkdir -p $out/fonts/fallback
+      cp -r ${fallbackFonts}/. $out/fonts/fallback/
+    '';
   }
   // lib.optionalAttrs (!web) {
     nativeBuildInputs = [ copyDesktopItems ];
