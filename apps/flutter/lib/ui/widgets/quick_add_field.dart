@@ -1017,8 +1017,9 @@ class _InlineAddTaskState extends State<InlineAddTask> {
       builder: (_, h) => GestureDetector(
         key: const ValueKey('inline-add'),
         behavior: HitTestBehavior.opaque, // the whole row, not just its words
-        // QA-15: phones add through the compose sheet, with this place's defaults.
-        onTap: () => isPhone(context)
+        // QA-15: a project, section or column adds through quick add (a sheet on phones, a dialog
+        // on wide screens), with this place's defaults; a subtask does on phones.
+        onTap: () => isPhone(context) || widget.parentId == null
             ? showCompose(
                 context,
                 projectId: widget.projectId,
