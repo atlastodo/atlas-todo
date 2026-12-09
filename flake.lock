@@ -16,9 +16,26 @@
         "type": "github"
       }
     },
+    "nixpkgs-flutter": {
+      "locked": {
+        "lastModified": 1796746289,
+        "narHash": "sha256-M4nfhnUM7MQBDeZiMqLYaPv+AM8KqsBbsnuh3269Ja0=",
+        "owner": "Henry-Hiles",
+        "repo": "nixpkgs",
+        "rev": "03eb0ffef169cc27621bf33942b83356592a5727",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Henry-Hiles",
+        "repo": "nixpkgs",
+        "rev": "03eb0ffef169cc27621bf33942b83356592a5727",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "nixpkgs-flutter": "nixpkgs-flutter"
       }
     }
   },

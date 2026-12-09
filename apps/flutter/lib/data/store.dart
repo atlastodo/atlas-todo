@@ -333,8 +333,8 @@ class AppStore extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     final raw = sp.getString(_key);
     if (raw == null) {
+      // SE-7b: a new install starts empty; the samples load only on request (resetDemo).
       firstRun = true;
-      seedDemo(this);
     } else {
       _read(jsonDecode(raw) as Map<String, dynamic>);
     }

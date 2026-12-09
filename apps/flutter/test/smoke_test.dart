@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:atlas/core/quick_add.dart';
 import 'package:atlas/core/swipe.dart';
+import 'package:atlas/data/seed.dart';
 import 'package:atlas/data/store.dart';
 import 'package:atlas/main.dart';
 import 'package:atlas/ui/shell.dart';
@@ -24,6 +25,7 @@ void main() {
         File('assets/quick_add_lexicons.json').readAsStringSync(),
       ),
     );
+    seedDemo(store); // SE-7b: a new install is empty; these run on the samples
     await tester.runAsync(store.load);
     store.firstRun = false; // no setup wizard over the tests
     await tester.pumpWidget(StoreScope(store: store, child: const AtlasApp()));

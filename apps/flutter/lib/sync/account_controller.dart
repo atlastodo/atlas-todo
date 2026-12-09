@@ -70,6 +70,9 @@ class AccountController extends ChangeNotifier {
   /// The recovery phrase of a sign-up, until the user confirms writing it down.
   String? recoveryPhrase;
 
+  /// Whether the last sign-in was to an account that already existed (OB-2 closes the wizard).
+  bool joinedExisting = false;
+
   Timer? _debounce;
   Timer? _periodic;
   WebSocketChannel? _socket;
@@ -367,6 +370,7 @@ class AccountController extends ChangeNotifier {
         prefsToWire(store.prefs.toJson()),
       );
     }
+    joinedExisting = !newAccount;
     session = s;
     store.actorId = s.userId;
     await _saveSession();

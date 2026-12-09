@@ -159,9 +159,10 @@ class _HabitsFabState extends State<HabitsFab> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          // H-13: the tip sits just above +, in the hidden Habits button's place, not above it.
           if (tip && !_out)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: _gap),
               child: Semantics(
                 button: true,
                 hint: tr('Hides this tip for good'),
@@ -185,8 +186,8 @@ class _HabitsFabState extends State<HabitsFab> {
                   ),
                 ),
               ),
-            ),
-          if (holdable)
+            )
+          else if (holdable)
             Padding(
               padding: EdgeInsets.only(
                 bottom: _gap,

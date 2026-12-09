@@ -1,6 +1,7 @@
 // Settings → Account & sync (spec/sync.md SY-A-*): the form's checks, switching to sign-up, the
 // recovery phrase dialog, and the sidebar's status line.
 
+import 'package:atlas/ui/widgets/sync_badge.dart';
 import 'package:atlas/sync/account_controller.dart';
 import 'package:atlas/ui/screens/account.dart';
 import 'package:atlas/ui/shell.dart';
@@ -81,10 +82,7 @@ void main() {
   ) async {
     await pumpApp(tester);
     expect(
-      find.descendant(
-        of: find.byType(SyncStatusLine),
-        matching: find.text('Local · saved on this device'),
-      ),
+      find.descendant(of: find.byType(SyncBadge), matching: find.text('Local')),
       findsOneWidget,
     );
   });

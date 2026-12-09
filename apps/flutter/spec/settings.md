@@ -19,6 +19,9 @@ One section at a time on wide screens (a section list on the left), a list on ph
 - **SE-5 Features**: Habits and Stats on/off (hides their nav entries).
 - **SE-6 Labels**: rename, recolour, delete labels.
 - **SE-7 Data**: export JSON, import JSON, restore demo data, delete everything.
+- **SE-7b** A new install starts empty: no sample tasks, projects or habits, with or without an
+  account, so creating an account or signing in on a new device never brings samples along. The
+  samples load only on request (SE-7's restore demo data). Test: `sidebar_polish_test`.
 - **SE-8 About**: version, licence (AGPL-3.0-only), keyboard shortcuts (not on phones, N-10).
 
 - **SE-H-1** Haptic feedback (on by default) gates every vibration: tab switches, opening the menu
@@ -80,7 +83,9 @@ screens show the section list beside the section; phones push a page per section
   (focus timer, habits, countdowns, stats, smart dates, reminders) → You're all set (an optional
   first task, added through quick add).
 - **OB-2** Choices apply as they are made. Skip setup closes it for good; Back returns a step (from
-  the sign-in form and the step after it, to the account choice). After finishing with reminders on,
+  the sign-in form and the step after it, to the account choice). Signing in to an account that already
+  exists closes the wizard (marked done): the account brings its own settings. Creating an account
+  carries on with the steps. After finishing with reminders on,
   the permissions sheet (RM-5) follows if something is missing. Phones show it full screen.
 - **OB-3** Settings → About → Setup wizard → Run again. Tests `onboarding_test`.
 

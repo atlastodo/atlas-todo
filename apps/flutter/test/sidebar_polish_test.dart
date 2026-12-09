@@ -1,0 +1,158 @@
+// N-1b (the title goes home), SY-U-1…2 (the sync badge and details), SY-A-13 (autofill),
+// SE-7b (a new install is empty) and OB-2 (signing in to an existing account ends the wizard).
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:atlas/core/quick_add.dart';
+import 'package:atlas/data/store.dart';
+import 'package:atlas/ui/nav.dart';
+import 'package:atlas/ui/screens/account.dart';
+import 'package:atlas/ui/shell.dart';
+import 'package:atlas_client/account.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/app.dart';
+
+AccountSession fakeSession() => AccountSession(
+  server: 'https://atlas.example.com',
+  userId: 'u1',
+  email: 'me@example.com',
+  displayName: '',
+  deviceId: 'd1',
+  accessToken: 'a',
+  refreshToken: 'r',
+  dek: Uint8List(32),
+  privateKey: Uint8List(32),
+  publicKey: null,
+);
+
+void main() {
+  Nav nav(WidgetTester tester) => Nav.of(tester.element(find.byType(Sidebar)));
+
+  testWidgets('the app title goes to the start view (N-1b)', (tester) async {
+    await pumpApp(tester);
+    nav(tester).go(const Destination(DestKind.inbox));
+    await settle(tester);
+    expect(nav(tester).current.kind, DestKind.inbox);
+    await tester.tap(find.byKey(const ValueKey('app-home')));
+    await settle(tester);
+    expect(nav(tester).current.kind, DestKind.today);
+  });
+
+  testWidgets(
+    'signed out: a "Local" badge whose details lead to an account (SY-U-1, SY-U-2)',
+    (tester) async {
+      await pumpApp(tester);
+      final badge = find.byKey(const ValueKey('sync-badge'));
+      expect(
+        find.descendant(of: badge, matching: find.text('Local')),
+        findsOneWidget,
+      );
+      await tester.tap(badge);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('sync-details')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sync-get-account')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('sync-details')), findsNothing);
+      expect(nav(tester).current.kind, DestKind.settings);
+    },
+  );
+
+  testWidgets('a collapsed sidebar keeps the dot, without the word (SY-U-1)', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      size: const Size(1000, 900),
+    ); // N-2b: starts collapsed
+    final badge = find.byKey(const ValueKey('sync-badge'));
+    expect(badge, findsOneWidget);
+    expect(
+      find.descendant(of: badge, matching: find.text('Local')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('signed in: account, server and waiting changes (SY-U-2)', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final account = AccountScope.maybeOf(tester.element(find.byType(Sidebar)))!;
+    account.server = 'https://atlas.example.com';
+    account.session = fakeSession();
+    account.notifyListeners();
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('sync-badge')));
+    await settle(tester);
+    expect(find.text('me@example.com'), findsOneWidget);
+    expect(find.text('https://atlas.example.com'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sync-now')), findsOneWidget);
+  });
+
+  testWidgets(
+    'the sign-in form is one autofill group, saved after sign-in (SY-A-13)',
+    (tester) async {
+      await pumpApp(tester);
+      nav(tester).go(const Destination(DestKind.settings));
+      await settle(tester);
+      final email = find.widgetWithText(TextField, 'Email');
+      await tester.scrollUntilVisible(
+        email,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      final field = tester.widget<TextField>(email);
+      expect(field.autofillHints, contains(AutofillHints.username));
+      final password = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Password'),
+      );
+      expect(password.autofillHints, isNotEmpty);
+      expect(
+        find.ancestor(of: email, matching: find.byType(AutofillGroup)),
+        findsOneWidget,
+      );
+      // Read-only, not disabled, while busy: a disabled field drops the browser's form.
+      final src = File('lib/ui/screens/account.dart').readAsStringSync();
+      expect(src, contains('TextInput.finishAutofillContext()'));
+    },
+  );
+
+  test('a new install starts empty (SE-7b)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = AppStore(
+      QuickAddLexicons.fromJson(
+        File('assets/quick_add_lexicons.json').readAsStringSync(),
+      ),
+    );
+    await store.load();
+    expect(store.firstRun, isTrue);
+    expect(store.tasks, isEmpty);
+    expect(store.projects, isEmpty);
+    expect(store.habits, isEmpty);
+  });
+
+  testWidgets(
+    'signing in to an existing account from the wizard closes it (OB-2)',
+    (tester) async {
+      final store = await pumpApp(tester, firstRun: true, empty: true);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('onboarding-signin')));
+      await settle(tester);
+      final account = AccountScope.maybeOf(
+        tester.element(find.byType(Sidebar)),
+      )!;
+      account.joinedExisting = true;
+      account.session = fakeSession();
+      account.notifyListeners();
+      await settle(tester);
+      expect(find.text('Make it yours'), findsNothing);
+      expect(find.byKey(const ValueKey('onboarding-next')), findsNothing);
+      expect(store.prefs.onboardingCompleted, isTrue);
+    },
+  );
+}

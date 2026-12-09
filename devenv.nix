@@ -1,6 +1,9 @@
 { pkgs, lib, config, inputs, ... }:
 
 let
+  # Flutter 3.50.2, as the flake's packages build with (spec N-13).
+  flutter = inputs.nixpkgs-flutter.legacyPackages.${pkgs.stdenv.hostPlatform.system}.flutter;
+
   # First lines of every script that needs the Android SDK, which is opt-in (see `android` below).
   requireAndroid = ''
     if [ -z "''${ANDROID_HOME:-}" ]; then
@@ -93,8 +96,8 @@ in
   env = {
     # The android module exports FLUTTER_ROOT/DART_ROOT empty unless its own Flutter integration
     # is on; Flutter's wrapper only defaults them when unset, so they name nixpkgs' Flutter.
-    FLUTTER_ROOT = lib.mkForce "${pkgs.flutter}";
-    DART_ROOT = lib.mkForce "${pkgs.flutter}/bin/cache/dart-sdk";
+    FLUTTER_ROOT = lib.mkForce "${flutter}";
+    DART_ROOT = lib.mkForce "${flutter}/bin/cache/dart-sdk";
   } // lib.optionalAttrs config.android.enable {
     # Gradle/JVM heap for native Android builds; mkForce replaces the android module's GRADLE_OPTS.
     GRADLE_OPTS = lib.mkForce "-Dorg.gradle.jvmargs=\"-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError\" -XX:MaxMetaspaceSize=1024m -Xmx4096m";

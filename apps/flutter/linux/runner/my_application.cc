@@ -11,6 +11,50 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// N-13: GTK 3 doesn't read the desktop's dark or light preference (the XDG portal's
+// org.freedesktop.appearance color-scheme: 1 prefers dark), so the title bar it draws under
+// Wayland would stay light. Read it once and follow its changes.
+static void apply_color_scheme(GVariant* value) {
+  if (value == nullptr || !g_variant_is_of_type(value, G_VARIANT_TYPE_UINT32)) return;
+  g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
+               g_variant_get_uint32(value) == 1, nullptr);
+}
+
+static void color_scheme_read_cb(GObject* proxy, GAsyncResult* result, gpointer) {
+  g_autoptr(GVariant) reply =
+      g_dbus_proxy_call_finish(G_DBUS_PROXY(proxy), result, nullptr);
+  if (reply == nullptr) return;
+  g_autoptr(GVariant) value = nullptr;
+  g_variant_get(reply, "(v)", &value);
+  apply_color_scheme(value);
+}
+
+static void portal_signal_cb(GDBusProxy*, gchar*, gchar* signal, GVariant* params,
+                             gpointer) {
+  if (g_strcmp0(signal, "SettingChanged") != 0) return;
+  const gchar* ns = nullptr;
+  const gchar* key = nullptr;
+  g_autoptr(GVariant) value = nullptr;
+  g_variant_get(params, "(&s&sv)", &ns, &key, &value);
+  if (g_strcmp0(ns, "org.freedesktop.appearance") == 0 &&
+      g_strcmp0(key, "color-scheme") == 0) {
+    apply_color_scheme(value);
+  }
+}
+
+static void follow_color_scheme() {
+  // Kept for the app's lifetime, to hear the changes.
+  GDBusProxy* portal = g_dbus_proxy_new_for_bus_sync(
+      G_BUS_TYPE_SESSION, G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES, nullptr,
+      "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+      "org.freedesktop.portal.Settings", nullptr, nullptr);
+  if (portal == nullptr) return;
+  g_signal_connect(portal, "g-signal", G_CALLBACK(portal_signal_cb), nullptr);
+  g_dbus_proxy_call(portal, "ReadOne",
+                    g_variant_new("(ss)", "org.freedesktop.appearance", "color-scheme"),
+                    G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, color_scheme_read_cb, nullptr);
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -34,6 +78,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
   gtk_window_set_title(window, "Atlas Todo");
+  follow_color_scheme();
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

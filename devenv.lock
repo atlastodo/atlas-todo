@@ -2,7 +2,8 @@
   "nodes": {
     "atlas-todo": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "nixpkgs-flutter": "nixpkgs-flutter"
       },
       "locked": {
         "path": ".",
@@ -17,11 +18,11 @@
     "devenv": {
       "locked": {
         "dir": "src/modules",
-        "lastModified": 1796657881,
-        "narHash": "sha256-TjroG6gYiQck2cMiDCldPdFniM4N3mDmFA6Is2wuc08=",
+        "lastModified": 1796760515,
+        "narHash": "sha256-0oieTMDSXX2PMUDqaLJUK81+pwHOn9GfcYHRm1cshEU=",
         "owner": "cachix",
         "repo": "devenv",
-        "rev": "10658d8afa3234de288337fe67a970f347ca178e",
+        "rev": "f8f65b8fd3e0a493a8071b495d72dae2ffedefc9",
         "type": "github"
       },
       "original": {
@@ -47,6 +48,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-flutter": {
+      "locked": {
+        "lastModified": 1796746289,
+        "narHash": "sha256-M4nfhnUM7MQBDeZiMqLYaPv+AM8KqsBbsnuh3269Ja0=",
+        "owner": "Henry-Hiles",
+        "repo": "nixpkgs",
+        "rev": "03eb0ffef169cc27621bf33942b83356592a5727",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Henry-Hiles",
+        "repo": "nixpkgs",
+        "rev": "03eb0ffef169cc27621bf33942b83356592a5727",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "atlas-todo": "atlas-todo",
@@ -54,6 +71,10 @@
         "nixpkgs": [
           "atlas-todo",
           "nixpkgs"
+        ],
+        "nixpkgs-flutter": [
+          "atlas-todo",
+          "nixpkgs-flutter"
         ]
       }
     }

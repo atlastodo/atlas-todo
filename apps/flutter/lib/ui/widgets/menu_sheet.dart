@@ -1,6 +1,8 @@
 // N-3b: the phone's Menu tab, after atlas-todo's MenuSheet: an 85%-height bottom sheet with large
 // rows in groups. A long press on a project or filter opens its actions.
 
+import 'sync_badge.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
@@ -124,6 +126,11 @@ class _MenuSheet extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        // SY-U-1: the sync badge, under the title.
+        const Padding(
+          padding: EdgeInsets.fromLTRB(10, 0, 12, 4),
+          child: Align(alignment: Alignment.centerLeft, child: SyncBadge()),
         ),
         head(tr('Smart lists')),
         row(Icons.search, tr('Search'), const Destination(DestKind.search)),

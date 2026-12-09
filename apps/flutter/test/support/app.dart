@@ -6,6 +6,7 @@ import 'package:atlas/core/quick_add.dart';
 import 'package:atlas/core/strings.dart';
 import 'package:atlas/data/attachments.dart';
 import 'package:atlas/data/blob_cache.dart';
+import 'package:atlas/data/seed.dart';
 import 'package:atlas/data/store.dart';
 import 'package:atlas/main.dart';
 import 'package:atlas/sync/account_controller.dart';
@@ -33,11 +34,14 @@ Future<AppStore> pumpApp(
       File('assets/quick_add_lexicons.json').readAsStringSync(),
     ),
   );
+  // SE-7b: a new install is empty; the tests work on the sample data unless asked otherwise.
+  // Seeded before load, which takes what is there as the history's starting point.
+  if (!empty) seedDemo(store);
   await tester.runAsync(store.load);
   store.firstRun = firstRun; // no setup wizard over the tests, unless asked
   Strings.use('en', const {}); // English, whatever an earlier test switched to
   store.attachmentService = AttachmentService(MemoryBlobCache());
-  if (empty) store.clearAll();
+
   final account = AccountController(store);
   await tester.runAsync(account.load);
   await tester.pumpWidget(
