@@ -880,7 +880,7 @@ class AppStore extends ChangeNotifier {
     filters = [];
     habits = [];
     checkins = [];
-    changed();
+    changed(newStep: true); // DT-4: undone alone
   }
 
   // ─── Lookups ──────────────────────────────────────────────────────────────

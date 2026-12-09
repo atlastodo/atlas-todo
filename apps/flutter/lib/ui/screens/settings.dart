@@ -801,17 +801,7 @@ class _SectionBody extends StatelessWidget {
             tr('Start empty'),
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: c.danger),
-              onPressed: () async {
-                if (await confirm(
-                  context,
-                  title: tr('Delete everything?'),
-                  message: tr(
-                    'All tasks, projects, habits and filters on this device are deleted.',
-                  ),
-                )) {
-                  store.clearAll();
-                }
-              },
+              onPressed: () => _deleteAll(context),
               child: Text(tr('Delete all')),
             ),
           ),
@@ -856,21 +846,22 @@ class _SectionBody extends StatelessWidget {
   }
 
   /// DT-1/DT-2: the export, after the account password when signed in (the file is plaintext).
-  Future<void> _export(BuildContext context) async {
+  /// DT-1: true once the export is saved (or shown for copying where there is no save dialog).
+  Future<bool> _export(BuildContext context) async {
     final store = context.readStore;
     final account = AccountScope.maybeOf(context);
     if (account != null && account.signedIn) {
       final ok = await _checkPassword(context, account);
-      if (!ok || !context.mounted) return;
+      if (!ok || !context.mounted) return false;
     }
     final json = serializeBundle(exportBundle(store));
     final name = bundleFilename(store.now);
     if (await fileIo.saveText(name, json)) {
       if (context.mounted) toast(context, 'Exported to $name');
-      return;
+      return true;
     }
-    if (!context.mounted) return;
-    await showDialog(
+    if (!context.mounted) return false;
+    final copied = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const ValueKey('export-dialog'),
@@ -893,7 +884,7 @@ class _SectionBody extends StatelessWidget {
           FilledButton.icon(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: json));
-              Navigator.pop(ctx);
+              Navigator.pop(ctx, true);
               toast(context, tr('Copied the export to the clipboard'));
             },
             icon: const Icon(Icons.copy, size: 18),
@@ -902,6 +893,7 @@ class _SectionBody extends StatelessWidget {
         ],
       ),
     );
+    return copied ?? false;
   }
 
   Future<bool> _checkPassword(
@@ -931,6 +923,37 @@ class _SectionBody extends StatelessWidget {
         return false;
       }
     }
+  }
+
+  /// DT-4: Delete all, behind what it deletes and where, an export first and typing DELETE.
+  Future<void> _deleteAll(BuildContext context) async {
+    final store = context.readStore;
+    final account = AccountScope.maybeOf(context);
+    final everywhere = account != null && account.signedIn;
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DeleteAllDialog(
+        tasks: store.tasks.length,
+        projects: store.projects.length,
+        habits: store.habits.length,
+        everywhere: everywhere,
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice && !await _export(context)) {
+      if (context.mounted) {
+        toast(context, tr('Nothing was deleted: the export was not saved'));
+      }
+      return;
+    }
+    await store.clearAll();
+    if (!context.mounted) return;
+    toast(
+      context,
+      tr('Deleted everything'),
+      action: tr('Undo'),
+      onAction: store.undo,
+    );
   }
 
   /// DT-3: a file (or pasted text where files cannot be opened), merged in with Undo.
@@ -1154,4 +1177,90 @@ class AppVersion extends StatelessWidget {
       );
     },
   );
+}
+
+/// DT-4: what Delete all removes and where; pops true (export first), false (no export) or null.
+class _DeleteAllDialog extends StatefulWidget {
+  const _DeleteAllDialog({
+    required this.tasks,
+    required this.projects,
+    required this.habits,
+    required this.everywhere,
+  });
+  final int tasks, projects, habits;
+  final bool everywhere;
+
+  @override
+  State<_DeleteAllDialog> createState() => _DeleteAllDialogState();
+}
+
+class _DeleteAllDialogState extends State<_DeleteAllDialog> {
+  final _typed = TextEditingController();
+  var _exportFirst = true;
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final armed = _typed.text.trim() == 'DELETE';
+    String n(int k, String one) => k == 1 ? '1 $one' : '$k ${one}s';
+    final what =
+        '${n(widget.tasks, 'task')}, ${n(widget.projects, 'project')} and '
+        '${n(widget.habits, 'habit')}';
+    return AlertDialog(
+      key: const ValueKey('delete-all-dialog'),
+      title: Text(tr('Delete everything?')),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.everywhere
+                  ? '$what are deleted on every device signed in to your account, and on the '
+                        'server, through sync.'
+                  : '$what are deleted on this device.',
+            ),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              key: const ValueKey('delete-all-export'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _exportFirst,
+              onChanged: (v) => setState(() => _exportFirst = v ?? true),
+              title: Text(tr('Save an export first')),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('delete-all-confirm'),
+              controller: _typed,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: tr('Type DELETE to confirm'),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(
+          key: const ValueKey('delete-all-go'),
+          style: FilledButton.styleFrom(backgroundColor: c.danger),
+          onPressed: armed ? () => Navigator.pop(context, _exportFirst) : null,
+          child: Text(tr('Delete all')),
+        ),
+      ],
+    );
+  }
 }

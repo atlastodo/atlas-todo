@@ -444,16 +444,14 @@ class _SignedIn extends StatelessWidget {
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: c.danger),
               onPressed: () async {
-                if (await confirm(
-                  context,
-                  title: tr('Sign out?'),
-                  message: tr(
-                    'Your tasks stay on this device but stop syncing.',
-                  ),
-                  action: tr('Sign out'),
-                )) {
-                  await account.signOut();
-                }
+                final remove = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => const _SignOutDialog(),
+                );
+                if (remove == null) return;
+                // SY-A-4: syncing stops first, so clearing deletes nothing elsewhere.
+                await account.signOut();
+                if (remove) await account.store.clearAll();
               },
               child: Text(tr('Sign out')),
             ),
@@ -707,5 +705,61 @@ Future<void> _changePassword(
         );
       },
     ),
+  );
+}
+
+/// SY-A-4: sign out, removing this account's data from the device unless unticked. Pops whether
+/// to remove it, or null when cancelled.
+class _SignOutDialog extends StatefulWidget {
+  const _SignOutDialog();
+
+  @override
+  State<_SignOutDialog> createState() => _SignOutDialogState();
+}
+
+class _SignOutDialogState extends State<_SignOutDialog> {
+  var _remove = true;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const ValueKey('sign-out-dialog'),
+    title: Text(tr('Sign out?')),
+    content: SizedBox(
+      width: 400,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _remove
+                ? tr(
+                    'Syncing stops and your tasks are removed from this device. They stay in your account and on your other devices.',
+                  )
+                : tr('Syncing stops; your tasks stay on this device.'),
+          ),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            key: const ValueKey('sign-out-remove'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _remove,
+            onChanged: (v) => setState(() => _remove = v ?? true),
+            title: Text(tr("Remove this account's data from this device")),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('Cancel')),
+      ),
+      FilledButton(
+        key: const ValueKey('sign-out-go'),
+        style: FilledButton.styleFrom(backgroundColor: context.c.danger),
+        onPressed: () => Navigator.pop(context, _remove),
+        child: Text(tr('Sign out')),
+      ),
+    ],
   );
 }

@@ -8,6 +8,7 @@ import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'sidebar_polish_test.dart' show fakeSession;
 import 'support/app.dart';
 
 Future<void> openAccount(WidgetTester tester) async {
@@ -76,6 +77,43 @@ void main() {
       expect(find.widgetWithText(TextField, 'Recovery phrase'), findsNothing);
     },
   );
+
+  for (final remove in [true, false]) {
+    testWidgets(
+      'SY-A-4: signing out ${remove ? 'removes' : 'keeps'} the data on this device',
+      (tester) async {
+        final store = await pumpApp(tester);
+        final account = AccountScope.maybeOf(
+          tester.element(find.byType(Sidebar)),
+        )!;
+        account.session = fakeSession();
+        account.notifyListeners();
+        await settle(tester);
+        final before = store.tasks.length;
+        expect(before, greaterThan(0));
+        await openAccount(tester);
+        await tester.ensureVisible(
+          find.widgetWithText(OutlinedButton, 'Sign out'),
+        );
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Sign out'));
+        await settle(tester);
+        final box = find.byKey(const ValueKey('sign-out-remove'));
+        expect(tester.widget<CheckboxListTile>(box).value, isTrue);
+        if (!remove) {
+          await tester.tap(box);
+          await tester.pump();
+        }
+        await tester.tap(find.byKey(const ValueKey('sign-out-go')));
+        // Signing out forgets the synced state on disk: real I/O, outside the fake clock.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
+        );
+        await settle(tester);
+        expect(account.signedIn, isFalse);
+        expect(store.tasks.length, remove ? 0 : before);
+      },
+    );
+  }
 
   testWidgets('SY-A-4: signed out, the sidebar says the data is local', (
     tester,

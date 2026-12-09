@@ -64,6 +64,16 @@ screens show the section list beside the section; phones push a page per section
   the page itself, so opening files works under the server's CSP (N-14: no `blob:` in
   `connect-src`). Checked in a browser under that CSP (manual).
 
+- **DT-4** Settings → Data → Start empty → Delete all is guarded, since nothing else in the app
+  removes so much at once:
+  - the dialog says what goes (how many tasks, projects and habits) and where: signed in, on every
+    device signed in to the account and on the server, through sync; otherwise on this device;
+  - "Save an export first" is on by default, and the deletion goes ahead only once that export is
+    saved (DT-1, with DT-2's password when signed in); cancelling it cancels the deletion;
+  - Delete stays disabled until DELETE is typed;
+  - afterwards a toast offers Undo, which brings everything back (on every device, signed in).
+  Test: `transfer_test`.
+
 ## Import from other apps
 
 - **IM-1** Settings → Data → From another app → Todoist… takes one project's CSV export or the

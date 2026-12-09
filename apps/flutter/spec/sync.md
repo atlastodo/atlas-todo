@@ -80,7 +80,11 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
 - **SY-A-3** Requests carry `x-atlas-sync-protocol: 7`; a 426 means the app is too old. An expired
   access token is rotated once with the refresh token; a refused refresh ends the session.
 - **SY-A-4** The session (tokens and opened keys) persists on the device, so the app opens unlocked.
-  Signing out ends it on the server and forgets the keys and the synced state. Local data stays.
+  Signing out ends it on the server and forgets the keys and the synced state. The sign-out dialog
+  has "Remove this account's data from this device", on by default: then the tasks, projects,
+  habits and the rest are cleared from this device once syncing has stopped, so nothing is deleted
+  on the server or on other devices. Off, the data stays on the device and stops syncing. Test:
+  `account_ui_test`.
 - **SY-A-5** The server is configurable (Settings → Account): a self-hosted server's URL.
 - **SY-A-6** Forgot password: the recovery phrase opens the account's recovery-wrapped keys, answers
   the server's challenge, and re-wraps the keys under a new password; the root key comes back from

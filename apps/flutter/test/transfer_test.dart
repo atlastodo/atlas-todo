@@ -197,4 +197,75 @@ void main() {
     expect(store.tasks.map((t) => t.title), ['Water plants']);
     await tester.pump(const Duration(seconds: 15));
   });
+
+  Future<AppStore> openData(WidgetTester tester) async {
+    final store = await pumpApp(tester, empty: true);
+    store.addTask(title: 'Water plants');
+    Nav.of(tester.element(find.byType(PageHeader).first))
+        .go(const Destination(DestKind.settings));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(ListTile, 'Data'));
+    await settle(tester);
+    await tester.tap(find.text('Delete all'));
+    await settle(tester);
+    return store;
+  }
+
+  final go = find.byKey(const ValueKey('delete-all-go'));
+  bool armed(WidgetTester tester) =>
+      tester.widget<FilledButton>(go).onPressed != null;
+
+  testWidgets(
+    'DT-4: Delete all saves an export first, needs DELETE typed, and undoes',
+    (tester) async {
+      final files = FakeFiles();
+      fileIo = files;
+      addTearDown(() => fileIo = const FileIo());
+      final store = await openData(tester);
+      expect(find.textContaining('1 task, '), findsOneWidget);
+      expect(armed(tester), isFalse);
+      await tester.enterText(
+        find.byKey(const ValueKey('delete-all-confirm')),
+        'delete',
+      );
+      await tester.pump();
+      expect(armed(tester), isFalse);
+      await tester.enterText(
+        find.byKey(const ValueKey('delete-all-confirm')),
+        'DELETE',
+      );
+      await tester.pump();
+      await tester.tap(go);
+      await settle(tester);
+      expect(files.saved, contains('Water plants'));
+      expect(store.tasks, isEmpty);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(store.tasks.map((t) => t.title), ['Water plants']);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets('DT-4: an export that is not saved deletes nothing', (
+    tester,
+  ) async {
+    final files = FakeFiles()..canSave = false;
+    fileIo = files;
+    addTearDown(() => fileIo = const FileIo());
+    final store = await openData(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('delete-all-confirm')),
+      'DELETE',
+    );
+    await tester.pump();
+    await tester.tap(go);
+    await settle(tester);
+    // No save dialog here: the export is shown for copying; closing it is not saving it.
+    await tester.tap(find.text('Close'));
+    await settle(tester);
+    expect(store.tasks.map((t) => t.title), ['Water plants']);
+    await tester.pump(const Duration(seconds: 15));
+  });
 }
