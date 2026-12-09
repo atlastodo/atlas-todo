@@ -1,4 +1,5 @@
-// N-3a: the compact layout starts under 900 px on Android and the web, under 600 in the desktop app.
+// N-3a: the compact layout starts under 900 px on phones and tablets, under 600 on a computer (the
+// desktop app, or the web in a desktop browser: Flutter reports the browser's OS).
 
 import 'package:atlas/ui/shell.dart';
 import 'package:atlas/ui/widgets/sheet.dart';
@@ -30,10 +31,16 @@ void main() {
     expect(await phoneAt(tester, 900), isFalse);
   });
 
-  testWidgets(
-    'the desktop app keeps the sidebar down to 600 (a tiled window)',
-    (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+  // The desktop app, and the web in a desktop browser (Flutter reports the browser's OS).
+  for (final os in [
+    TargetPlatform.linux,
+    TargetPlatform.macOS,
+    TargetPlatform.windows,
+  ]) {
+    testWidgets('a computer ($os) keeps the sidebar down to 600', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = os;
       try {
         expect(await phoneAt(tester, 850), isFalse);
         expect(await phoneAt(tester, 600), isFalse);
@@ -41,8 +48,17 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
-    },
-  );
+    });
+  }
+
+  testWidgets('iOS turns compact under 900, as Android does', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      expect(await phoneAt(tester, 899), isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   double sidebarWidth(WidgetTester tester) =>
       tester.getSize(find.byType(Sidebar)).width;

@@ -11,9 +11,10 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 - **N-2b** In a narrow window (under 1200 logical px, as when tiled or half-screen) the sidebar starts
   collapsed to icons, to give the list the room. Its toggle still opens it there, for this session,
   without changing the saved choice that wide windows use. Test: `layout_width_test`.
-- **N-3a** "Phone" below means the compact layout: on the web and on Android under 900 logical px
-  of width, in the desktop app under 600 (a tiled or half-screen window keeps the sidebar; only a
-  very thin one turns compact). Every width decision goes through `isPhone`
+- **N-3a** "Phone" below means the compact layout: on a phone or tablet (Android, iOS, the web in
+  their browsers) under 900 logical px of width; on a computer (the desktop app, and the web in a
+  Linux, macOS or Windows browser) under 600, so a tiled, half-screen or narrow browser window keeps
+  the sidebar and only a very thin one turns compact. Every width decision goes through `isPhone`
   (`lib/ui/widgets/sheet.dart`). Test: `layout_width_test`.
 - **N-3** Phones: a bottom tab bar **Inbox · Today · Upcoming · Menu**. Menu opens an 85%-height
   bottom sheet (N-3b) with Undo/Redo and large rows grouped as Smart lists, Favorites, Views & tools,

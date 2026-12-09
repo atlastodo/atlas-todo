@@ -224,16 +224,16 @@ class _SheetPullState extends State<SheetPull>
 }
 
 /// The narrow layout (N-3): bottom tabs, sheets instead of menus and dialogs.
-/// N-3a: the compact (phone) layout. The desktop app keeps the sidebar down to 600 px, so a tiled
-/// window stays a desktop window; the web and Android turn compact under 900.
+/// N-3a: the compact (phone) layout. On a computer (the desktop app, or the web in a desktop
+/// browser, whose OS is [defaultTargetPlatform]) it starts under 600 px, so a tiled or narrow window
+/// keeps the sidebar; on phones and tablets under 900.
 bool isPhone(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < (_desktopApp ? 600 : 900);
+    MediaQuery.sizeOf(context).width < (_computer ? 600 : 900);
 
-bool get _desktopApp =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.linux ||
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.windows);
+bool get _computer =>
+    defaultTargetPlatform == TargetPlatform.linux ||
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.windows;
 
 /// One row of [showActionSheet].
 class SheetAction<T> {
