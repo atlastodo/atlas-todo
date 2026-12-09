@@ -15,7 +15,7 @@ import 'sheet.dart';
 
 Future<void> showPlanDay(BuildContext context) =>
     openOnce(context, 'plan-day', () {
-      final wide = MediaQuery.sizeOf(context).width >= 900;
+      final wide = !isPhone(context);
       if (wide) {
         return showDialog(
           context: context,

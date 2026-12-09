@@ -3,6 +3,8 @@
 // mode", then tap a day or an hour slot) on every platform, and by dragging with a mouse on wide
 // screens. Layout maths is lib/core/calendar.dart.
 
+import '../widgets/sheet.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -522,7 +524,7 @@ class _Chip extends StatelessWidget {
         child: MouseRegion(cursor: SystemMouseCursors.click, child: chip()),
       ),
     );
-    if (!draggable || MediaQuery.sizeOf(context).width < 900) return tappable;
+    if (!draggable || isPhone(context)) return tappable;
     return Draggable<Task>(
       data: t,
       feedback: Material(
@@ -929,7 +931,7 @@ class _Block extends StatelessWidget {
         child: MouseRegion(cursor: SystemMouseCursors.click, child: block()),
       ),
     );
-    if (MediaQuery.sizeOf(context).width < 900) return tappable;
+    if (isPhone(context)) return tappable;
     return Draggable<Task>(
       data: t,
       feedback: Material(

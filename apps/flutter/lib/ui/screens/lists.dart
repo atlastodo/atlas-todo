@@ -134,7 +134,7 @@ class ViewOptionsButton extends StatelessWidget {
       child: Caps(label, color: c.faint),
     );
     // L-G-3: phones get a bottom sheet with large rows instead of the dropdown.
-    if (MediaQuery.sizeOf(context).width < 900) {
+    if (isPhone(context)) {
       return IconButton(
         tooltip: tr('View options'),
         icon: Icon(Icons.tune, size: 20, color: c.muted),
@@ -221,7 +221,7 @@ class ListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = !isPhone(context);
     final sel = SelectionScope.of(context);
     if (sel != null && selectable != null) {
       sel.visible = [for (final t in selectable!) t.id];

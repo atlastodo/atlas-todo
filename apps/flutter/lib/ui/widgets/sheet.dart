@@ -2,6 +2,8 @@
 // still parts, and scrolling content once it is at its top all drag the sheet the same way, one to
 // one with the finger. As atlas-todo's useSheetDismiss and SheetScroll.
 
+import 'package:flutter/foundation.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -222,7 +224,16 @@ class _SheetPullState extends State<SheetPull>
 }
 
 /// The narrow layout (N-3): bottom tabs, sheets instead of menus and dialogs.
-bool isPhone(BuildContext context) => MediaQuery.sizeOf(context).width < 900;
+/// N-3a: the compact (phone) layout. The desktop app keeps the sidebar down to 600 px, so a tiled
+/// window stays a desktop window; the web and Android turn compact under 900.
+bool isPhone(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < (_desktopApp ? 600 : 900);
+
+bool get _desktopApp =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows);
 
 /// One row of [showActionSheet].
 class SheetAction<T> {

@@ -29,7 +29,7 @@ Future<void> showCompose(
   String? labelId,
   int? defaultDue,
 }) => openOnce(context, 'compose', () {
-  final wide = MediaQuery.sizeOf(context).width >= 900;
+  final wide = !isPhone(context);
   Widget body(BuildContext ctx) => Padding(
     padding: EdgeInsets.fromLTRB(
       16,

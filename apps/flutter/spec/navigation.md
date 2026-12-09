@@ -8,6 +8,13 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   then Projects, Calendar, Filters, Habits, Stats; then favourite projects; then Completed. Counts on the right
   for Today (overdue in red) and Inbox.
 - **N-2** The sidebar collapses to icons.
+- **N-2b** In a narrow window (under 1200 logical px, as when tiled or half-screen) the sidebar starts
+  collapsed to icons, to give the list the room. Its toggle still opens it there, for this session,
+  without changing the saved choice that wide windows use. Test: `layout_width_test`.
+- **N-3a** "Phone" below means the compact layout: on the web and on Android under 900 logical px
+  of width, in the desktop app under 600 (a tiled or half-screen window keeps the sidebar; only a
+  very thin one turns compact). Every width decision goes through `isPhone`
+  (`lib/ui/widgets/sheet.dart`). Test: `layout_width_test`.
 - **N-3** Phones: a bottom tab bar **Inbox · Today · Upcoming · Menu**. Menu opens an 85%-height
   bottom sheet (N-3b) with Undo/Redo and large rows grouped as Smart lists, Favorites, Views & tools,
   Projects, Filters, History & trash and Settings; a row goes there and closes the sheet. A long
@@ -70,4 +77,19 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   white globe as Android's notification icon tinted `#6366F1`, and the Linux desktop entry. The
   sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
 
-Checklist: ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+- **N-13** The Linux app works under any compositor: tiled or floating, at fractional scales,
+  resizable and responsive from its first frame, with the title bar the desktop draws (so it
+  follows the system's dark or light theme). Flutter's GTK embedder deadlocks under Wayland when
+  the compositor resizes the window (seen on COSMIC: its raster thread stuck in Mesa's
+  `eglSwapBuffers`, GTK's main thread waiting on it), so the app runs through XWayland
+  (`GDK_BACKEND=x11,wayland`, set in `linux/runner/main.cc` over the session's own value, which is
+  often `wayland,x11`), keeping Wayland only where there is no X server; `ATLAS_DESKTOP_WAYLAND=1`
+  keeps Wayland, to test it.
+
+- **N-14** The web app loads everything from its own origin and runs under the server's
+  Content-Security-Policy (`script-src 'self' 'wasm-unsafe-eval'`, set by atlas-server): no inline
+  scripts in `web/index.html`, and no CDN: CanvasKit is served with the app (`canvasKitBaseUrl` in
+  `web/flutter_bootstrap.js`, and builds use `--no-web-resources-cdn`) rather than fetched from
+  Google. A page that breaks either shows nothing.
+
+Checklist: ✅ N-2b (`layout_width_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

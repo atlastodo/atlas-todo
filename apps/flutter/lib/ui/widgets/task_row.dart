@@ -411,7 +411,7 @@ Future<void> showTaskMenu(
   final options = quickScheduleOptions(store.now);
   Haptics.impact();
   // T-M-2: phones get the same actions as a bottom action sheet with large rows.
-  final v = MediaQuery.sizeOf(context).width < 900
+  final v = isPhone(context)
       ? await _taskActionSheet(context, t, selection != null)
       : await showMenu<String>(
           context: context,

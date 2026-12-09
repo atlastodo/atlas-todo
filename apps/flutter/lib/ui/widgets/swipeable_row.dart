@@ -1,6 +1,8 @@
 // A row that reveals a quick action on a horizontal swipe (spec/tasks.md T-SW-1…6), after
 // apps/mobile/src/ui/SwipeableRow.tsx. The thresholds and axis lock come from lib/core/swipe.dart.
 
+import 'sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/swipe.dart';
@@ -79,7 +81,7 @@ class _SwipeableRowState extends State<SwipeableRow>
   }
 
   void _onStart(DragStartDetails d) {
-    final narrow = MediaQuery.sizeOf(context).width < 900;
+    final narrow = isPhone(context);
     _start = narrow && d.globalPosition.dx < _edgeGuard
         ? null
         : d.globalPosition;
