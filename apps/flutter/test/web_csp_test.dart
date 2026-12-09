@@ -37,4 +37,26 @@ void main() {
       contains('--no-web-resources-cdn'),
     );
   });
+
+  test('every web build serves the fallback fonts itself, not Google', () {
+    expect(
+      File('web/flutter_bootstrap.js').readAsStringSync(),
+      contains('fontFallbackBaseUrl: "fonts/fallback/"'),
+    );
+    expect(
+      File('tool/release.sh').readAsStringSync(),
+      contains('fallback_fonts.sh" "\$sdk" build/web/fonts/fallback'),
+    );
+    final nix = File('../../nix/packages/flutter-app.nix').readAsStringSync();
+    expect(nix, contains(r'cp -r ${fallbackFonts}/. $out/fonts/fallback/'));
+    // Their licence (SIL OFL) travels with them.
+    expect(
+      File('web/fonts/fallback/OFL.txt').readAsStringSync(),
+      contains('SIL Open Font License'),
+    );
+    expect(
+      File('tool/fallback_fonts.sh').readAsStringSync(),
+      contains('font_fallback_data.dart'),
+    );
+  });
 }

@@ -56,6 +56,9 @@ case "$target" in
   web)
     # N-14: CanvasKit from this build, not Google's CDN (the server's CSP allows only itself).
     flutter build web --release --base-href / --no-web-resources-cdn "${defines[@]}"
+    # N-14: the fallback fonts from this build too, not Google's font CDN.
+    sdk="${FLUTTER_ROOT:-$(cd "$(dirname "$(readlink -f "$(command -v flutter)")")/.." && pwd)}"
+    bash "$app/tool/fallback_fonts.sh" "$sdk" build/web/fonts/fallback
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
     cp -r build/web "$stage/atlas-todo-web-$version"

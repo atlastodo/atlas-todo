@@ -93,6 +93,10 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   Content-Security-Policy (`script-src 'self' 'wasm-unsafe-eval'`, set by atlas-server): no inline
   scripts in `web/index.html`, and no CDN: CanvasKit is served with the app (`canvasKitBaseUrl` in
   `web/flutter_bootstrap.js`, and builds use `--no-web-resources-cdn`) rather than fetched from
-  Google. A page that breaks either shows nothing.
+  Google. A page that breaks either shows nothing. Nor do fonts come from Google: the fallback
+  fonts the engine loads for text Inter lacks (emoji, symbols, Chinese, Japanese, Korean and other
+  scripts) are served with the app under `fonts/fallback/` (`fontFallbackBaseUrl`), fetched at
+  build time by `tool/fallback_fonts.sh` from the list in the Flutter SDK, so a user's text never
+  reaches a third party.
 
 Checklist: ✅ N-2b (`layout_width_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
