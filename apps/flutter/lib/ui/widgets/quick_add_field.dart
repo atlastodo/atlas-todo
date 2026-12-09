@@ -295,7 +295,16 @@ class _QuickAddFieldState extends State<QuickAddField> {
     _ctrl.addListener(_reparse);
     _ctrl.addListener(_suggest);
     _focus.addListener(() => setState(() {}));
-    if (!widget.dense && widget.parentId == null) {
+    // `autofocus` only takes focus when nothing else in the scope has it, and the screen's own
+    // shortcuts usually do: a field opened from a row (QA-15) takes it outright, so typing goes
+    // straight in and its compose bar shows.
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
+    // A screen's own field (N-7); one opened from a row (QA-15) closes again, so it isn't.
+    if (!widget.dense && widget.parentId == null && widget.onClose == null) {
       QuickAddField._screenFields.add(this);
     }
   }
@@ -1007,7 +1016,9 @@ class _InlineAddTaskState extends State<InlineAddTask> {
           parentId: widget.parentId,
           defaultDue: widget.defaultDue,
           autofocus: true,
-          dense: true,
+          // QA-15: a project, section or column gets the full field, as at the top of Today; a
+          // subtask the compact one.
+          dense: widget.parentId != null,
           onClose: () => setState(() => _open = false),
         ),
       );
@@ -1017,9 +1028,9 @@ class _InlineAddTaskState extends State<InlineAddTask> {
       builder: (_, h) => GestureDetector(
         key: const ValueKey('inline-add'),
         behavior: HitTestBehavior.opaque, // the whole row, not just its words
-        // QA-15: a project, section or column adds through quick add (a sheet on phones, a dialog
-        // on wide screens), with this place's defaults; a subtask does on phones.
-        onTap: () => isPhone(context) || widget.parentId == null
+        // QA-15: phones add through the compose sheet, with this place's defaults; wide screens
+        // open the field in place.
+        onTap: () => isPhone(context)
             ? showCompose(
                 context,
                 projectId: widget.projectId,

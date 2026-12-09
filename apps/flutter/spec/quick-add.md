@@ -44,10 +44,12 @@ Phones (narrow layout, < 900 px, N-3):
   project" typed in place), Labels (tap to toggle, and a "New label" typed in place) and Repeat
   (the presets and the RP-1 editor: every N, weekdays, after completion). Wide screens keep their
   menus and dialogs.
-- **QA-15** "+ Add task" in a project's list, a section or a board column opens quick add (the
-  compose sheet on phones, the compose dialog on wide screens, web and desktop alike) with that
-  project and section preset, instead of an inline field. "Add a subtask" in a task's detail does
-  the same on phones, with the parent preset; wide screens keep its inline field.
+- **QA-15** "+ Add task" in a project's list, a section or a board column opens quick add with that
+  project and section preset: on phones the compose sheet; on wide screens (web and desktop) the
+  full quick add field in place, expanding down from the row with its compose bar and send button,
+  as the quick add at the top of Today does (Esc or ✕ closes it). "Add a subtask" in a task's
+  detail opens the compose sheet on phones, with the parent preset; wide screens keep its compact
+  inline field.
 
 - **QA-16** The compose sheet looks like atlas-todo's (`KeyboardPinnedTaskAdd.tsx`, `QuickAdd.tsx`
   with `isModal`): a card with rounded top corners over a dimmed backdrop, a grab handle, the title

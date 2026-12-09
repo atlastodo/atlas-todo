@@ -2,6 +2,7 @@
 // (T-R-7), search as a sheet (N-9), no keyboard hints (N-10), nothing opens twice (N-11) and
 // routine members (H-16).
 
+import 'package:atlas/ui/widgets/quick_add_field.dart';
 import 'package:atlas/core/zoned_time.dart';
 import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/palette.dart';
@@ -51,7 +52,7 @@ void main() {
   );
 
   testWidgets(
-    '"Add task" in a project opens the compose dialog on wide screens too (QA-15)',
+    '"Add task" in a project expands quick add in place on wide screens (QA-15)',
     (tester) async {
       final store = await pumpApp(tester); // desktop and web size
       final web = store.activeProjects.firstWhere(
@@ -66,17 +67,22 @@ void main() {
       await settle(tester);
       await tester.tap(add);
       await settle(tester);
-      final dialog = find.byType(Dialog);
-      expect(dialog, findsOneWidget);
+      expect(find.byType(Dialog), findsNothing);
+      final field = find.ancestor(
+        of: find.byKey(const ValueKey('quick-add-send')),
+        matching: find.byType(QuickAddField),
+      );
+      expect(field, findsOneWidget);
+      expect(tester.widget<QuickAddField>(field).dense, isFalse);
       final project = tester.widget<InputChip>(
         find.descendant(
-          of: dialog,
+          of: field,
           matching: find.byKey(const ValueKey('compose-project')),
         ),
       );
       expect(project.selected, isTrue);
       await tester.enterText(
-        find.descendant(of: dialog, matching: find.byType(TextField)).first,
+        find.descendant(of: field, matching: find.byType(TextField)).first,
         'Pick a font',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
