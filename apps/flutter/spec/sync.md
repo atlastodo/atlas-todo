@@ -142,6 +142,10 @@ Checklist: ✅ SY-U-1…2 (`sidebar_polish_test`)
 - **SY-S-4** Offline, changes queue and go out with their original stamps when the server is back.
 - **SY-S-5** When a pull changes what the app shows, the app's data is rebuilt from the merged state;
   the undo history restarts (undoing past another device's change would revert it there too).
+- **SY-S-5b** An entity can arrive in part (an upload cut off between batches). The app fills the
+  fields it has not received with defaults to show it, but never sends those defaults as its own
+  edits: the baseline after a rebuild is what the app holds, so only real edits are pushed and the
+  fields still on their way win when they arrive. Test: `sync_engine_test`.
 - **SY-S-6** A sync runs shortly after each change, on start, every minute, and whenever the server
   says something changed (the realtime socket).
 - **SY-S-7** The first sync of a device that signed in to an account with data takes the account's
@@ -165,7 +169,7 @@ Checklist: ✅ SY-U-1…2 (`sidebar_polish_test`)
   of device nodes (the older form still reads), in its own file on phones and desktops (written
   whole, then swapped in; moved over from shared_preferences once), in browser storage on the web.
 
-Checklist: ✅ SY-S-1…5, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7 (`AccountController`; untested beyond the engine) · ✅ SY-S-9 (`account_security_test`)
+Checklist: ✅ SY-S-1…5, 5b, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7 (`AccountController`; untested beyond the engine) · ✅ SY-S-9 (`account_security_test`)
 
 ## Mapping (SY-M)
 

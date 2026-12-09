@@ -82,7 +82,10 @@ class TodoSyncHost implements SyncHost {
         members != jsonEncode([for (final m in store.members) m.toJson()])) {
       store.applySynced(data);
     }
-    return theirs;
+    // SY-S-5b: the baseline is what the app now holds, defaults it filled in for fields not yet
+    // received included, so the next diff never takes those for this device's own edits.
+    final held = entities();
+    return {for (final e in theirs.entries) e.key: held[e.key] ?? e.value};
   }
 
   @override

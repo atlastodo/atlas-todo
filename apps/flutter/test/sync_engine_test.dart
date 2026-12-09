@@ -47,6 +47,10 @@ class FakeApi extends AtlasApi {
   /// Answers the next pull with 410 (the cursor's ops were purged).
   bool expired = false;
 
+  /// When set, a push delivers only the ops this keeps and then fails, as a connection cut off
+  /// partway through an upload does: other devices see part of an entity.
+  bool Function(Map<String, Object?> op)? deliverOnly;
+
   /// The server's clock, when a test sets one: ops stamped more than five minutes past it are
   /// refused with `clock_skew`, as atlas-server does.
   int? serverNow;
@@ -63,6 +67,11 @@ class FakeApi extends AtlasApi {
         'code': 'clock_skew',
         'server_time': now,
       });
+    }
+    final keep = deliverOnly;
+    if (keep != null) {
+      server.add(operations.where(keep).toList());
+      throw NetworkError('cut off');
     }
     server.add(operations);
     return {'cursor': server.cursor, 'applied': operations.length};
@@ -188,6 +197,28 @@ void main() async {
         expect(t.id, isNotEmpty);
       },
     );
+
+    test('SY-S-5b: a device that sees part of a task never writes back the defaults it filled in', () async {
+      final t = a.addTask(title: 'Make the bed');
+      a.toggleTask(t);
+      final created = t.createdAt;
+      final api = ea.api as FakeApi;
+      // Every other field gets through; the rest is still on its way.
+      var n = 0;
+      api.deliverOnly = (_) => (n++).isEven;
+      await ea.sync();
+      api.deliverOnly = null;
+
+      await eb.sync(); // B shows the task, filled in with defaults
+      await eb.sync(); // and must not take those defaults for its own edits
+      await ea.sync(); // the rest arrives
+      await eb.sync();
+      await ea.sync();
+      for (final s in [a, b]) {
+        expect(s.tasks.single.isCompleted, isTrue);
+        expect(s.tasks.single.createdAt, created);
+      }
+    });
 
     test('SY-S-3: concurrent edits of different fields both survive', () async {
       a.addTask(title: 'Report');
@@ -353,7 +384,11 @@ void main() async {
       expect(old.entities.keys, eb.state.entities.keys);
       final anyTs = eb.state.entities.values.first.lww.fields.values.first.ts;
       expect(old.entities.values.first.lww.fields.values.first.ts, anyTs);
-      expect(jsonEncode(j).length, lessThan(jsonEncode(v1).length * 0.6));
+      // The stamps, against the node table, take far less room than v1's maps.
+      expect(
+        jsonEncode([j['entities'], j['nodes']]).length,
+        lessThan(jsonEncode(v1['entities']).length * 0.6),
+      );
     });
   });
 
