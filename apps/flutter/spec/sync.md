@@ -121,8 +121,9 @@ Checklist: ✅ SY-A-1…12 (`sync_server_test`, `account_ui_test`, `account_secu
 - **SY-U-1** The sidebar's footer shows the sync state as a coloured dot and one short word, never a
   sentence that has to be cut off: **Local** (grey, no account), **Synced** (green), **Syncing…**
   (a spinning icon), **Offline** (red), **Sync error** (amber); changes waiting to go out add a small
-  count. Collapsed, the dot alone, with the word as its tooltip. On phones the same badge heads the
-  Menu sheet.
+  count. Collapsed, the dot alone, with the word as its tooltip. The dot sits in the menu's icon
+  column, centred under the icons above it, and the word lines up with their labels, collapsed or
+  not. On phones the same badge heads the Menu sheet.
 - **SY-U-2** Tapping it opens **Sync details** (a dialog; a sheet on phones): the status, the account
   and server, when it last synced (or "Never"), how many changes are waiting, and the last error in
   plain words, with **Sync now**. Without an account it explains that the data stays on this device

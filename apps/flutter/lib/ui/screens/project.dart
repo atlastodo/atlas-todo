@@ -475,6 +475,26 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
       icon: Icon(Icons.more_vert, size: 18, color: context.c.muted),
       onSelected: (v) async {
         switch (v) {
+          // L-S-8: select mode with this section and its open tasks selected.
+          case 'select':
+            final sel = SelectionScope.of(context);
+            if (sel != null && !sel.containsSection(s.id)) {
+              final ids = <String>[];
+              void walk(Task t) {
+                ids.add(t.id);
+                store.subtasks(t.id).where((x) => !x.isCompleted).forEach(walk);
+              }
+
+              store.liveTasks
+                  .where(
+                    (t) =>
+                        t.sectionId == s.id &&
+                        t.parentId == null &&
+                        !t.isCompleted,
+                  )
+                  .forEach(walk);
+              sel.toggleSection(s.id, ids);
+            }
           case 'up':
             store.shiftSection(s, -1);
           case 'down':
@@ -533,6 +553,7 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
       itemBuilder: (_) {
         final list = store.sectionsOf(s.projectId);
         return [
+          PopupMenuItem(value: 'select', child: Text(tr('Select'))),
           if (list.first != s)
             PopupMenuItem(value: 'up', child: Text(tr('Move up'))),
           if (list.last != s)

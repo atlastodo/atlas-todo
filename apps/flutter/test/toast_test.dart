@@ -75,19 +75,25 @@ void main() {
     },
   );
 
-  testWidgets('on phones it spans the width, above the + button (TO-1)', (
+  testWidgets('on phones it spans the width, in front of the + button (TO-1)', (
     tester,
   ) async {
     await pumpApp(tester, size: phone);
-    toast(
-      tester.element(find.byKey(const ValueKey('fab-add'))),
-      'Deleted 2 tasks',
-    );
+    final plus = find.byKey(const ValueKey('fab-add'));
+    toast(tester.element(plus), 'Deleted 2 tasks');
     await settle(tester);
     final box = tester.getRect(card);
     expect(box.width, phone.width - 32);
-    final plus = tester.getRect(find.byKey(const ValueKey('fab-add')));
-    expect(box.bottom, lessThanOrEqualTo(plus.top));
+    final fab = tester.getRect(plus);
+    expect(box.contains(fab.center), isTrue);
+    // In front: what is hit there is the toast, not the + button.
+    final top = tester
+        .hitTestOnBinding(fab.center)
+        .path
+        .map((e) => e.target)
+        .whereType<RenderObject>()
+        .first;
+    expect(_isUnder(top, tester.renderObject(card)), isTrue);
   });
 
   testWidgets('it goes once its time is up (TO-1)', (tester) async {
@@ -99,4 +105,11 @@ void main() {
     await settle(tester);
     expect(card, findsNothing);
   });
+}
+
+bool _isUnder(RenderObject t, RenderObject ancestor) {
+  for (RenderObject? r = t; r != null; r = r.parent) {
+    if (r == ancestor) return true;
+  }
+  return false;
 }

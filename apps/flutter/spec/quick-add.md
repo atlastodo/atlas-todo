@@ -6,7 +6,7 @@ Source: `packages/todo-core/src/quickAddParse.ts`, `quickAddLexicons*.ts`, `apps
 - **QA-1** Natural-language parsing of dates and times, `every …` recurrence, `p1`–`p4`, `@label` and `#project`,
   in English plus the chosen language (9 lexicons).
 - **QA-2** Recognised spans are highlighted in the field as you type, with chips underneath.
-- **QA-3** Enter adds and keeps the field open for the next task; Esc closes it.
+- **QA-3** Enter adds and keeps the field open for the next task; Esc closes it (QA-19).
 - **QA-4** Adding in a list uses that list's defaults (project/section; Today → due today; Upcoming →
   due tomorrow; a label's list → that label), the + button's compose sheet included.
 - **QA-5** An unknown `@label` is created; an unknown `#project` stays in the title.
@@ -63,5 +63,9 @@ Phones (narrow layout, < 900 px, N-3):
 
 - **QA-18** Tapping or clicking quick add's Description field, or its Notes chip, moves the cursor
   there and keeps quick add open (sheet, dialog or field), on every platform.
+- **QA-19** One Esc closes quick add wherever it is (the Today field, a list's "+ Add task", a
+  subtask's field, the dialog). With nothing typed or picked it just closes; with a title, notes or
+  a picked chip it first asks "Discard task?": Discard empties and closes it, Cancel keeps it as it
+  was. The phone sheet does the same through QA-7.
 
-Checklist: ✅ QA-11…17 (`phone_polish_test`), ✅ QA-18 (`quick_add_notes_test`)
+Checklist: ✅ QA-11…17 (`phone_polish_test`), ✅ QA-18 (`quick_add_notes_test`), ✅ QA-19 (`quick_add_escape_test`)

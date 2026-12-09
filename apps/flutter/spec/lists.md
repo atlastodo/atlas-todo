@@ -104,7 +104,9 @@ Checklist: ✅ AR-1…4 (`archive_test`, ported from ArchiveScreen.test.tsx's re
   takes the section out of the selection (its other tasks stay selected). While a section is
   selected the toolbar offers only what applies to sections and tasks alike: Move to… (another
   project, the section with its tasks), Archive and Delete (the section with its tasks, and the
-  other selected tasks), each one undo step with an Undo toast. Test: `section_select_test`.
+  other selected tasks), each one undo step with an Undo toast. A section's ⋯ menu (list and board)
+  has **Select**, which starts select mode with that section and its open tasks marked. Test:
+  `section_select_test`.
 
 Phones (< 900 px):
 

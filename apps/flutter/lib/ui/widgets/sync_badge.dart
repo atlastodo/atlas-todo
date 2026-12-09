@@ -53,17 +53,18 @@ class SyncBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: () => showSyncDetails(context),
         child: Padding(
+          // The menu items' geometry: 12 px in, a 21 px icon slot, 14 px to the label.
           padding: EdgeInsets.symmetric(
-            horizontal: collapsed ? 0 : 10,
+            horizontal: collapsed ? 0 : 12,
             vertical: 8,
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: collapsed ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _mark(color),
+              SizedBox(width: 21, child: Center(child: _mark(color))),
               if (!collapsed) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 14),
                 Text(word, style: TextStyle(color: c.muted, fontSize: 12)),
                 if (pending > 0) ...[
                   const SizedBox(width: 6),

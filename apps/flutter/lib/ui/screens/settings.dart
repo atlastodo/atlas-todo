@@ -199,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 /// A setting: label and description, with its control beside it, or under it when there is no room.
 /// SE-9: the width of the column every row's control sits in, so values line up down the page.
-const _controlColumn = 220.0;
+const _dropdownWidth = 220.0;
 
 class _Row extends StatelessWidget {
   const _Row(this.label, this.control, {this.description});
@@ -234,9 +234,14 @@ class _Row extends StatelessWidget {
                 children: [
                   text,
                   const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: control,
+                  // SE-9: under the label, at the row's right edge.
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: control,
+                    ),
                   ),
                 ],
               )
@@ -244,15 +249,8 @@ class _Row extends StatelessWidget {
                 children: [
                   Expanded(child: text),
                   const SizedBox(width: 16),
-                  // SE-9: one column for every control, its value at the column's left edge.
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: _controlColumn),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: 1,
-                      child: control,
-                    ),
-                  ),
+                  // SE-9: every control at the row's right edge.
+                  control,
                 ],
               ),
       ),
@@ -334,11 +332,15 @@ class _SectionBody extends StatelessWidget {
       Map<T, String> options,
       ValueChanged<T> onChanged,
     ) => SizedBox(
-      // SE-9: the column's width, the value at its left and the arrow at its right.
-      width: _controlColumn,
+      // SE-9: one width for every dropdown, the value centred and the arrow at the right.
+      width: _dropdownWidth,
       child: DropdownButton<T>(
         value: value,
         isExpanded: true,
+        selectedItemBuilder: (_) => [
+          for (final e in options.values)
+            Center(child: Text(e, overflow: TextOverflow.ellipsis)),
+        ],
         underline: const SizedBox(),
         borderRadius: BorderRadius.circular(10),
         items: [

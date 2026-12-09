@@ -27,6 +27,7 @@ import 'data/blob_cache.dart';
 import 'data/store.dart';
 import 'sync/account_controller.dart';
 import 'sync/todo_sync.dart';
+import 'ui/browser_menu.dart';
 import 'ui/screens/account.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -35,6 +36,7 @@ import 'data/notifications.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   lockPhonePortrait();
+  browserMenuOnlyInTextFields(web: kIsWeb);
   await coreReady(); // the Rust client core (WebAssembly on the web)
   registerTodoApp();
   // The bundled Inter font's licence, next to the packages' in the licences page.

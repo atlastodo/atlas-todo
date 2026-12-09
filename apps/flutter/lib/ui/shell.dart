@@ -859,51 +859,7 @@ class Sidebar extends StatelessWidget {
                     const Destination(DestKind.notifications),
                   ),
                 _divider(c),
-                item(
-                  Icons.tag,
-                  tr('Projects'),
-                  const Destination(DestKind.projects),
-                ),
-                item(
-                  Icons.calendar_month_outlined,
-                  tr('Calendar'),
-                  const Destination(DestKind.calendar),
-                ),
-                item(
-                  Icons.filter_list,
-                  tr('Filters'),
-                  const Destination(DestKind.filters),
-                ),
-                if (store.prefs.habitsEnabled)
-                  item(
-                    Icons.local_fire_department_outlined,
-                    tr('Habits'),
-                    const Destination(DestKind.habits),
-                  ),
-                if (store.prefs.statsEnabled)
-                  item(
-                    Icons.bar_chart,
-                    tr('Stats'),
-                    const Destination(DestKind.stats),
-                  ),
-                if (store.prefs.focusEnabled)
-                  item(
-                    Icons.timer_outlined,
-                    tr('Focus'),
-                    const Destination(DestKind.focus),
-                  ),
-                if (store.prefs.countdownsEnabled)
-                  item(
-                    Icons.hourglass_bottom,
-                    tr('Countdowns'),
-                    const Destination(DestKind.countdowns),
-                  ),
-                item(
-                  Icons.history,
-                  tr('Activity'),
-                  const Destination(DestKind.activity),
-                ),
-                _divider(c),
+                // N-1: the projects and saved filters right under the inbox views.
                 if (!collapsed)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
@@ -974,6 +930,51 @@ class Sidebar extends StatelessWidget {
                     ),
                 ],
                 _divider(c),
+                item(
+                  Icons.tag,
+                  tr('Projects'),
+                  const Destination(DestKind.projects),
+                ),
+                item(
+                  Icons.calendar_month_outlined,
+                  tr('Calendar'),
+                  const Destination(DestKind.calendar),
+                ),
+                item(
+                  Icons.filter_list,
+                  tr('Filters'),
+                  const Destination(DestKind.filters),
+                ),
+                if (store.prefs.habitsEnabled)
+                  item(
+                    Icons.local_fire_department_outlined,
+                    tr('Habits'),
+                    const Destination(DestKind.habits),
+                  ),
+                if (store.prefs.statsEnabled)
+                  item(
+                    Icons.bar_chart,
+                    tr('Stats'),
+                    const Destination(DestKind.stats),
+                  ),
+                if (store.prefs.focusEnabled)
+                  item(
+                    Icons.timer_outlined,
+                    tr('Focus'),
+                    const Destination(DestKind.focus),
+                  ),
+                if (store.prefs.countdownsEnabled)
+                  item(
+                    Icons.hourglass_bottom,
+                    tr('Countdowns'),
+                    const Destination(DestKind.countdowns),
+                  ),
+                item(
+                  Icons.history,
+                  tr('Activity'),
+                  const Destination(DestKind.activity),
+                ),
+                _divider(c),
                 if (!hidden.contains('completed'))
                   item(
                     Icons.check_circle_outline,
@@ -1004,9 +1005,9 @@ class Sidebar extends StatelessWidget {
           ),
           // SY-U-1: the sync badge, a dot alone when collapsed.
           Padding(
-            padding: EdgeInsets.fromLTRB(collapsed ? 0 : 10, 4, 10, 14),
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
             child: Align(
-              alignment: collapsed ? Alignment.center : Alignment.centerLeft,
+              alignment: Alignment.centerLeft,
               child: SyncBadge(collapsed: collapsed),
             ),
           ),

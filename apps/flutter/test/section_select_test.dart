@@ -92,4 +92,26 @@ void main() {
     await settle(tester);
     expect(find.textContaining('1 section ·'), findsOneWidget);
   });
+
+  testWidgets(
+    'Select in a section\'s ⋯ menu starts select mode with the section (L-S-8)',
+    (tester) async {
+      final store = await pumpApp(tester);
+      final p = store.activeProjects.firstWhere(
+        (p) => p.name == 'Website relaunch',
+      );
+      final s = store.sectionsOf(p.id).firstWhere((s) => s.name == 'Design');
+      final open = store.liveTasks
+          .where((t) => t.sectionId == s.id && !t.isCompleted)
+          .length;
+      Nav.of(tester.element(find.byType(Sidebar)))
+          .go(Destination(DestKind.project, p.id));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Section actions').first);
+      await settle(tester);
+      await tester.tap(find.text('Select').last);
+      await settle(tester);
+      expect(find.text('1 section · $open selected'), findsOneWidget);
+    },
+  );
 }

@@ -4,6 +4,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:atlas/ui/widgets/common.dart' show Dot;
 import 'package:atlas/core/quick_add.dart';
 import 'package:atlas/data/store.dart';
 import 'package:atlas/ui/nav.dart';
@@ -76,6 +77,23 @@ void main() {
       findsNothing,
     );
   });
+
+  for (final size in const [Size(1000, 900), Size(1400, 900)]) {
+    testWidgets(
+      'the dot sits under the menu icons at ${size.width.toInt()} px (SY-U-1)',
+      (tester) async {
+        await pumpApp(tester, size: size);
+        final dot = tester.getCenter(
+          find.descendant(
+            of: find.byKey(const ValueKey('sync-badge')),
+            matching: find.byType(Dot),
+          ),
+        );
+        final icon = tester.getCenter(find.byIcon(Icons.settings_outlined));
+        expect(dot.dx, moreOrLessEquals(icon.dx, epsilon: 0.5));
+      },
+    );
+  }
 
   testWidgets('signed in: account, server and waiting changes (SY-U-2)', (
     tester,
@@ -181,4 +199,30 @@ void main() {
     expect(fill(), isNotNull);
     await mouse.removePointer();
   });
+
+  testWidgets(
+    'My projects and the saved filters come before Projects, Calendar… (N-1)',
+    (tester) async {
+      final store = await pumpApp(tester);
+      double y(String text) => tester
+          .getTopLeft(
+            find.descendant(
+              of: find.byType(Sidebar),
+              matching: find.text(text),
+            ),
+          )
+          .dy;
+      final project = store.activeProjects.first.name;
+      expect(y('Inbox'), lessThan(y('MY PROJECTS')));
+      expect(y('MY PROJECTS'), lessThan(y(project)));
+      if (store.sidebarFilters.isNotEmpty) {
+        final filter = store.sidebarFilters.first.name;
+        expect(y(project), lessThan(y(filter)));
+        expect(y(filter), lessThan(y('Projects')));
+      } else {
+        expect(y(project), lessThan(y('Projects')));
+      }
+      expect(y('Projects'), lessThan(y('Calendar')));
+    },
+  );
 }

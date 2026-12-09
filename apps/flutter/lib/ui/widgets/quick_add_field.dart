@@ -361,6 +361,18 @@ class _QuickAddFieldState extends State<QuickAddField> {
     );
     if (withLabel) _draft.labelIds.remove(label);
     if (t == null) return;
+    _clear();
+    _focus.requestFocus();
+    // TO-3: where it went, with Open and Undo (a dialog or sheet says it from its opener).
+    if (widget.onCreated == null) {
+      addedToast(context, t);
+    } else {
+      widget.onCreated!(t);
+    }
+  }
+
+  /// Empties the field, its chips and its notes.
+  void _clear() {
     _ignoredDate = null;
     setState(() {
       _draft
@@ -379,12 +391,29 @@ class _QuickAddFieldState extends State<QuickAddField> {
       _dropLabel = false;
     });
     _ctrl.clear();
-    _focus.requestFocus();
-    // TO-3: where it went, with Open and Undo (a dialog or sheet says it from its opener).
-    if (widget.onCreated == null) {
-      addedToast(context, t);
+  }
+
+  /// QA-19: Esc closes quick add; with something typed or picked it first asks "Discard task?"
+  /// (Cancel keeps it). The phone sheet asks through its own pop (QA-7).
+  Future<void> _escape() async {
+    final typed =
+        _ctrl.text.trim().isNotEmpty ||
+        _notes.text.trim().isNotEmpty ||
+        !_draft.isEmpty;
+    if (typed && !widget.sheet) {
+      final discard = await confirm(
+        context,
+        title: tr('Discard task?'),
+        message: tr('What you typed will be lost.'),
+        action: tr('Discard'),
+      );
+      if (!discard || !mounted) return;
+      _clear();
+    }
+    if (widget.onClose != null) {
+      widget.onClose!();
     } else {
-      widget.onCreated!(t);
+      _focus.unfocus();
     }
   }
 
@@ -405,10 +434,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
     final chips = _parsed?.chips ?? [];
     if (widget.sheet) return _sheetLayout(context, chips);
     return CallbackShortcuts(
-      bindings: {
-        if (widget.onClose != null)
-          const SingleActivator(LogicalKeyboardKey.escape): widget.onClose!,
-      },
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _escape},
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: EdgeInsets.symmetric(
@@ -549,10 +575,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
       contentPadding: const EdgeInsets.symmetric(vertical: 6),
     );
     return CallbackShortcuts(
-      bindings: {
-        if (widget.onClose != null)
-          const SingleActivator(LogicalKeyboardKey.escape): widget.onClose!,
-      },
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _escape},
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

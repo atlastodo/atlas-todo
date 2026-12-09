@@ -189,22 +189,50 @@ void main() {
     expect(v.data, '0.2.0-rc.4 (2000204)');
   });
 
-  testWidgets(
-    'every row\'s control sits in one column, values lined up (SE-9)',
-    (tester) async {
-      await mount(tester, 'Tasks & gestures');
-      final dropdowns = find.byWidgetPredicate((w) => w is DropdownButton);
-      expect(dropdowns, findsWidgets);
-      final rects = [
-        for (var i = 0; i < dropdowns.evaluate().length; i++)
-          tester.getRect(dropdowns.at(i)),
-      ];
-      for (final r in rects) {
-        expect(r.left, rects.first.left);
-        expect(r.width, rects.first.width);
-      }
-    },
-  );
+  // SE-9: wide and on a phone (label above, control under it).
+  for (final narrow in [false, true]) {
+    testWidgets(
+      'controls sit at the row\'s right edge, dropdown values centred '
+      '(SE-9${narrow ? ', phone' : ''})',
+      (tester) async {
+        if (narrow) {
+          await pumpApp(tester, size: phone);
+          Nav.of(tester.element(find.byType(PageHeader).first))
+              .go(const Destination(DestKind.settings));
+          await settle(tester);
+          final pills = find.byKey(const ValueKey('settings-pills'));
+          final pill = find.descendant(
+            of: pills,
+            matching: find.text('Tasks & gestures'),
+          );
+          await tester.dragUntilVisible(pill, pills, const Offset(-120, 0));
+          await settle(tester);
+          await tester.tap(pill);
+          await settle(tester);
+        } else {
+          await mount(tester, 'Tasks & gestures');
+        }
+        final dropdowns = find.byWidgetPredicate((w) => w is DropdownButton);
+        expect(dropdowns, findsWidgets);
+        final first = tester.getRect(dropdowns.first);
+        for (var i = 0; i < dropdowns.evaluate().length; i++) {
+          final r = tester.getRect(dropdowns.at(i));
+          expect(r.right, first.right);
+          expect(r.width, first.width);
+        }
+        // A switch ends where the dropdowns do.
+        final toggle = tester.getRect(find.byType(Switch).first);
+        expect(toggle.right, moreOrLessEquals(first.right, epsilon: 8));
+        // The value is centred in the dropdown (left of its arrow).
+        final value = tester.getCenter(
+          find
+              .descendant(of: dropdowns.first, matching: find.byType(Text))
+              .first,
+        );
+        expect(value.dx, moreOrLessEquals(first.center.dx, epsilon: 16));
+      },
+    );
+  }
 
   testWidgets(
     'Tab goes through the section\'s rows before the section list (N-17)',
@@ -241,4 +269,22 @@ void main() {
       expect(seen.toString(), contains('rm'));
     },
   );
+
+  testWidgets('Data\'s buttons end at one right edge (SE-9)', (tester) async {
+    await mount(tester, 'Data');
+    final rights = [
+      for (final label in ['Export…', 'Import…', 'TickTick…', 'Delete all'])
+        tester
+            .getRect(
+              find.ancestor(
+                of: find.text(label),
+                matching: find.byType(OutlinedButton),
+              ),
+            )
+            .right,
+    ];
+    for (final r in rights) {
+      expect(r, rights.first);
+    }
+  });
 }

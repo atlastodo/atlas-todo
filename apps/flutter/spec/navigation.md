@@ -4,9 +4,11 @@ Source: `app/(drawer)/_layout.tsx`, `ui/AppDrawerContent.tsx`, `ui/MobileBottomN
 `ui/CommandPalette.tsx`, `ui/ShortcutsHelp.tsx`, `nav/navModel.ts`; core `hotkeys.ts`.
 Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 
-- **N-1** Wide (≥ 900 px): a sidebar with the app title, collapse toggle; Today, Upcoming, Inbox, All tasks;
-  then Projects, Calendar, Filters, Habits, Stats; then favourite projects; then Completed. Counts on the right
-  for Today (overdue in red) and Inbox.
+- **N-1** Wide (≥ 900 px): a sidebar with the app title, collapse toggle; Today, Upcoming, Inbox, All tasks
+  (Assigned to me, Notifications when they apply); then My projects (PF-2) and the saved filters shown
+  in the sidebar; then Projects, Calendar, Filters, Habits, Stats, Focus, Countdowns, Activity; then
+  Completed, Archive, Recently deleted. Collapsed, the projects stay as icons and the saved filters
+  are hidden. Counts on the right for Today (overdue in red) and Inbox. Test: `sidebar_polish_test`.
 - **N-1b** The app's icon and name at the top of the sidebar are one button: it goes to the start
   view (SE "Open on"; Today when that is "Last visited"). With a mouse it shows the sidebar items'
   hover highlight and a pointer cursor. Test: `sidebar_polish_test`.
@@ -107,6 +109,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 - **N-16** Esc closes one layer at a time, the topmost first: an open menu or picker, then a dialog
   or sheet, then the task detail, then an open inline quick add, then search, then select mode
   (L-S-3), then the sidebar opened over a narrow window. Test: `escape_test`.
+- **N-19** On the web a right-click opens only Atlas's own menu (a task's actions, the bulk menu,
+  …), never the browser's as well. Inside a text field that has focus the browser's menu stays, for
+  paste and spellcheck. Test: `browser_menu_test`.
 - **N-17** Tab moves through a page's own controls first and the page's menu after (Settings: the
   section's rows, then the section list), never alternating between them. Test: `settings_screen_test`.
 - **N-18** Keyboard shortcuts (N-5, L-S-3) work on every list screen, projects and their sections
@@ -118,7 +123,8 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 - **TO-1** A toast is a card at the bottom centre: on phones the full width (inside a 16 px margin)
-  just above the bottom bar and the + button, rising from the bottom; on wide screens up to 384 px
+  just above the bottom bar, in front of the + button (covering it while shown), rising from the
+  bottom; on wide screens up to 384 px
   wide. It wraps its message to three lines rather than cutting it off, has ✕ to close, and a thin
   bar that drains over its time (SE-3's toast duration). Its text is Inter, as everywhere in the
   app (the theme's font, so no text falls back to another font). A new toast replaces the shown one.
@@ -131,4 +137,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

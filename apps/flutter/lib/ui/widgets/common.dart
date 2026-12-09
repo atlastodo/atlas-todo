@@ -686,8 +686,8 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
     final bottom =
         mq.viewInsets.bottom +
         mq.viewPadding.bottom +
-        // Phones: above the + button, which sits 16 px over the 64 px bottom bar.
-        (phone ? 64 + 16 + 60 + 12 : 24);
+        // Phones: in front of the + button, which sits 16 px over the 64 px bottom bar.
+        (phone ? 64 + 16 : 24);
     final curve = CurvedAnimation(parent: _show, curve: Curves.easeOutCubic);
     return Positioned(
       left: 16,
