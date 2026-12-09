@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:atlas/core/format.dart';
 import 'package:atlas/core/strings.dart';
 import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/widgets/common.dart';
@@ -164,4 +165,24 @@ void main() {
       }
     }
   });
+
+  test(
+    'month and weekday names keep the language’s case and form (L10N-2)',
+    () {
+      final wed = DateTime(2026, 12, 9, 12).millisecondsSinceEpoch;
+      Strings.use('da', const {});
+      expect(weekdaysLongSun0[3], 'onsdag');
+      expect(monthsLong[11], 'december');
+      expect(monthsHeading[11], 'December');
+      expect(formatDayHeadingShort(wed), 'Ons 9 dec');
+      Strings.use('pl', const {});
+      expect(monthsLong[11], 'grudnia');
+      expect(monthsHeading[11], 'Grudzień');
+      Strings.use('de', const {});
+      expect(monthsLong[11], 'Dezember');
+      Strings.use('en', const {});
+      expect(monthsLong[11], 'December');
+      expect(formatDayHeadingShort(wed), 'Wed 9 Dec');
+    },
+  );
 }

@@ -19,7 +19,7 @@ import '../icons.dart';
 import '../../core/strings.dart';
 import '../widgets/sheet.dart';
 
-List<String> get _monthNames => monthsLong;
+List<String> get _monthNames => monthsHeading;
 List<String> get _weekdayShort => [
   tr('Sun'),
   tr('Mon'),

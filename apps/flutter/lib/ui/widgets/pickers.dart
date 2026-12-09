@@ -116,7 +116,9 @@ class _DueDialogState extends State<_DueDialog> {
                       const SizedBox(width: 12),
                       Expanded(child: Text(label)),
                       Text(
-                        '${weekdaysShortSun0[d.weekday % 7]} ${d.day} ${monthsShort[d.month - 1]}',
+                        capFirst(
+                          '${weekdaysShortSun0[d.weekday % 7]} ${d.day} ${monthsShort[d.month - 1]}',
+                        ),
                         style: TextStyle(color: c.faint, fontSize: 13),
                       ),
                     ],

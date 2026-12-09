@@ -57,24 +57,31 @@ DateSymbols? _symbols() {
 
 String _bare(String s) => s.endsWith('.') ? s.substring(0, s.length - 1) : s;
 
-/// Jan … Dec, in the app's language.
-List<String> get monthsShort =>
-    _symbols()?.STANDALONESHORTMONTHS.map(_bare).toList() ?? _monthsShortEn;
+// L10N-2: names keep their language's own case ("december" in Danish, "Dezember" in German); a
+// label that starts with one capitalises its first letter ([capFirst]).
 
-/// January … December, in the app's language.
-List<String> get monthsLong =>
-    _symbols()?.STANDALONEMONTHS.map(_cap).toList() ?? _monthsLongEn;
+/// Jan … Dec as written after a day ("9 dec"), in the app's language.
+List<String> get monthsShort =>
+    _symbols()?.SHORTMONTHS.map(_bare).toList() ?? _monthsShortEn;
+
+/// January … December as written after a day ("9 december", Polish "9 grudnia").
+List<String> get monthsLong => _symbols()?.MONTHS.toList() ?? _monthsLongEn;
+
+/// A month named on its own, as a heading: "December", "Grudzień".
+List<String> get monthsHeading =>
+    _symbols()?.STANDALONEMONTHS.map(capFirst).toList() ?? _monthsLongEn;
 
 /// Sun … Sat, in the app's language.
 List<String> get weekdaysShortSun0 =>
-    _symbols()?.STANDALONESHORTWEEKDAYS.map((d) => _cap(_bare(d))).toList() ??
-    _weekdaysShortEn;
+    _symbols()?.STANDALONESHORTWEEKDAYS.map(_bare).toList() ?? _weekdaysShortEn;
 
 /// Sunday … Saturday, in the app's language.
 List<String> get weekdaysLongSun0 =>
-    _symbols()?.STANDALONEWEEKDAYS.map(_cap).toList() ?? _weekdaysLongEn;
+    _symbols()?.STANDALONEWEEKDAYS.toList() ?? _weekdaysLongEn;
 
-String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+/// The text with its first letter capitalised: for a label that starts with a name.
+String capFirst(String s) =>
+    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// Whether times render as 24h ("14:00") or 12h ("2:00 PM"). Set from preferences (Time format:
 /// Auto follows the device clock).
@@ -166,7 +173,9 @@ bool smartDates = true;
 /// `Sat 11 Oct`.
 String formatDayHeadingShort(int ms, {TimeZoneRules? zone}) {
   final p = zonedParts(ms, zone);
-  return '${weekdaysShortSun0[p.weekday]} ${p.day} ${monthsShort[p.month]}';
+  return capFirst(
+    '${weekdaysShortSun0[p.weekday]} ${p.day} ${monthsShort[p.month]}',
+  );
 }
 
 String formatDueRelative(int ms, int now, {TimeZoneRules? zone}) {
@@ -181,7 +190,7 @@ String formatDueRelative(int ms, int now, {TimeZoneRules? zone}) {
   } else if (off == -1) {
     date = tr('Yesterday');
   } else if (off > 1 && off < 7) {
-    date = weekdaysLongSun0[p.weekday];
+    date = capFirst(weekdaysLongSun0[p.weekday]);
   } else {
     final n = zonedParts(now, zone);
     final tag = region;
@@ -210,8 +219,9 @@ String _dayMonth(int ms, TimeZoneRules? zone) {
 String formatDayHeading(int ms, int now, {TimeZoneRules? zone}) {
   final p = zonedParts(ms, zone);
   final off = dayOffset(ms, now, zone);
-  final base =
-      '${weekdaysShortSun0[p.weekday]} ${p.day} ${monthsShort[p.month]}';
+  final base = capFirst(
+    '${weekdaysShortSun0[p.weekday]} ${p.day} ${monthsShort[p.month]}',
+  );
   if (off == 0) return '${tr('Today')} · $base';
   if (off == 1) return '${tr('Tomorrow')} · $base';
   return base;

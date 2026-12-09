@@ -303,8 +303,9 @@ class TodayScreen extends StatelessWidget {
     final p = zonedParts(now);
     return ListPage(
       title: tr('Today'),
-      subtitle:
-          '${weekdaysLongSun0[p.weekday]}, ${p.day} ${monthsLong[p.month]}',
+      subtitle: capFirst(
+        '${weekdaysLongSun0[p.weekday]}, ${p.day} ${monthsLong[p.month]}',
+      ),
       selectable: tasks,
       toolbarLeading: TextButton.icon(
         onPressed: () => showPlanDay(context),
@@ -367,7 +368,7 @@ class UpcomingScreen extends StatelessWidget {
           final p = zonedParts(t.dueAt!);
           key = 'm${p.year}-${'${p.month}'.padLeft(2, '0')}';
           titles[key] =
-              '${monthsLong[p.month]}${p.year != zonedParts(now).year ? ' ${p.year}' : ''}';
+              '${monthsHeading[p.month]}${p.year != zonedParts(now).year ? ' ${p.year}' : ''}';
         }
         (byKey[key] ??= []).add(t);
       }

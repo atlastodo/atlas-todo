@@ -20,7 +20,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../../core/strings.dart';
 
-List<String> get _months => monthsLong;
+List<String> get _months => monthsHeading;
 const _hourHeight = 48.0;
 
 /// [task] moved onto [day] (midnight), keeping its time of day; an undated task lands at the

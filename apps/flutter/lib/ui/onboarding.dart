@@ -12,7 +12,7 @@ import 'screens/account.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 import 'widgets/reminders.dart' show maybeShowPermissionsSheet;
-import '../core/format.dart' show weekdaysLongSun0;
+import '../core/format.dart' show capFirst, weekdaysLongSun0;
 import '../core/strings.dart';
 
 enum OnboardingStep {
@@ -461,9 +461,9 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               key: const ValueKey('onboarding-home'),
             ),
             _choices(tr('Week starts on'), p.weekStartsOn, {
-              1: weekdaysLongSun0[1],
-              0: weekdaysLongSun0[0],
-              6: weekdaysLongSun0[6],
+              1: capFirst(weekdaysLongSun0[1]),
+              0: capFirst(weekdaysLongSun0[0]),
+              6: capFirst(weekdaysLongSun0[6]),
             }, (v) => store.setPrefs((x) => x.weekStartsOn = v)),
             _choices(tr('Time format'), p.timeFormat, {
               '24h': tr('24-hour'),

@@ -1,7 +1,7 @@
 // Calendar layout helpers, ported from packages/todo-core/src/calendar.ts.
 // Spec: spec/calendar.md. Tests: test/calendar_test.dart.
 
-import 'format.dart' show weekdaysShortSun0;
+import 'format.dart' show capFirst, weekdaysShortSun0;
 import '../data/models.dart';
 import 'zoned_time.dart';
 
@@ -15,7 +15,8 @@ class DayCell {
 }
 
 List<String> weekdayLabels(int weekStartsOn) => [
-  for (var i = 0; i < 7; i++) weekdaysShortSun0[(weekStartsOn % 7 + i) % 7],
+  for (var i = 0; i < 7; i++)
+    capFirst(weekdaysShortSun0[(weekStartsOn % 7 + i) % 7]),
 ];
 
 /// [month0] is 0-indexed; padded with neighbouring-month days so every row has 7 cells.

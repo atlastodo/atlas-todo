@@ -514,9 +514,9 @@ class _SectionBody extends StatelessWidget {
             Segmented<int>(
               value: p.weekStartsOn,
               options: [
-                (1, weekdaysLongSun0[1]),
-                (0, weekdaysLongSun0[0]),
-                (6, weekdaysLongSun0[6]),
+                (1, capFirst(weekdaysLongSun0[1])),
+                (0, capFirst(weekdaysLongSun0[0])),
+                (6, capFirst(weekdaysLongSun0[6])),
               ],
               onChanged: (v) => store.setPrefs((x) => x.weekStartsOn = v),
             ),

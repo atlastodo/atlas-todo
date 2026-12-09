@@ -131,6 +131,11 @@ screens show the section list beside the section; phones push a page per section
   Polish's one/few/many (the original's `_few`/`_many` keys, or `<other text>#few`/`#many` in the
   supplement). Not translated: what the user wrote, names (Atlas Todo, Todoist, TickTick, passkey
   providers), the debug-only demo data, and log lines. Tests `i18n_test`.
+  - Month and weekday names come from the app language and keep its case: "december", "onsdag"
+    in Danish, "Dezember" in German. Only a label that starts with one capitalises its first
+    letter ("Onsdag, 9 december"); a month on its own as a heading is capitalised ("December 2026").
+    After a day the month takes the form the language uses there (Polish "9 grudnia"; on its own,
+    "Grudzień"). Test `i18n_test`.
 - **L10N-3** Every string the app passes to the catalogs has a translation in every language, and
   each translation keeps its English text's placeholders. Test `i18n_test` (it reads every
   `tr`/`trn` literal in `lib/`, so a new string without translations fails it).
