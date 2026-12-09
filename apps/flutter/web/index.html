@@ -44,15 +44,8 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <!-- Argon2id in WASM (hash-wasm 4.13.0, MIT), as atlas-todo's web app uses: sign-in in about a second instead of half a minute. -->
-  <!-- The Rust client core (tool/build_core.sh web): window.atlasCore once atlasCoreReady settles. -->
-  <script>
-    window.atlasCoreReady = new Promise((resolve, reject) => { window.atlasCoreSettle = { resolve, reject }; });
-  </script>
-  <script type="module">
-    import init, { call } from "./core/atlas_bridge.js";
-    init({ module_or_path: new URL("./core/atlas_bridge_bg.wasm", import.meta.url) })
-      .then(() => { window.atlasCore = { call }; window.atlasCoreSettle.resolve(); }, window.atlasCoreSettle.reject);
-  </script>
+  <!-- The Rust client core: window.atlasCoreReady, then window.atlasCore (core_loader.js). -->
+  <script type="module" src="core_loader.js"></script>
   <script src="passkeys.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

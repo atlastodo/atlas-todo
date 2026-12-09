@@ -44,6 +44,8 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  /// N-2b: whether the sidebar is opened by hand in a narrow window (this session only).
+  bool _narrowOpen = false;
   Destination? _current;
 
   /// TZ-2: the device zone is re-read when the app comes back to the foreground.
@@ -392,8 +394,7 @@ class _AppShellState extends State<AppShell> {
         if (current.kind != DestKind.habits) showHabitsDialog(ctx);
       case 'q' || 'a':
         // N-7: on a wide window the screen's inline quick add takes the keys; else the dialog.
-        if (MediaQuery.sizeOf(ctx).width < 900 ||
-            !QuickAddField.focusScreenField()) {
+        if (isPhone(ctx) || !QuickAddField.focusScreenField()) {
           _compose(ctx);
         }
       case 'j':
@@ -438,8 +439,10 @@ class _AppShellState extends State<AppShell> {
     _maybePromptTimezone(store);
     _hookReminders(store);
     _maybeOnboard(store);
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    final collapsed = store.prefs.sidebarCollapsed;
+    final wide = !isPhone(context);
+    // N-2b: a narrow window (tiled, half-screen) starts with the sidebar as icons.
+    final narrow = MediaQuery.sizeOf(context).width < 1200;
+    final collapsed = narrow ? !_narrowOpen : store.prefs.sidebarCollapsed;
     final c = context.c;
     final content = AnimatedSwitcher(
       duration: const Duration(milliseconds: 180),
@@ -494,7 +497,14 @@ class _AppShellState extends State<AppShell> {
                                   ),
                                 ),
                                 child: ClipRect(
-                                  child: Sidebar(collapsed: collapsed),
+                                  child: Sidebar(
+                                    collapsed: collapsed,
+                                    onToggle: narrow
+                                        ? () => setState(
+                                            () => _narrowOpen = collapsed,
+                                          )
+                                        : null,
+                                  ),
                                 ),
                               ),
                             // FO-2: a running focus timer stays in sight off its own view.
@@ -629,9 +639,17 @@ class AppTitle extends StatelessWidget {
 }
 
 class Sidebar extends StatelessWidget {
-  const Sidebar({super.key, this.collapsed = false, this.inDrawer = false});
+  const Sidebar({
+    super.key,
+    this.collapsed = false,
+    this.inDrawer = false,
+    this.onToggle,
+  });
   final bool collapsed;
   final bool inDrawer;
+
+  /// Replaces the saved collapse toggle (N-2b: in a narrow window it lasts the session).
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -705,9 +723,11 @@ class Sidebar extends StatelessWidget {
                         ? Icons.keyboard_double_arrow_right
                         : Icons.keyboard_double_arrow_left,
                     tooltip: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
-                    onTap: () => store.setPrefs(
-                      (p) => p.sidebarCollapsed = !p.sidebarCollapsed,
-                    ),
+                    onTap:
+                        onToggle ??
+                        () => store.setPrefs(
+                          (p) => p.sidebarCollapsed = !p.sidebarCollapsed,
+                        ),
                   ),
               ],
             ),

@@ -1,3 +1,5 @@
+import 'sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/store.dart';
@@ -267,7 +269,7 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final narrow = MediaQuery.sizeOf(context).width < 900;
+    final narrow = isPhone(context);
     final nav = Nav.maybeOf(context);
     final titleBlock = Expanded(
       child: Column(

@@ -5,6 +5,9 @@ plugins {
 }
 
 android {
+    // Release lint checks this module only: on plugins it crashes under AGP 9.3.1 (see the root
+    // build.gradle.kts).
+    lint { checkDependencies = false }
     namespace = "dev.atlas.atlas"
     // flutter_local_notifications (reminders) needs 37.
     compileSdk = 37

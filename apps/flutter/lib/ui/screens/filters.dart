@@ -1,7 +1,7 @@
 // Saved filters (spec/filters.md F-2, F-3), after apps/mobile/src/screens/FiltersScreen.tsx,
 // FilterScreen.tsx and ui/FilterHelp.tsx. The query language is lib/core/filter_query.dart.
 
-import '../widgets/sheet.dart' show openOnce;
+import '../widgets/sheet.dart' show openOnce, isPhone;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -182,7 +182,7 @@ Future<SavedFilter?> showFilterEditor(
   String initialQuery = '',
 }) => openOnce(context, 'filter-editor', () {
   final store = context.readStore;
-  if (MediaQuery.sizeOf(context).width >= 900) {
+  if (!isPhone(context)) {
     return showDialog<SavedFilter>(
       context: context,
       builder: (_) => Dialog(

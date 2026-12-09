@@ -54,7 +54,8 @@ case "$target" in
     pack "atlas-todo-$version-linux-x86_64.tar.gz" "$stage" "atlas-todo-$version"
     ;;
   web)
-    flutter build web --release --base-href / "${defines[@]}"
+    # N-14: CanvasKit from this build, not Google's CDN (the server's CSP allows only itself).
+    flutter build web --release --base-href / --no-web-resources-cdn "${defines[@]}"
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
     cp -r build/web "$stage/atlas-todo-web-$version"

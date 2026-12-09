@@ -213,7 +213,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
               : formatDayHeadingShort(shownMs),
           // Phones have the Add habit button right under the toggles; a second + would be noise.
           actions: [
-            if (MediaQuery.sizeOf(context).width >= 900)
+            if (!isPhone(context))
               IconBtn(
                 icon: Icons.add,
                 tooltip: tr('Add habit'),
@@ -1099,7 +1099,7 @@ Future<void> showHabitEditor(
   Habit? habit,
   String? groupId,
 }) => openOnce(context, 'habit-editor', () {
-  final wide = MediaQuery.sizeOf(context).width >= 900;
+  final wide = !isPhone(context);
   if (wide) {
     return showDialog(
       context: context,
@@ -1478,7 +1478,7 @@ Future<void> showHabitsDialog(BuildContext context) =>
     openOnce(context, 'habits', () async {
       final store = context.readStore;
       if (!store.prefs.habitsEnabled) return;
-      final wide = MediaQuery.sizeOf(context).width >= 900;
+      final wide = !isPhone(context);
       const body = _InHabitsDialog(child: HabitsScreen());
       if (wide) {
         final size = MediaQuery.sizeOf(context);

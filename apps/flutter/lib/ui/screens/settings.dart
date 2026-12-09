@@ -68,7 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = !isPhone(context);
     Widget sectionTile(
       SettingsSection s, {
       required bool selected,

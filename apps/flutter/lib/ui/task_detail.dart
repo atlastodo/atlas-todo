@@ -25,7 +25,7 @@ Future<void> showTaskDetail(
   BuildContext context,
   Task task,
 ) => openOnce(context, 'task:${task.id}', () {
-  final wide = MediaQuery.sizeOf(context).width >= 900;
+  final wide = !isPhone(context);
   final nav = Nav.of(context);
   // Its own messenger: a toast raised in the detail (Undo) shows inside it, not under its barrier.
   Widget body(BuildContext ctx) => ScaffoldMessenger(
