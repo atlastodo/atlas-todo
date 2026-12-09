@@ -293,7 +293,7 @@ void main() {
     await tester.tap(find.byTooltip('Delete attachment'));
     await settle(tester);
     expect(store.attachmentsOn(t.id), isEmpty);
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.text('Undo'));
     await settle(tester);
     expect(store.attachmentsOn(t.id), hasLength(1));
     await tester.pump(const Duration(seconds: 15));

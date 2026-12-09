@@ -347,7 +347,7 @@ void main() {
     await settle(tester);
     expect(store.reminderOf(t.id), isNull);
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.text('Undo'));
     await settle(tester);
     expect(store.reminderOf(t.id), isNotNull);
     await tester.pump(const Duration(seconds: 15));

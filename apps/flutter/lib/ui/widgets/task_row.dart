@@ -975,7 +975,11 @@ class _TaskRow extends StatelessWidget {
                   child: selecting
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: SelectMark(selected: selected),
+                          // L-S-9: larger on phones, where they are what paints.
+                          child: SelectMark(
+                            selected: selected,
+                            size: isPhone(context) ? 26 : 21,
+                          ),
                         )
                       : TaskCheckbox(task: t),
                 ),
@@ -1800,7 +1804,11 @@ class GroupHeader extends StatelessWidget {
     this.color,
     this.danger = false,
     this.actions = const [],
+    this.leading,
   });
+
+  /// Before the chevron: a section's selection mark in select mode (L-S-8).
+  final Widget? leading;
   final String title;
   final int count;
   final bool collapsed;
@@ -1816,6 +1824,7 @@ class GroupHeader extends StatelessWidget {
       padding: const EdgeInsets.only(top: 22, bottom: 4),
       child: Row(
         children: [
+          ?leading,
           Expanded(
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
@@ -1997,7 +2006,14 @@ Widget _paintGutter(
             key: ValueKey('paint-gutter-$id'),
             behavior: HitTestBehavior.opaque,
             onTap: () => selection.toggle(id),
-            onVerticalDragStart: (_) => selection.paintBegin(id),
+            onVerticalDragStart: (_) {
+              selection.paintBegin(id);
+              // L-S-9: used, so the hint has done its job.
+              final store = context.readStore;
+              if (!store.prefs.selectDragTipSeen) {
+                store.setPrefs((p) => p.selectDragTipSeen = true);
+              }
+            },
             onVerticalDragUpdate: (d) =>
                 paintSelectAt(context, d.globalPosition),
             onVerticalDragEnd: (_) => selection.paintEnd(),
@@ -2135,4 +2151,39 @@ class _RenderTitleMeta extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+}
+
+/// L-S-8: a section's (or board column's) selection mark in select mode: marking it selects the
+/// section with [taskIds]. Nothing outside select mode.
+class SectionSelectMark extends StatelessWidget {
+  const SectionSelectMark({
+    super.key,
+    required this.sectionId,
+    required this.taskIds,
+  });
+  final String sectionId;
+  final List<String> taskIds;
+
+  @override
+  Widget build(BuildContext context) {
+    final sel = SelectionScope.of(context);
+    if (sel == null || !sel.active) return const SizedBox.shrink();
+    return Semantics(
+      button: true,
+      selected: sel.containsSection(sectionId),
+      label: tr('Select section'),
+      child: GestureDetector(
+        key: ValueKey('section-select-$sectionId'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => sel.toggleSection(sectionId, taskIds),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 10, 0),
+          child: SelectMark(
+            selected: sel.containsSection(sectionId),
+            size: isPhone(context) ? 26 : 21,
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -10,6 +10,7 @@ import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/screens/account.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:atlas_client/account.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -162,4 +163,22 @@ void main() {
       expect(store.prefs.onboardingCompleted, isTrue);
     },
   );
+
+  testWidgets('the app title shows the hover highlight (N-1b)', (tester) async {
+    await pumpApp(tester);
+    final home = find.byKey(const ValueKey('app-home'));
+    Color? fill() {
+      final box = tester.widget<Container>(
+        find.descendant(of: home, matching: find.byType(Container)).first,
+      );
+      return (box.decoration as BoxDecoration?)?.color;
+    }
+
+    expect(fill(), isNull);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(home));
+    await tester.pump();
+    expect(fill(), isNotNull);
+    await mouse.removePointer();
+  });
 }

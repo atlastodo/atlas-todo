@@ -192,7 +192,7 @@ void main() {
       containsAll(['Water plants', 'First']),
     );
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.text('Undo'));
     await settle(tester);
     expect(store.tasks.map((t) => t.title), ['Water plants']);
     await tester.pump(const Duration(seconds: 15));

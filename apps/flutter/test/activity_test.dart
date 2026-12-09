@@ -264,4 +264,33 @@ void main() {
     expect(find.textContaining('created “Plan”'), findsNothing);
     await tester.pump(const Duration(seconds: 15));
   });
+
+  testWidgets(
+    'AC-1: renaming in the detail records nothing while typing, one entry when finished',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final t = store.addTask(title: 'Plan');
+      Nav.of(tester.element(find.byType(PageHeader).first)).openTask(t);
+      await settle(tester);
+      int renames() => store.activities
+          .where((a) => a.taskId == t.id && a.kind == 'title')
+          .length;
+      final title = find.widgetWithText(TextField, 'Plan');
+      await tester.tap(title);
+      await tester.enterText(title, 'Plan the');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Plan the'),
+        'Plan the trip',
+      );
+      await settle(tester);
+      expect(renames(), 0);
+      expect(store.task(t.id)!.title, 'Plan');
+
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(store.task(t.id)!.title, 'Plan the trip');
+      expect(renames(), 1);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

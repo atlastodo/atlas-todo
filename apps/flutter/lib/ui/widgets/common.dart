@@ -593,23 +593,206 @@ void redoWithToast(BuildContext context) {
   );
 }
 
+/// The toast on screen, replaced by the next one (TO-1).
+OverlayEntry? _toastEntry;
+
+/// TO-1…2: a toast at the bottom centre, after atlas-todo's `ToastProvider.tsx`: on phones the full
+/// width just above the + button, else up to 384 px wide; it rises from the bottom, wraps to three
+/// lines, has ✕, and a bar that drains over the toast duration (SE-3). [action] (Undo) and
+/// [secondary] (Open, shown first) run and close it.
 void toast(
   BuildContext context,
   String message, {
   String? action,
   VoidCallback? onAction,
+  String? secondary,
+  VoidCallback? onSecondary,
 }) {
-  ScaffoldMessenger.of(context)
-    ..clearSnackBars()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: Duration(
-          seconds: StoreScope.maybeOf(context)?.prefs.toastSeconds ?? 4,
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  final seconds = StoreScope.maybeOf(context)?.prefs.toastSeconds ?? 4;
+  if (_toastEntry?.mounted ?? false) _toastEntry!.remove();
+  late final OverlayEntry entry;
+  final key = UniqueKey(); // one state for the toast's life, however often the overlay rebuilds
+  entry = OverlayEntry(
+    builder: (_) => _Toast(
+      key: key,
+      message: message,
+      duration: Duration(seconds: seconds),
+      actions: [
+        if (secondary != null) (secondary, onSecondary ?? () {}),
+        if (action != null) (action, onAction ?? () {}),
+      ],
+      onDone: () {
+        if (entry.mounted) entry.remove();
+        if (identical(_toastEntry, entry)) _toastEntry = null;
+      },
+    ),
+  );
+  _toastEntry = entry;
+  overlay.insert(entry);
+}
+
+class _Toast extends StatefulWidget {
+  const _Toast({
+    super.key,
+    required this.message,
+    required this.duration,
+    required this.actions,
+    required this.onDone,
+  });
+  final String message;
+  final Duration duration;
+  final List<(String, VoidCallback)> actions;
+  final VoidCallback onDone;
+
+  @override
+  State<_Toast> createState() => _ToastState();
+}
+
+class _ToastState extends State<_Toast> with TickerProviderStateMixin {
+  late final _show = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  )..forward();
+  late final _drain = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  )..forward().whenComplete(_close);
+  bool _closing = false;
+
+  Future<void> _close() async {
+    if (_closing || !mounted) return;
+    _closing = true;
+    _drain.stop();
+    await _show.reverse();
+    widget.onDone();
+  }
+
+  @override
+  void dispose() {
+    _show.dispose();
+    _drain.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final phone = isPhone(context);
+    final mq = MediaQuery.of(context);
+    final fg = dark ? c.text : Colors.white;
+    final bottom =
+        mq.viewInsets.bottom +
+        mq.viewPadding.bottom +
+        // Phones: above the + button, which sits 16 px over the 64 px bottom bar.
+        (phone ? 64 + 16 + 60 + 12 : 24);
+    final curve = CurvedAnimation(parent: _show, curve: Curves.easeOutCubic);
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: bottom,
+      child: Center(
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, 0.6),
+            end: Offset.zero,
+          ).animate(curve),
+          child: FadeTransition(
+            opacity: curve,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: phone ? double.infinity : 384,
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Material(
+                  key: const ValueKey('toast'),
+                  color: dark ? c.selected : c.text,
+                  elevation: 6,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: dark ? c.border : c.text),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                widget.message,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: fg, fontSize: 13.5),
+                              ),
+                            ),
+                            for (final (i, (label, run))
+                                in widget.actions.indexed)
+                              TextButton(
+                                key: ValueKey(
+                                  i == widget.actions.length - 1
+                                      ? 'toast-action'
+                                      : 'toast-secondary',
+                                ),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: dark
+                                      ? c.accentText
+                                      : c.accentSoft,
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                onPressed: () {
+                                  run();
+                                  _close();
+                                },
+                                child: Text(
+                                  label,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            IconButton(
+                              key: const ValueKey('toast-close'),
+                              tooltip: tr('Close'),
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.close,
+                                size: 16,
+                                color: fg.withValues(alpha: 0.7),
+                              ),
+                              onPressed: _close,
+                            ),
+                          ],
+                        ),
+                      ),
+                      // The time Undo stays available, draining right to left.
+                      AnimatedBuilder(
+                        animation: _drain,
+                        builder: (_, _) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: 1 - _drain.value,
+                            child: Container(
+                              height: 2,
+                              color: c.accent.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-        action: action == null
-            ? null
-            : SnackBarAction(label: action, onPressed: onAction ?? () {}),
       ),
     );
+  }
 }

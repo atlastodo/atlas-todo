@@ -50,7 +50,7 @@ Future<void> showCompose(
           autofocus: true,
           hint: 'e.g. Call the dentist tomorrow 9am p2 #Home',
           onClose: () => Navigator.pop(ctx),
-          onCreated: (t) => toast(context, 'Added “${t.title}”'),
+          onCreated: (t) => addedToast(context, t),
         ),
       ],
     ),
@@ -139,7 +139,7 @@ Future<void> showCompose(
               onCreated: (t) {
                 draft = false;
                 Navigator.pop(ctx);
-                toast(context, 'Added “${t.title}”');
+                addedToast(context, t);
               },
             ),
           ],

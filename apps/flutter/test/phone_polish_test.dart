@@ -157,6 +157,33 @@ void main() {
     },
   );
 
+  testWidgets(
+    'select mode on a phone: larger marks, and a hint until a drag on them (L-S-9)',
+    (tester) async {
+      final store = await pumpApp(tester, size: phone);
+      final sel = SelectionScope.of(
+        tester.element(find.byType(TaskTile).first),
+      )!;
+      sel.start();
+      await settle(tester);
+      final tip = find.byKey(const ValueKey('select-drag-tip'));
+      expect(
+        find.text('Drag along the circles to select more'),
+        findsOneWidget,
+      );
+      expect(tester.getSize(find.byType(SelectMark).first).width, 26);
+
+      final rows = find.byType(TaskTile);
+      final from = tester.getTopLeft(rows.at(0)) + const Offset(20, 20);
+      final to = tester.getTopLeft(rows.at(2)) + const Offset(20, 20);
+      await tester.dragFrom(from, to - from);
+      await settle(tester);
+      expect(sel.count, greaterThan(1));
+      expect(tip, findsNothing);
+      expect(store.prefs.selectDragTipSeen, isTrue);
+    },
+  );
+
   testWidgets('a row title takes the width the meta leaves (T-R-7)', (
     tester,
   ) async {

@@ -220,4 +220,16 @@ void main() {
       GroupBy.priority,
     );
   });
+
+  testWidgets('L-S-2: the toolbar\'s actions sit at its right edge', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Select'));
+    await settle(tester);
+    final delete = tester.getRect(find.byTooltip('Delete').last);
+    final cancel = tester.getRect(find.byTooltip('Cancel (Esc)'));
+    expect(delete.right, greaterThan(desktop.width - 60));
+    expect(cancel.left, lessThan(desktop.width / 2));
+  });
 }

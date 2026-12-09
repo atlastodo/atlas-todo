@@ -263,6 +263,18 @@ class _ProjectScreenState extends State<ProjectScreen> {
       store.liveTasks.where((t) => visible(t) && t.sectionId == sectionId),
       o.sortBy,
     );
+    // L-S-8: a section's open tasks, with their open subtasks, as a section mark selects them.
+    List<String> idsIn(String sid) {
+      final out = <String>[];
+      void walk(Task t) {
+        out.add(t.id);
+        store.subtasks(t.id).where((s) => !s.isCompleted).forEach(walk);
+      }
+
+      tasksIn(sid).where((t) => !t.isCompleted).forEach(walk);
+      return out;
+    }
+
     // Select all, j/k and paint selection follow the rows as shown, open subtasks included.
     if (sel != null) {
       final order = <String>[];
@@ -339,6 +351,10 @@ class _ProjectScreenState extends State<ProjectScreen> {
                                         : _collapsed.add(s.id),
                                   ),
                                   actions: _sectionActions(context, s),
+                                  leading: SectionSelectMark(
+                                    sectionId: s.id,
+                                    taskIds: idsIn(s.id),
+                                  ),
                                 ),
                               ),
                               if (!_collapsed.contains(s.id)) ...[
@@ -685,6 +701,15 @@ class _BoardColumn extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(8, 8, 0, 12),
                   child: Row(
                     children: [
+                      // L-S-8: the column's section, with its open cards.
+                      if (section != null && !done)
+                        SectionSelectMark(
+                          sectionId: section!.id,
+                          taskIds: [
+                            for (final t in tasks)
+                              if (!t.isCompleted) t.id,
+                          ],
+                        ),
                       Expanded(
                         child: _ColumnHandle(
                           section: section,

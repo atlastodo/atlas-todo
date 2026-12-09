@@ -156,6 +156,9 @@ class Preferences {
   /// The add button's hold has been used (or its tip dismissed): no more tip (H-13).
   bool habitsHoldTipSeen = false;
 
+  /// The phone hint on painting a selection has been closed or used (L-S-9).
+  bool selectDragTipSeen = false;
+
   /// Smart lists hidden from the sidebar.
   Set<String> hiddenNav = {};
 
@@ -193,6 +196,7 @@ class Preferences {
     'toast_seconds': toastSeconds,
     'haptics_enabled': hapticsEnabled,
     'habits_tip_seen_hold': habitsHoldTipSeen,
+    'select_drag_tip_seen': selectDragTipSeen,
     'hidden_nav': hiddenNav.toList(),
   };
 
@@ -255,6 +259,7 @@ class Preferences {
     toastSeconds = (j['toast_seconds'] as num?)?.toInt() ?? 4;
     hapticsEnabled = j['haptics_enabled'] as bool? ?? true;
     habitsHoldTipSeen = j['habits_tip_seen_hold'] as bool? ?? false;
+    selectDragTipSeen = j['select_drag_tip_seen'] as bool? ?? false;
     hiddenNav = {...((j['hidden_nav'] as List?) ?? const []).cast<String>()};
   }
 }

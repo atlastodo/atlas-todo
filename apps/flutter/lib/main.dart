@@ -5,7 +5,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show LicenseEntryWithLineBreaks, LicenseRegistry;
+    show
+        LicenseEntryWithLineBreaks,
+        LicenseRegistry,
+        TargetPlatform,
+        defaultTargetPlatform,
+        kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -29,6 +34,7 @@ import 'data/notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  lockPhonePortrait();
   await coreReady(); // the Rust client core (WebAssembly on the web)
   registerTodoApp();
   // The bundled Inter font's licence, next to the packages' in the licences page.
@@ -101,4 +107,19 @@ Future<void> argon2SelfTest() async {
   debugPrint(
     'ATLAS_SELFTEST ${ok ? 'argon2 ok ${sw.elapsedMilliseconds}ms' : 'argon2 FAIL'}',
   );
+}
+
+/// N-15: a phone (shortest side under 600 logical px) stays in portrait; a tablet rotates.
+/// Elsewhere (the web, the desktop) there is nothing to lock.
+void lockPhonePortrait() {
+  final mobile =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+  if (!mobile) return;
+  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  final size = view.physicalSize / view.devicePixelRatio;
+  if (size.shortestSide < 600) {
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  }
 }

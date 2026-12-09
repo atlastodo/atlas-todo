@@ -102,7 +102,8 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 
 - **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
   rotates freely. Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024,
-  1024×768) with nothing overflowing. Test: `layout_width_test`.
+  1024×768) with nothing overflowing. Tests: `layout_width_test` (the lock), `smoke_test` (every
+  screen at those sizes).
 - **N-16** Esc closes one layer at a time, the topmost first: an open menu or picker, then a dialog
   or sheet, then the task detail, then an open inline quick add, then search, then select mode
   (L-S-3), then the sidebar opened over a narrow window. Test: `escape_test`.

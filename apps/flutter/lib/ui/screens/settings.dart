@@ -155,6 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: SizedBox(
                       width: 240,
                       child: ListView(
+                        key: const ValueKey('settings-sections'),
                         padding: const EdgeInsets.fromLTRB(16, 8, 8, 24),
                         children: [
                           for (final s in SettingsSection.values)

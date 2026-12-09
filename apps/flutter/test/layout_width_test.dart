@@ -4,6 +4,8 @@
 import 'package:atlas/ui/shell.dart';
 import 'package:atlas/ui/widgets/sheet.dart';
 import 'package:flutter/foundation.dart';
+import 'package:atlas/main.dart' show lockPhonePortrait;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,5 +82,35 @@ void main() {
   testWidgets('a wide window keeps the full sidebar', (tester) async {
     await pumpApp(tester, size: const Size(1440, 900));
     expect(sidebarWidth(tester), greaterThan(200));
+  });
+
+  test('a phone stays in portrait, a tablet rotates (N-15)', () {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    final calls = <List<dynamic>>[];
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          calls.add(call.arguments as List<dynamic>);
+        }
+        return null;
+      },
+    );
+    addTearDown(binding.platformDispatcher.views.first.reset);
+    final view = binding.platformDispatcher.views.first;
+    view.devicePixelRatio = 1;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    view.physicalSize = const Size(400, 860);
+    lockPhonePortrait();
+    expect(calls, [
+      ['DeviceOrientation.portraitUp'],
+    ]);
+
+    calls.clear();
+    view.physicalSize = const Size(800, 1280);
+    lockPhonePortrait();
+    expect(calls, isEmpty);
   });
 }

@@ -345,11 +345,21 @@ class _AppShellState extends State<AppShell> {
       showCommandPalette(ctx);
       return KeyEventResult.handled;
     }
-    if (e.logicalKey == LogicalKeyboardKey.escape && _selection.active) {
-      _selection.clear();
-      return KeyEventResult.ignored; // an open dialog still closes
-    }
     if (_typing() || ModalRoute.of(ctx)?.isCurrent == false) {
+      return KeyEventResult
+          .ignored; // N-16: an open dialog or field takes this Esc alone
+    }
+    // N-16: Esc closes one layer at a time: select mode, then the sidebar opened over a narrow
+    // window.
+    if (e.logicalKey == LogicalKeyboardKey.escape) {
+      if (_selection.active) {
+        _selection.clear();
+        return KeyEventResult.handled;
+      }
+      if (_narrowOpen && MediaQuery.sizeOf(ctx).width < 1200) {
+        setState(() => _narrowOpen = false);
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
     // History (spec/history.md HI-5): outside text fields, which keep their own undo.

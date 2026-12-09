@@ -27,81 +27,103 @@ class SelectionToolbar extends StatelessWidget {
 
     final b = BulkActions(context, tasks, sel);
     final phone = isPhone(context);
-    final actions = <Widget>[
-      IconBtn(
-        icon: allDone ? Icons.undo : Icons.check_circle_outline,
-        tooltip: allDone ? tr('Reopen') : tr('Complete'),
-        onTap: none ? null : b.toggle,
-      ),
-      IconBtn(
-        icon: Icons.edit_calendar_outlined,
-        tooltip: tr('Schedule'),
-        onTap: none ? null : b.schedule,
-      ),
+    // L-S-8: with a section selected, only what applies to sections and tasks alike.
+    final sections = [for (final id in sel.sectionIds) ?store.section(id)];
+    final sectionActions = <Widget>[
       IconBtn(
         icon: Icons.drive_file_move_outline,
         tooltip: tr('Move to…'),
-        onTap: none ? null : b.move,
+        onTap: () => b.moveSections(sections),
       ),
       IconBtn(
-        icon: Icons.label_outline,
-        tooltip: tr('Labels…'),
-        onTap: none ? null : b.labels,
-      ),
-      // L-S-7: on phones Priority is a bottom sheet.
-      if (phone)
-        IconBtn(
-          key: const ValueKey('bulk-priority'),
-          icon: Icons.flag_outlined,
-          tooltip: tr('Priority'),
-          onTap: none
-              ? null
-              : () async {
-                  final p = await pickPrioritySheet(context, null);
-                  if (p != null) b.priority(p);
-                },
-        )
-      else
-        PopupMenuButton<int>(
-          tooltip: tr('Priority'),
-          enabled: !none,
-          icon: Icon(Icons.flag_outlined, size: 20, color: c.muted),
-          onSelected: b.priority,
-          itemBuilder: (_) => [
-            for (final p in [1, 2, 3, 4])
-              PopupMenuItem(
-                value: p,
-                child: Row(
-                  children: [
-                    Icon(
-                      p == 4 ? Icons.outlined_flag : Icons.flag,
-                      size: 18,
-                      color: priorityColors[p] ?? c.faint,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(p == 4 ? tr('No priority') : 'Priority $p'),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      IconBtn(
-        icon: Icons.content_copy_outlined,
-        tooltip: tr('Copy'),
-        onTap: none ? null : b.copy,
-      ),
-      IconBtn(
-        icon: Icons.copy_all_outlined,
-        tooltip: tr('Duplicate'),
-        onTap: none ? null : b.duplicate,
+        icon: Icons.archive_outlined,
+        tooltip: tr('Archive'),
+        onTap: () => b.archiveSections(sections),
       ),
       IconBtn(
         icon: Icons.delete_outline,
         color: c.danger,
         tooltip: tr('Delete'),
-        onTap: none ? null : b.delete,
+        onTap: () => b.deleteSections(sections),
       ),
     ];
+    final actions = sections.isNotEmpty
+        ? sectionActions
+        : <Widget>[
+            IconBtn(
+              icon: allDone ? Icons.undo : Icons.check_circle_outline,
+              tooltip: allDone ? tr('Reopen') : tr('Complete'),
+              onTap: none ? null : b.toggle,
+            ),
+            IconBtn(
+              icon: Icons.edit_calendar_outlined,
+              tooltip: tr('Schedule'),
+              onTap: none ? null : b.schedule,
+            ),
+            IconBtn(
+              icon: Icons.drive_file_move_outline,
+              tooltip: tr('Move to…'),
+              onTap: none ? null : b.move,
+            ),
+            IconBtn(
+              icon: Icons.label_outline,
+              tooltip: tr('Labels…'),
+              onTap: none ? null : b.labels,
+            ),
+            // L-S-7: on phones Priority is a bottom sheet.
+            if (phone)
+              IconBtn(
+                key: const ValueKey('bulk-priority'),
+                icon: Icons.flag_outlined,
+                tooltip: tr('Priority'),
+                onTap: none
+                    ? null
+                    : () async {
+                        final p = await pickPrioritySheet(context, null);
+                        if (p != null) b.priority(p);
+                      },
+              )
+            else
+              PopupMenuButton<int>(
+                tooltip: tr('Priority'),
+                enabled: !none,
+                icon: Icon(Icons.flag_outlined, size: 20, color: c.muted),
+                onSelected: b.priority,
+                itemBuilder: (_) => [
+                  for (final p in [1, 2, 3, 4])
+                    PopupMenuItem(
+                      value: p,
+                      child: Row(
+                        children: [
+                          Icon(
+                            p == 4 ? Icons.outlined_flag : Icons.flag,
+                            size: 18,
+                            color: priorityColors[p] ?? c.faint,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(p == 4 ? tr('No priority') : 'Priority $p'),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            IconBtn(
+              icon: Icons.content_copy_outlined,
+              tooltip: tr('Copy'),
+              onTap: none ? null : b.copy,
+            ),
+            IconBtn(
+              icon: Icons.copy_all_outlined,
+              tooltip: tr('Duplicate'),
+              onTap: none ? null : b.duplicate,
+            ),
+            IconBtn(
+              icon: Icons.delete_outline,
+              color: c.danger,
+              tooltip: tr('Delete'),
+              onTap: none ? null : b.delete,
+            ),
+          ];
 
     return Container(
       decoration: BoxDecoration(
@@ -111,31 +133,73 @@ class SelectionToolbar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconBtn(
-              icon: Icons.close,
-              tooltip: phone ? tr('Cancel') : tr('Cancel (Esc)'),
-              onTap: sel.clear,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              none ? tr('Select tasks') : '${tasks.length} selected',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            if (sel.visible.isNotEmpty && sel.count < sel.visible.length)
-              TextButton(
-                onPressed: () => sel.selectAll(sel.visible),
-                child: Text(tr('All')),
+            // L-S-9: the first time on a phone, how to select several at once.
+            if (phone && !context.store.prefs.selectDragTipSeen)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  key: const ValueKey('select-drag-tip'),
+                  children: [
+                    Icon(Icons.swipe_vertical, size: 18, color: c.accentText),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr('Drag along the circles to select more'),
+                        style: TextStyle(color: c.muted, fontSize: 13),
+                      ),
+                    ),
+                    IconBtn(
+                      icon: Icons.close,
+                      size: 16,
+                      tooltip: tr('Close'),
+                      onTap: () => context.readStore.setPrefs(
+                        (p) => p.selectDragTipSeen = true,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            const Spacer(),
-            Flexible(
-              flex: 4,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                reverse: true,
-                child: Row(children: actions),
-              ),
+            Row(
+              children: [
+                IconBtn(
+                  icon: Icons.close,
+                  tooltip: phone ? tr('Cancel') : tr('Cancel (Esc)'),
+                  onTap: sel.clear,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  sections.isNotEmpty
+                      ? '${sections.length == 1 ? '1 section' : '${sections.length} sections'} · ${tasks.length} selected'
+                      : none
+                      ? tr('Select tasks')
+                      : '${tasks.length} selected',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (sel.visible.isNotEmpty && sel.count < sel.visible.length)
+                  TextButton(
+                    onPressed: () => sel.selectAll(sel.visible),
+                    child: Text(tr('All')),
+                  ),
+                const SizedBox(width: 8),
+                // L-S-2: the actions at the right edge, scrolling sideways where they don't fit.
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: actions,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -209,6 +273,65 @@ class BulkActions {
       action: 'Undo',
       onAction: () => store.removeTasks(copies),
     );
+  }
+
+  // ─── Sections (L-S-8): the sections with their tasks, and the other selected tasks; one undo
+  // step, which the toast's Undo takes back.
+
+  List<Task> _others() {
+    final inSections = sel.sectionTaskIds;
+    return [
+      for (final t in tasks)
+        if (!inSections.contains(t.id)) t,
+    ];
+  }
+
+  String _what(List<Section> sections, List<Task> others) {
+    final s = sections.length == 1
+        ? '1 section'
+        : '${sections.length} sections';
+    if (others.isEmpty) return s;
+    return '$s and ${others.length == 1 ? '1 task' : '${others.length} tasks'}';
+  }
+
+  void _sectionsDone(String msg) {
+    sel.clear();
+    toast(context, msg, action: tr('Undo'), onAction: store.undo);
+  }
+
+  Future<void> moveSections(List<Section> sections) async {
+    final loc = await pickLocation(context);
+    if (loc == null || loc.$1 == null) return;
+    final others = _others();
+    for (final s in sections) {
+      if (s.projectId != loc.$1) store.moveSection(s, loc.$1!);
+    }
+    for (final t in others) {
+      store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
+    }
+    if (context.mounted) _sectionsDone('Moved ${_what(sections, others)}');
+  }
+
+  void archiveSections(List<Section> sections) {
+    final others = _others();
+    for (final s in sections) {
+      store.setSectionArchived(s, true);
+    }
+    for (final t in others) {
+      store.setTaskArchived(t, true);
+    }
+    _sectionsDone('Archived ${_what(sections, others)}');
+  }
+
+  void deleteSections(List<Section> sections) {
+    final others = _others();
+    for (final s in sections) {
+      store.deleteSection(s);
+    }
+    for (final t in others) {
+      if (t.deletedAt == null) store.deleteTask(t);
+    }
+    _sectionsDone('Deleted ${_what(sections, others)}');
   }
 
   void delete() {

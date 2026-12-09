@@ -7,7 +7,9 @@ import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:atlas/ui/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'support/app.dart';
 
@@ -169,4 +171,74 @@ void main() {
     expect(pills, findsOneWidget);
     expect(find.text('Theme'), findsWidgets);
   });
+
+  testWidgets('About shows the running build\'s version (SE-8)', (
+    tester,
+  ) async {
+    PackageInfo.setMockInitialValues(
+      appName: 'Atlas Todo',
+      packageName: 'dev.sejder.atlastodo',
+      version: '0.2.0-rc.4',
+      buildNumber: '2000204',
+      buildSignature: '',
+    );
+    await mount(tester, 'About');
+    final v = tester.widget<SelectableText>(
+      find.byKey(const ValueKey('app-version')),
+    );
+    expect(v.data, '0.2.0-rc.4 (2000204)');
+  });
+
+  testWidgets(
+    'every row\'s control sits in one column, values lined up (SE-9)',
+    (tester) async {
+      await mount(tester, 'Tasks & gestures');
+      final dropdowns = find.byWidgetPredicate((w) => w is DropdownButton);
+      expect(dropdowns, findsWidgets);
+      final rects = [
+        for (var i = 0; i < dropdowns.evaluate().length; i++)
+          tester.getRect(dropdowns.at(i)),
+      ];
+      for (final r in rects) {
+        expect(r.left, rects.first.left);
+        expect(r.width, rects.first.width);
+      }
+    },
+  );
+
+  testWidgets(
+    'Tab goes through the section\'s rows before the section list (N-17)',
+    (tester) async {
+      await mount(tester, 'Tasks & gestures');
+      // 'm' the section list, 'r' the section's rows, 'o' elsewhere (the sidebar, the header).
+      String where() {
+        final ctx = FocusManager.instance.primaryFocus?.context;
+        if (ctx == null) return 'o';
+        var w = 'o';
+        ctx.visitAncestorElements((e) {
+          if (e.widget.key == const ValueKey('settings-sections')) w = 'm';
+          if (e.widget is ContentWidth) w = 'r';
+          return w == 'o';
+        });
+        return w;
+      }
+
+      final seen = StringBuffer();
+      for (var i = 0; i < 60; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        seen.write(where());
+      }
+      // Each pass between the rest of the app: the rows, then the section list, never mixed.
+      final passes = seen
+          .toString()
+          .split(RegExp('o+'))
+          .where((p) => p.isNotEmpty);
+      expect(passes, isNotEmpty);
+      for (final p in passes) {
+        expect(p, matches(RegExp(r'^r*m*$')), reason: '$seen');
+      }
+      expect(seen.toString(), contains('rm'));
+    },
+  );
 }

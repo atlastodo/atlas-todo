@@ -11,6 +11,7 @@ import '../../core/recurrence.dart';
 import 'pickers.dart';
 import 'repeat_editor.dart';
 import 'sheet.dart';
+import '../nav.dart';
 import '../palette.dart' show showCompose;
 import 'task_row.dart' show pickLabels;
 import '../../core/strings.dart';
@@ -379,7 +380,12 @@ class _QuickAddFieldState extends State<QuickAddField> {
     });
     _ctrl.clear();
     _focus.requestFocus();
-    widget.onCreated?.call(t);
+    // TO-3: where it went, with Open and Undo (a dialog or sheet says it from its opener).
+    if (widget.onCreated == null) {
+      addedToast(context, t);
+    } else {
+      widget.onCreated!(t);
+    }
   }
 
   // QA-18: the whole field is one tap region, its text fields in its group, so pressing a chip, the
@@ -1068,4 +1074,32 @@ class _InlineAddTaskState extends State<InlineAddTask> {
       ),
     );
   }
+}
+
+/// TO-3: "Added to Project / Section · Tomorrow", with Open (its detail) and Undo (removes it).
+/// [context] must be inside the shell, where [Nav] is.
+void addedToast(BuildContext context, Task t) {
+  final store = context.readStore;
+  final nav = Nav.maybeOf(context);
+  final project = store.project(t.projectId);
+  final section = store.section(t.sectionId);
+  final where = project == null
+      ? tr('Inbox')
+      : section == null
+      ? project.name
+      : '${project.name} / ${section.name}';
+  final when = t.dueAt == null
+      ? ''
+      : ' · ${formatDueRelative(t.dueAt!, store.now)}';
+  toast(
+    context,
+    '${tr('Added to')} $where$when',
+    secondary: nav == null ? null : tr('Open'),
+    onSecondary: nav == null ? null : () => nav.openTask(store.task(t.id) ?? t),
+    action: tr('Undo'),
+    onAction: () {
+      final now = store.task(t.id);
+      if (now != null) store.purge(now);
+    },
+  );
 }

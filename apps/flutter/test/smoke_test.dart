@@ -80,10 +80,20 @@ void main() {
   for (final (name, size) in [
     ('desktop', const Size(1440, 1000)),
     ('phone', const Size(400, 860)),
+    // N-15: tablets rotate, so every screen fits both ways.
+    ('tablet portrait', const Size(800, 1280)),
+    ('tablet landscape', const Size(1280, 800)),
+    ('small tablet portrait', const Size(768, 1024)),
+    ('small tablet landscape', const Size(1024, 768)),
   ]) {
     final phone = size.width < 900;
     testWidgets('every screen renders ($name)', (tester) async {
       final store = await pumpApp(tester, size);
+      // N-2b: under 1200 px the sidebar starts as icons; open it to walk it by name.
+      if (!phone && size.width < 1200) {
+        await tester.tap(find.byTooltip('Expand sidebar'));
+        await settle(tester);
+      }
       expect(find.text('Today'), findsWidgets);
 
       for (final d in [

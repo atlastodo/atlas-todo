@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
@@ -80,17 +82,50 @@ class TaskDetail extends StatefulWidget {
 class _TaskDetailState extends State<TaskDetail> {
   late final TextEditingController _title;
   late final TextEditingController _notes;
+  late final AppStore _store;
+
+  // AC-1: the title and notes are saved when an edit is finished (Enter, leaving the field,
+  // closing the detail), as one change: one Activity entry and one undo step, none per keystroke.
+  final _titleFocus = FocusNode();
+  final _notesFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    final t = context.readStore.task(widget.taskId)!;
+    _store = context.readStore;
+    final t = _store.task(widget.taskId)!;
     _title = TextEditingController(text: t.title);
     _notes = TextEditingController(text: t.notes);
+    _titleFocus.addListener(_onBlur);
+    _notesFocus.addListener(_onBlur);
+  }
+
+  void _onBlur() {
+    if (!_titleFocus.hasFocus && !_notesFocus.hasFocus) _commit();
+  }
+
+  /// Writes what was edited, if anything; an emptied title keeps the old one.
+  void _commit() => _save(_store, widget.taskId, _title.text, _notes.text);
+
+  static void _save(AppStore store, String id, String title, String notes) {
+    final t = store.task(id);
+    if (t == null || t.deletedAt != null) return;
+    final newTitle = title.trim().isEmpty ? t.title : title;
+    if (newTitle == t.title && notes == t.notes) return;
+    store.updateTask(t, (x) {
+      x.title = newTitle;
+      x.notes = notes;
+    });
   }
 
   @override
   void dispose() {
+    // Closing the detail finishes the edit; written after the tree settles.
+    final store = _store, id = widget.taskId;
+    final title = _title.text, notes = _notes.text;
+    scheduleMicrotask(() => _save(store, id, title, notes));
+    _titleFocus.dispose();
+    _notesFocus.dispose();
     _title.dispose();
     _notes.dispose();
     super.dispose();
@@ -241,7 +276,9 @@ class _TaskDetailState extends State<TaskDetail> {
                 hintText: tr('Task title'),
                 contentPadding: EdgeInsets.symmetric(vertical: 4),
               ),
-              onChanged: (v) => store.updateTask(t, (x) => x.title = v),
+              focusNode: _titleFocus,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _commit(),
             ),
           ),
         ],
@@ -259,7 +296,7 @@ class _TaskDetailState extends State<TaskDetail> {
           hintText: tr('Add notes…'),
           contentPadding: EdgeInsets.all(14),
         ),
-        onChanged: (v) => store.updateTask(t, (x) => x.notes = v),
+        focusNode: _notesFocus,
       ),
       const SizedBox(height: 22),
       // ST-3: subtasks nest to any depth; each level has its own card.

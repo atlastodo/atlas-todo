@@ -36,7 +36,35 @@ class SelectionController extends ChangeNotifier {
   }
 
   void toggle(String id) {
-    if (!_ids.remove(id)) _ids.add(id);
+    if (_ids.remove(id)) {
+      // L-S-8: clearing one of a selected section's tasks takes the section out.
+      _sections.removeWhere((_, tasks) => tasks.contains(id));
+    } else {
+      _ids.add(id);
+    }
+    _active = true;
+    notifyListeners();
+  }
+
+  // ─── Sections (L-S-8) ───────────────────────────────────────────────────────────────────
+  /// Selected sections, each with the task ids it selected along with it.
+  final Map<String, Set<String>> _sections = {};
+  Set<String> get sectionIds => Set.unmodifiable(_sections.keys);
+  bool containsSection(String id) => _sections.containsKey(id);
+
+  /// The tasks selected along with a section.
+  Set<String> get sectionTaskIds => {for (final s in _sections.values) ...s};
+
+  /// Marks or clears a section; marking selects [taskIds] too, clearing drops them.
+  void toggleSection(String id, Iterable<String> taskIds) {
+    final had = _sections.remove(id);
+    if (had != null) {
+      _ids.removeAll(had);
+    } else {
+      final tasks = taskIds.toSet();
+      _sections[id] = tasks;
+      _ids.addAll(tasks);
+    }
     _active = true;
     notifyListeners();
   }
@@ -94,9 +122,12 @@ class SelectionController extends ChangeNotifier {
   }
 
   void clear() {
-    if (!_active && _ids.isEmpty && cursor == null) return;
+    if (!_active && _ids.isEmpty && _sections.isEmpty && cursor == null) {
+      return;
+    }
     cursor = null;
     _ids.clear();
+    _sections.clear();
     _active = false;
     notifyListeners();
   }
