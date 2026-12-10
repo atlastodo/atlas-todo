@@ -29,20 +29,20 @@ packages:
     dependency: "direct main"
     description:
       path: "dart/atlas_client"
-      ref: "v0.2.0-rc.2"
-      resolved-ref: "517270bc19bfa325897c6438be204a268e1ce8fb"
+      ref: "v0.2.0-rc.3"
+      resolved-ref: "03a00ff18dd10f7bdd9291246c19284cf0884629"
       url: "https://github.com/atlastodo/atlas"
     source: git
-    version: "0.2.0-rc.2"
+    version: "0.2.0-rc.3"
   atlas_core:
     dependency: transitive
     description:
       path: "dart/atlas_core"
-      ref: "517270bc19bfa325897c6438be204a268e1ce8fb"
-      resolved-ref: "517270bc19bfa325897c6438be204a268e1ce8fb"
+      ref: "03a00ff18dd10f7bdd9291246c19284cf0884629"
+      resolved-ref: "03a00ff18dd10f7bdd9291246c19284cf0884629"
       url: "https://github.com/atlastodo/atlas"
     source: git
-    version: "0.2.0-rc.2"
+    version: "0.2.0-rc.3"
   audioplayers:
     dependency: "direct main"
     description:
