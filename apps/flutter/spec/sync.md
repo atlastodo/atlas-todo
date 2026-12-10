@@ -204,7 +204,15 @@ Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14 (`sync_server_test`, `acc
   runs SY-S-15 and then says "Resync complete. This device now has a fresh copy from the server.",
   or why not: offline, unreachable, or "Resync failed: …". It is off while a resync runs.
 
-Checklist: ✅ SY-U-1…7 (`sidebar_polish_test`, `sync_details_test`)
+- **SY-U-8** When the server refuses this app's sync protocol (HTTP 426), the badge reads **Update
+  needed** (red) and sync stops trying on its own: no timed, per-edit or reconnect rounds until
+  **Try again** (or Sync details' Sync now) or the next launch. Queued changes stay on the device.
+  Until a round succeeds, a banner heads the content: "Atlas Todo needs an update to keep syncing",
+  with "This server now needs a newer version of the app. Reload the page to get it." and **Reload**
+  on the web, or "This server now needs a newer version of the app. Your changes stay on this device
+  until you update." and **Try again** elsewhere. Sync details names the same error.
+
+Checklist: ✅ SY-U-1…8 (`sidebar_polish_test`, `sync_details_test`)
 
 ## Sync (SY-S)
 

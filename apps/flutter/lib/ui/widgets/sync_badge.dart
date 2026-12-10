@@ -23,6 +23,7 @@ import 'sheet.dart';
     SyncStatus.offline => (c.danger, tr('Offline')),
     SyncStatus.unreachable => (c.danger, tr('Unreachable')),
     SyncStatus.slow => (amber, tr('Slow')),
+    SyncStatus.updateRequired => (c.danger, tr('Update needed')),
     SyncStatus.error => (amber, tr('Sync error')),
     SyncStatus.synced => (c.success, tr('Synced')),
   };

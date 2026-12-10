@@ -611,5 +611,9 @@
  "This account is scheduled to be permanently deleted in {{count}} days.#few": "To konto zostanie trwale usunięte za {{count}} dni.",
  "This account is scheduled to be permanently deleted in {{count}} days.#many": "To konto zostanie trwale usunięte za {{count}} dni.",
  "{{count}} changes on this device have not reached the server yet.#few": "{{count}} zmiany na tym urządzeniu nie dotarły jeszcze na serwer.",
- "{{count}} changes on this device have not reached the server yet.#many": "{{count}} zmian na tym urządzeniu nie dotarło jeszcze na serwer."
+ "{{count}} changes on this device have not reached the server yet.#many": "{{count}} zmian na tym urządzeniu nie dotarło jeszcze na serwer.",
+ "Update needed": "Wymagana aktualizacja",
+ "Atlas Todo needs an update to keep syncing": "Atlas Todo wymaga aktualizacji, aby dalej synchronizować",
+ "This server now needs a newer version of the app. Reload the page to get it.": "Ten serwer wymaga teraz nowszej wersji aplikacji. Odśwież stronę, aby ją pobrać.",
+ "This server now needs a newer version of the app. Your changes stay on this device until you update.": "Ten serwer wymaga teraz nowszej wersji aplikacji. Twoje zmiany zostaną na tym urządzeniu do czasu aktualizacji."
 }

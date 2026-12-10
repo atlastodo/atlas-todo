@@ -28,6 +28,7 @@ import 'widgets/selection_toolbar.dart';
 import 'widgets/sync_badge.dart';
 import 'widgets/sheet.dart' show isPhone;
 import 'widgets/task_row.dart';
+import 'widgets/update_banner.dart';
 import '../core/haptics.dart';
 import 'icons.dart';
 import 'screens/countdowns.dart';
@@ -688,13 +689,21 @@ class _AppShellState extends State<AppShell> {
                               ),
                             // FO-2: a running focus timer stays in sight off its own view.
                             Expanded(
-                              child: Stack(
+                              child: Column(
                                 children: [
-                                  Positioned.fill(child: content),
-                                  Positioned(
-                                    right: 16,
-                                    bottom: wide ? 16 : 88,
-                                    child: const FocusBar(),
+                                  // SY-U-8: an update the server needs, over the content.
+                                  const UpdateBanner(),
+                                  Expanded(
+                                    child: Stack(
+                                      children: [
+                                        Positioned.fill(child: content),
+                                        Positioned(
+                                          right: 16,
+                                          bottom: wide ? 16 : 88,
+                                          child: const FocusBar(),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),

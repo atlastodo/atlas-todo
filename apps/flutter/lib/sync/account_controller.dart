@@ -54,7 +54,16 @@ String inviteFromLink() =>
     kIsWeb ? (Uri.base.queryParameters['invite'] ?? '').trim() : '';
 
 /// SY-U-1: what the sync badge says.
-enum SyncStatus { local, syncing, synced, offline, unreachable, slow, error }
+enum SyncStatus {
+  local,
+  syncing,
+  synced,
+  offline,
+  unreachable,
+  slow,
+  updateRequired,
+  error,
+}
 
 /// SY-A-14: the server cannot serve this app.
 class ServerIncompatible implements Exception {
@@ -543,7 +552,7 @@ class AccountController extends ChangeNotifier {
       );
     }
     store.addListener(_onStoreChanged);
-    _periodic = Timer.periodic(const Duration(minutes: 1), (_) => syncNow());
+    _periodic = Timer.periodic(const Duration(minutes: 1), (_) => _autoSync());
     unawaited(_fetchPolicy(_api!));
     unawaited(_fetchMe(_api!));
     unawaited(
@@ -621,10 +630,19 @@ class AccountController extends ChangeNotifier {
     );
     if (_firstSyncDone && days != _prunedAt) pruneActivity();
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 1500), syncNow);
+    _debounce = Timer(const Duration(milliseconds: 1500), _autoSync);
   }
 
   Future<void> syncNow() async => engine?.sync();
+
+  /// SY-U-8: the server refused this app's sync protocol (HTTP 426) in the last round.
+  bool get updateRequired => engine?.lastError is UpgradeRequired;
+
+  /// A round nobody asked for (timer, edit, server push): none while an update is needed (SY-U-8).
+  Future<void> _autoSync() async {
+    if (updateRequired) return;
+    await syncNow();
+  }
 
   /// SY-U-1: whether the device has a network, checked each time the server does not answer.
   bool networkUp = false;
@@ -651,6 +669,7 @@ class AccountController extends ChangeNotifier {
       SyncPhase.idle => SyncStatus.synced,
       SyncPhase.offline =>
         networkUp ? SyncStatus.unreachable : SyncStatus.offline,
+      SyncPhase.error when err is UpgradeRequired => SyncStatus.updateRequired,
       SyncPhase.error =>
         err is ApiError && (err.status == 429 || err.status == 503)
             ? SyncStatus.slow
@@ -693,12 +712,13 @@ class AccountController extends ChangeNotifier {
   Future<void> _connectRealtime() async {
     final api = _api, e = engine;
     if (api == null || e == null || _disposed || _socket != null) return;
+    if (updateRequired) return;
     try {
       final url = await api.wsUrl(e.state.cursor);
       final ch = WebSocketChannel.connect(url);
       _socket = ch;
       _socketSub = ch.stream.listen(
-        (_) => syncNow(),
+        (_) => _autoSync(),
         onDone: _socketClosed,
         onError: (_) => _socketClosed(),
         cancelOnError: true,

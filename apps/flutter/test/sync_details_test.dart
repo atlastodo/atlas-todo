@@ -1,8 +1,11 @@
-// SY-U-1, SY-U-3…7: what the sync badge and Sync details say about a slow or unreachable server,
-// a fast clock, rejected changes, projects without a key, changes dropped for a left project, and
-// Resync; signed in to an in-memory server.
+// SY-U-1, SY-U-3…8: what the sync badge and Sync details say about a slow or unreachable server,
+// a fast clock, rejected changes, projects without a key, changes dropped for a left project,
+// Resync, and a server that needs a newer app; signed in to an in-memory server.
+
+import 'dart:convert';
 
 import 'package:atlas/sync/account_controller.dart';
+import 'package:atlas/sync/state_store.dart';
 import 'package:atlas/sync/todo_sync.dart';
 import 'package:atlas/ui/screens/account.dart';
 import 'package:atlas/ui/shell.dart';
@@ -13,11 +16,14 @@ import 'package:atlas_client/crypto/keys.dart' show generateKey;
 import 'package:atlas_client/engine.dart';
 import 'package:atlas_client/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'sidebar_polish_test.dart' show fakeSession;
 import 'support/app.dart';
-import 'sync_engine_test.dart' show FakeApi, FakeServer;
+import 'sync_engine_test.dart' show FakeApi, FakeServer, emptyStore;
 
 void main() {
   /// The app, signed in to an in-memory server.
@@ -198,4 +204,82 @@ void main() {
     );
     expect(api.server.log, isNotEmpty, reason: 'the queue went out');
   });
+
+  testWidgets(
+    'SY-U-8: a server that needs a newer app says so in the badge and a banner; Try again syncs',
+    (tester) async {
+      final (account, engine, _) = await signedIn(tester);
+      expect(find.byKey(const Key('update-banner')), findsNothing);
+      engine
+        ..phase = SyncPhase.error
+        ..lastError = UpgradeRequired(8, null);
+      account.notifyListeners();
+      await settle(tester);
+      expect(badgeWord(tester), 'Update needed');
+      expect(
+        find.text('Atlas Todo needs an update to keep syncing'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'This server now needs a newer version of the app. Your changes stay on this device until you update.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Try again'));
+      await tester.runAsync(() async {
+        while (engine.phase != SyncPhase.idle) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await settle(tester);
+      expect(find.byKey(const Key('update-banner')), findsNothing);
+      expect(badgeWord(tester), 'Synced');
+    },
+  );
+
+  test(
+    'SY-U-8: after a 426, edits and the timer start no round; Try again does',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'atlas.account.v1': jsonEncode(fakeSession().toJson()),
+      });
+      final syncs = <String>[];
+      await http.runWithClient(
+        () async {
+          final account = AccountController(emptyStore())
+            ..stateStore = const PrefsStateStore();
+          await account.load();
+          Future<void> until(bool Function() done) async {
+            for (var i = 0; i < 250 && !done(); i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+            }
+          }
+
+          await until(() => account.updateRequired);
+          expect(account.syncStatus, SyncStatus.updateRequired);
+          final after = syncs.length;
+          expect(after, greaterThan(0));
+
+          account.store.addTask(title: 'Written while refused');
+          await Future<void>.delayed(const Duration(milliseconds: 2500));
+          expect(syncs.length, after, reason: 'no round for the edit');
+
+          await account.syncNow();
+          expect(syncs.length, greaterThan(after));
+          expect(account.updateRequired, isTrue);
+          account.dispose();
+        },
+        () => MockClient((r) async {
+          if (r.url.path.startsWith('/sync')) syncs.add(r.url.path);
+          return http.Response(
+            jsonEncode({'error': 'upgrade required', 'min_protocol': 8}),
+            426,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+    },
+  );
 }

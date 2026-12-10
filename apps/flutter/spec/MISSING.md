@@ -77,7 +77,8 @@ Settings, data, navigation
 - ✅ Keys: Backspace deletes the cursor task; Ctrl/Cmd+C copies, Ctrl/Cmd+X cuts, Ctrl/Cmd+D
   duplicates (N-5).
 - ✅ A/Q focuses the inline quick add on desktop (N-7).
-- ✅ Command palette: fuzzy ranking with aliases (`fuzzy.ts`); habits and routines as targets (PA-2/3).
+- ✅ Command palette: fuzzy ranking with aliases (`fuzzy.ts`); habits and routines as targets (PA-2/3);
+  folders, which open Projects with them expanded (PA-5).
 - ✅ (FO-4) A chime when a focus phase runs out.
 - ✅ (SE-2) Choose which projects and folders the sidebar shows.
 - ✅ (P-7, F-5) Favourites are the user's own (the synced `favorites` preference), as in the original.
@@ -196,6 +197,8 @@ The client engine is a Dart port of `@atlastodo/client-core` (TypeScript), held 
 - ✅ (SY-S-13…15, SY-U-3…7) A change the server refuses for good is undone and listed instead of
   blocking sync; changes to projects left are dropped; projects without a key can be left;
   Resync; the clock-is-fast notice; Offline, Unreachable and Slow told apart (SY-U-1).
+- ✅ (SY-U-8) A server that needs a newer app says so in a banner (Reload on the web) and sync
+  pauses until Try again.
 - ✅ (SY-A-4) Signing out warns about changes the server does not have yet.
 - ✅ (SY-A-12b) Signing in to an account scheduled for deletion offers to restore it.
 - ✅ (SY-A-14) The server is checked before signing in (too old, no Atlas Todo); passkey buttons
