@@ -318,7 +318,10 @@ void main() async {
       await ea.sync();
       for (final s in [a, b]) {
         expect(s.activeFolders.map((x) => x.name), ['Work']);
-        expect(s.projects.singleWhere((x) => x.name == 'Clients').parentId, f.id);
+        expect(
+          s.projects.singleWhere((x) => x.name == 'Clients').parentId,
+          f.id,
+        );
       }
     });
 

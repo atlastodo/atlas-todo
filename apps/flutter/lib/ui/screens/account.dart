@@ -50,7 +50,9 @@ String describeAccountError(Object e) => switch (e) {
     'This server does not allow new sign-ups.',
   ),
   ApiError(message: 'invite_invalid') => tr('That invite is no longer valid.'),
-  ApiError(message: 'account_disabled') => tr('This account has been disabled.'),
+  ApiError(message: 'account_disabled') => tr(
+    'This account has been disabled.',
+  ),
   ApiError(message: 'account_deleted') => tr('This account has been deleted.'),
   ApiError(status: 401 || 403) => tr('Wrong email or password.'),
   ApiError(status: 409) => tr('An account with this email already exists.'),
