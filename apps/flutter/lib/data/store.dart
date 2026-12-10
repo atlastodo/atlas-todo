@@ -936,7 +936,15 @@ class AppStore extends ChangeNotifier {
   Future<void> _save() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setString(_key, jsonEncode(toJson()));
+    // N-14b: the Theme choice on its own, for the web page's loading background.
+    final theme = prefs.themeMode.name;
+    if (sp.getString(loadThemeKey) != theme) {
+      await sp.setString(loadThemeKey, theme);
+    }
   }
+
+  /// N-14b: where the Theme choice is kept for `web/load_theme.js` (`flutter.` + this on the web).
+  static const loadThemeKey = 'atlas.loadTheme';
 
   void _persist() {
     notifyListeners();

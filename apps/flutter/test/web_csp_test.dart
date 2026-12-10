@@ -3,7 +3,13 @@
 
 import 'dart:io';
 
+import 'package:atlas/data/store.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app.dart';
 
 void main() {
   test('index.html has no inline script and loads only its own files', () {
@@ -23,17 +29,44 @@ void main() {
     }
   });
 
-  test('N-14b: the loading page takes the system theme\'s background', () {
-    final html = File('web/index.html').readAsStringSync();
-    expect(html, contains('<meta name="color-scheme" content="light dark">'));
-    final style = RegExp(r'<style>([\s\S]*?)</style>').firstMatch(html)![1]!;
-    expect(style, contains('background: #ffffff'));
-    expect(
-      RegExp(
-        r'prefers-color-scheme: dark\)\s*\{\s*html, body \{ background: #0a0a0a; \}',
-      ).hasMatch(style),
-      isTrue,
+  test(
+    'N-14b: the loading page takes the app\'s Theme, else the system\'s',
+    () {
+      final html = File('web/index.html').readAsStringSync();
+      expect(html, contains('<meta name="color-scheme" content="light dark">'));
+      final style = RegExp(r'<style>([\s\S]*?)</style>').firstMatch(html)![1]!;
+      expect(style, contains('background: #ffffff'));
+      expect(
+        RegExp(
+          r'prefers-color-scheme: dark\)\s*\{\s*html, body \{ background: #0a0a0a; \}',
+        ).hasMatch(style),
+        isTrue,
+      );
+      expect(style, contains('html[data-theme="dark"]'));
+      expect(style, contains('html[data-theme="light"]'));
+      expect(html, contains('<script src="load_theme.js"></script>'));
+      expect(
+        File('web/load_theme.js').readAsStringSync(),
+        contains("'flutter.${AppStore.loadThemeKey}'"),
+      );
+    },
+  );
+
+  testWidgets('N-14b: choosing a Theme keeps it for the loading page', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    store.setPrefs((p) => p.themeMode = ThemeMode.dark);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
     );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    final sp = await tester.runAsync(SharedPreferences.getInstance);
+    expect(sp!.getString(AppStore.loadThemeKey), 'dark');
+    await tester.pump(const Duration(seconds: 15));
   });
 
   test('every web build serves CanvasKit itself', () {
