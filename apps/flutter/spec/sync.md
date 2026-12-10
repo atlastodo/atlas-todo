@@ -144,6 +144,8 @@ Checklist: ✅ SY-A-1…12, SY-A-1b (`sync_server_test`, `account_ui_test`, `acc
   count. Collapsed, the dot alone, with the word as its tooltip. The dot sits in the menu's icon
   column, centred under the icons above it, and the word lines up with their labels, collapsed or
   not. On phones the same badge heads the Menu sheet.
+  Its hover (HV-3) is a rounded highlight hugging the dot and the word, with even space around
+  them, not a box wider on one side.
 - **SY-U-2** Tapping it opens **Sync details** (a dialog; a sheet on phones): the status, the account
   and server, when it last synced (or "Never"), how many changes are waiting, and the last error in
   plain words, with **Sync now**. Without an account it explains that the data stays on this device

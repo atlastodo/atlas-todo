@@ -61,18 +61,24 @@ class SyncBadge extends StatelessWidget {
               color: h ? c.hover : c.hover.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(8),
             ),
-            // The menu items' geometry: 12 px in, a 21 px icon slot, 14 px to the label.
+            // HV-3: the highlight hugs the dot and the word, evenly; shifted so the dot sits
+            // under the menu's icons (their centre is 12 + 21 / 2 px in).
+            margin: EdgeInsets.only(left: collapsed ? 0 : 7.5),
             padding: EdgeInsets.symmetric(
-              horizontal: collapsed ? 0 : 12,
-              vertical: 8,
+              horizontal: collapsed ? 0 : 10,
+              vertical: 7,
             ),
             child: Row(
               mainAxisSize: collapsed ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SizedBox(width: 21, child: Center(child: _mark(color))),
+                SizedBox(
+                  width: collapsed ? 21 : 10,
+                  child: Center(child: _mark(color)),
+                ),
                 if (!collapsed) ...[
-                  const SizedBox(width: 14),
+                  // The word lines up with the menu's labels (14 px after a 21 px icon slot).
+                  const SizedBox(width: 19.5),
                   Text(word, style: TextStyle(color: c.muted, fontSize: 12)),
                   if (pending > 0) ...[
                     const SizedBox(width: 6),

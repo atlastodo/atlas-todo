@@ -95,6 +95,28 @@ void main() {
     );
   }
 
+  testWidgets('SY-U-1, HV-3: the highlight hugs the dot and the word evenly', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: const Size(1400, 900));
+    final badge = find.byKey(const ValueKey('sync-badge'));
+    final box = tester.getRect(
+      find.descendant(of: badge, matching: find.byType(DecoratedBox)).first,
+    );
+    final dot = tester.getRect(
+      find.descendant(of: badge, matching: find.byType(Dot)),
+    );
+    final word = tester.getRect(
+      find.descendant(of: badge, matching: find.text('Local')),
+    );
+    expect(
+      dot.left - box.left,
+      moreOrLessEquals(box.right - word.right, epsilon: 1),
+    );
+    final label = tester.getRect(find.text('Settings').last);
+    expect(word.left, moreOrLessEquals(label.left, epsilon: 0.5));
+  });
+
   testWidgets('signed in: account, server and waiting changes (SY-U-2)', (
     tester,
   ) async {
