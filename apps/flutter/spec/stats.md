@@ -36,8 +36,8 @@ Checklist: ✅ S-1…5 (tests: test/stats_screen_test.dart, ported from StatsScr
 - **FO-3** A work phase that ends, is skipped or is stopped logs a synced `focus_session` with the
   time actually focused. Task menus offer Start focus; task detail shows tracked time against the
   estimate; Stats shows focused time for the period. Tests `pomodoro_test`, `focus_test`.
-- **FO-4** When a running phase's clock runs out, a short chime plays (the original's sound,
-  `assets/sounds/chime.wav`), unless Settings → Features → **Chime** ("Play a sound when a focus
+- **FO-4** When a running phase's clock runs out, a short chime plays (`assets/sounds/chime.wav`,
+  AI-generated for 0.1: `assets/sounds/README.md`), unless Settings → Features → **Chime** ("Play a sound when a focus
   phase ends", synced `focus_sound_enabled`, on by default) is off. Skipping or stopping a phase,
   and a phase that ran out while the app was closed, play nothing. A sound that cannot play (no
   audio device, a browser without a tap yet) never stops the timer. It plays through audioplayers
