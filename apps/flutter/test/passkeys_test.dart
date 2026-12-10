@@ -1,15 +1,12 @@
-// SY-PK: passkeys. The slot crypto against core's vectors; then, against an atlas-server with
-// passkeys on (WEBAUTHN_RP_ID=localhost; skipped otherwise), adding one with the password, signing
-// in with it (its PRF opens the keys), renaming and removing it, with a software authenticator.
-
-import 'dart:convert';
-import 'dart:io';
+// SY-PK: passkeys; their slot crypto is core's, held to its vectors by its own tests. Against an
+// atlas-server with passkeys on (WEBAUTHN_RP_ID=localhost; skipped otherwise): adding one with the
+// password, signing in with it (its PRF opens the keys), renaming and removing it, with a software
+// authenticator.
 
 import 'package:atlas_client/account.dart';
 import 'package:atlas_client/api.dart';
 import 'package:atlas_client/crypto/bytes.dart';
 import 'package:atlas_client/crypto/passkey.dart';
-import 'package:atlas_client/crypto/password.dart';
 import 'package:atlas_client/passkeys.dart';
 import 'package:atlas/sync/account_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,37 +17,6 @@ import 'sync_engine_test.dart' show emptyStore;
 import 'sync_server_test.dart' show serverUp, server;
 
 void main() async {
-  final v = jsonDecode(
-    File('test/vectors/core/passkey_vectors.json').readAsStringSync(),
-  ) as Map;
-
-  test(
-    'SY-PK-1: the PRF input, slot names and slot keys match client-core',
-    () async {
-      expect(passkeyPrfInputBase64Url(), v['prf_input']);
-      for (final c in (v['vectors'] as List).cast<Map>()) {
-        final id = c['credential_id'] as String;
-        expect(passkeySlot(id), c['slot'], reason: c['name'] as String);
-        final key = derivePasskeySlotKey(
-          hexToBytes(c['prf_output'] as String),
-          id,
-        );
-        expect(bytesToHex(key), c['slot_key'], reason: c['name'] as String);
-        final root = await unwrapRootKey(
-          c['passkey_slot'] as Map,
-          key,
-          c['user_id'] as String,
-          c['slot'] as String,
-        );
-        expect(bytesToHex(root), c['root_key']);
-      }
-      expect(
-        normalizeCredentialId('Y3JlZC0xLWlkLWJ5dGVz=='),
-        'Y3JlZC0xLWlkLWJ5dGVz',
-      );
-    },
-  );
-
   test('SY-PK-1: a new passkey wraps the root key under its slot; the PRF output never leaves', () async {
     final auth = SoftAuthenticator(origin: 'http://localhost');
     final root = randomBytes(32);

@@ -340,8 +340,8 @@ Checklist: ✅ SY-M-1…4, 6 (`sync_engine_test`)
   and a passkey can remove its password (confirmed; refused while no passkey exists); one with a
   single passkey and no password is warned to add another.
 
-Checklist: ✅ SY-PK-1…5 (`passkeys_test`: client-core's vectors, and against a server with passkeys on
-through a software authenticator). The browser and Android ceremonies are untested on real devices
+Checklist: ✅ SY-PK-1…5 (`passkeys_test`, against a server with passkeys on through a software
+authenticator; the slot crypto: core's `atlas_client` `passkey_test` against its vectors). The browser and Android ceremonies are untested on real devices
 (Android needs the server's `assetlinks.json` to name this app).
 
 ## Protocol 6 rows (SY-L)
@@ -395,8 +395,8 @@ Checklist: ✅ SY-Q-1…5 (core: `atlas_client`'s `pq_test` against `pq_vectors.
   id) gives the auth value the server keeps (hashed) and the key that wraps copies of the DEK and
   the X25519 private key, bound to the account, the token id and the slot. The server never sees
   the secret. A server refusing because the account has no recovery phrase says so. Tests
-  `api_tokens_test` (the core's `api_token_vectors`; create, session, unwrap and revoke against a
-  running server).
+  `api_tokens_test` (create, session, unwrap and revoke against a running server; the token
+  crypto: core's `atlas_client` `api_token_test` against its vectors).
 
 ## Sharing (SH)
 
