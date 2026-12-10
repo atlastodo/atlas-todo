@@ -407,10 +407,16 @@ class AppStore extends ChangeNotifier {
 
   // ─── Persistence ──────────────────────────────────────────────────────────
 
-  Future<void> load() async {
+  /// Reads the saved data. With [demo] (SE-7c: a dev build), a first launch starts with the
+  /// sample data instead of empty.
+  Future<void> load({bool demo = false}) async {
     final sp = await SharedPreferences.getInstance();
     final raw = sp.getString(_key);
-    if (raw == null) {
+    if (raw == null && demo) {
+      seedDemo(this);
+      _sortBin();
+      await _save();
+    } else if (raw == null) {
       // SE-7b: a new install starts empty; the samples load only on request (resetDemo).
       firstRun = true;
     } else {
@@ -965,6 +971,12 @@ class AppStore extends ChangeNotifier {
     filters = [];
     habits = [];
     checkins = [];
+    _binProjects = [];
+    _binSections = [];
+    _binLabels = [];
+    _binFilters = [];
+    _binHabits = [];
+    _sortBin();
     seedDemo(this);
     changed();
   }

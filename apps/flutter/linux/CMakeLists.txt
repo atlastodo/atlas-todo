@@ -34,6 +34,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     "Debug" "Profile" "Release")
 endif()
 
+# SE-7c: a dev (debug) build is an app of its own, with its own data folder, so it never touches
+# the installed app's data or account.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  string(APPEND APPLICATION_ID ".dev")
+endif()
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by

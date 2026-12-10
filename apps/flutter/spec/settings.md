@@ -36,7 +36,15 @@ One section at a time on wide screens (a section list on the left), a list on ph
 - **SE-7b** A new install starts empty: no sample tasks, projects or habits, with or without an
   account, so creating an account or signing in on a new device never brings samples along. A
   released app has no way to load samples; only a debug build (`flutter run`) offers Restore demo
-  data, for development. Test: `sidebar_polish_test`.
+  data, for development (it empties the trash too). Test: `sidebar_polish_test`.
+- **SE-7c Dev builds** (debug builds: devenv's `flutter:linux`, `flutter:android`, `flutter:web`)
+  never touch a real install's data or account. Each is an app of its own: on Android the id
+  `….dev` named "Atlas Todo Dev", beside the real app; on Linux the application id
+  `dev.sejder.atlastodo.dev`, so its own data folder, with the window titled "Atlas Todo Dev"; on
+  the web its own origin (the dev server's port). A dev build's first launch starts signed out
+  with the sample data instead of empty, and keeps your changes between launches; Restore demo
+  data starts over. It only talks to a server once you sign in, suggesting the local dev server.
+  Test: `demo_test`.
 - **SE-8 About**: version, licence (AGPL-3.0-only), keyboard shortcuts (not on phones, N-10). The
   version is the running build's own (`X.Y.Z` or `X.Y.Z-rc.N`, with its build number), so it says
   which build a device or a web server is running.

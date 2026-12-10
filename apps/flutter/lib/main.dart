@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart'
         LicenseRegistry,
         TargetPlatform,
         defaultTargetPlatform,
+        kDebugMode,
         kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -53,7 +54,8 @@ Future<void> main() async {
   );
   final store = AppStore(lexicons);
   await store.refreshDeviceZone();
-  await store.load();
+  // SE-7c: a dev build starts with the sample data (its storage is its own app's).
+  await store.load(demo: kDebugMode);
   // A browser check of the WASM Argon2id (`--dart-define=ATLAS_SELFTEST=argon2`): the result
   // goes to the console. Never in a normal build.
   if (const String.fromEnvironment('ATLAS_SELFTEST') == 'argon2') {
