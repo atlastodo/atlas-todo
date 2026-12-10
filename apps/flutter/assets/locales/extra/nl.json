@@ -567,5 +567,7 @@
  "Changes can’t be saved on this device": "Wijzigingen kunnen niet op dit apparaat worden opgeslagen",
  "The storage for Atlas on this device is full. Changes made now are lost when the app closes, unless they sync first. Free up space, or remove large attachments.": "De opslag voor Atlas op dit apparaat is vol. Wijzigingen die je nu maakt, gaan verloren als de app sluit, tenzij ze eerst synchroniseren. Maak ruimte vrij of verwijder grote bijlagen.",
  "This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.": "Dit serveradres gebruikt http://, dus je aanmelding en sleutels zouden onversleuteld over het netwerk gaan. Gebruik het https://-adres.",
- "Connect over http anyway": "Toch via http verbinden"
+ "Connect over http anyway": "Toch via http verbinden",
+ "Source code": "Broncode",
+ "Link copied": "Link gekopieerd"
 }

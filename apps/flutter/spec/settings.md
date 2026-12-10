@@ -48,6 +48,10 @@ One section at a time on wide screens (a section list on the left), a list on ph
 - **SE-8 About**: version, licence (AGPL-3.0-only), keyboard shortcuts (not on phones, N-10). The
   version is the running build's own (`X.Y.Z` or `X.Y.Z-rc.N`, with its build number), so it says
   which build a device or a web server is running.
+- **SE-8b** About also lists the **Third-party licences** (Show: the licence of every package,
+  font and engine the build ships, Inter's among them) and the **Source code**: the repository's
+  address (`https://github.com/atlastodo/atlas-todo`), shown and copied with Copy, as the AGPL
+  asks of a program people use over a network or install.
 - **SE-9** In every section a row's control sits at the row's right edge, wide or narrow (narrow:
   under the label, still at the right). Every dropdown has the same width, its value centred in it
   and its arrow at its right, so the dropdowns line up down the page whatever their values. Test:
@@ -56,7 +60,7 @@ One section at a time on wide screens (a section list on the left), a list on ph
 - **SE-H-1** Haptic feedback (on by default) gates every vibration: tab switches, opening the menu
   and the task menu, completing a task, checking in a habit, swipe thresholds, drag lift and drop.
 
-Checklist: ✅ SE-1…SE-8, SE-H-1 (`haptics_test`) (tests: test/settings_screen_test.dart, ported from SettingsScreen.test.tsx). Wide
+Checklist: ✅ SE-1…SE-8, SE-8b (`settings_screen_test`), SE-H-1 (`haptics_test`) (tests: test/settings_screen_test.dart, ported from SettingsScreen.test.tsx). Wide
 screens show the section list beside the section; phones push a page per section.
 
 ## Time zone

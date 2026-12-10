@@ -968,6 +968,31 @@ class _SectionBody extends StatelessWidget {
             Text('AGPL-3.0-only'),
             description: tr('The source must stay available to users.'),
           ),
+          // SE-8b: what the build ships, and where its source is.
+          _Row(
+            tr('Third-party licences'),
+            OutlinedButton(
+              key: const ValueKey('show-licences'),
+              onPressed: () => showLicensePage(
+                context: context,
+                applicationName: 'Atlas Todo',
+                applicationLegalese: 'AGPL-3.0-only',
+              ),
+              child: Text(tr('Show')),
+            ),
+          ),
+          _Row(
+            tr('Source code'),
+            OutlinedButton(
+              key: const ValueKey('copy-source-url'),
+              onPressed: () async {
+                await Clipboard.setData(const ClipboardData(text: sourceUrl));
+                if (context.mounted) toast(context, tr('Link copied'));
+              },
+              child: Text(tr('Copy')),
+            ),
+            description: sourceUrl,
+          ),
         ]);
     }
   }
@@ -1308,6 +1333,9 @@ Future<String?> pickTimeZone(
 });
 
 /// SE-8: the running build's version and build number ("0.2.0-rc.3 (2000203)").
+/// SE-8b: where the app's source is.
+const sourceUrl = 'https://github.com/atlastodo/atlas-todo';
+
 class AppVersion extends StatelessWidget {
   const AppVersion({super.key});
 

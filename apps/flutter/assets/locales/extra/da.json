@@ -567,5 +567,7 @@
  "Changes can’t be saved on this device": "Ændringer kan ikke gemmes på denne enhed",
  "The storage for Atlas on this device is full. Changes made now are lost when the app closes, unless they sync first. Free up space, or remove large attachments.": "Lagerpladsen til Atlas på denne enhed er fuld. Ændringer, du laver nu, går tabt, når appen lukkes, medmindre de synkroniseres først. Frigør plads, eller fjern store vedhæftninger.",
  "This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.": "Serveradressen bruger http://, så dit login og dine nøgler ville blive sendt ukrypteret over netværket. Brug dens https://-adresse.",
- "Connect over http anyway": "Forbind over http alligevel"
+ "Connect over http anyway": "Forbind over http alligevel",
+ "Source code": "Kildekode",
+ "Link copied": "Link kopieret"
 }

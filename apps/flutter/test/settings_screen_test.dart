@@ -210,6 +210,35 @@ void main() {
     expect(v.data, '0.2.0-rc.4 (2000204)');
   });
 
+  testWidgets(
+    'About lists the licences and copies the source address (SE-8b)',
+    (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      await mount(tester, 'About');
+      expect(
+        find.text('https://github.com/atlastodo/atlas-todo'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('copy-source-url')));
+      await tester.pumpAndSettle();
+      expect(copied, 'https://github.com/atlastodo/atlas-todo');
+      await tester.ensureVisible(find.byKey(const ValueKey('show-licences')));
+      await tester.tap(find.byKey(const ValueKey('show-licences')));
+      await tester.pumpAndSettle();
+      expect(find.text('AGPL-3.0-only'), findsWidgets);
+      expect(find.byType(LicensePage), findsOneWidget);
+    },
+  );
+
   // SE-9: wide and on a phone (label above, control under it).
   for (final narrow in [false, true]) {
     testWidgets(

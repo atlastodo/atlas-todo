@@ -567,5 +567,7 @@
  "Changes can’t be saved on this device": "Le modifiche non possono essere salvate su questo dispositivo",
  "The storage for Atlas on this device is full. Changes made now are lost when the app closes, unless they sync first. Free up space, or remove large attachments.": "Lo spazio di Atlas su questo dispositivo è pieno. Le modifiche fatte ora andranno perse alla chiusura dell’app, a meno che non vengano sincronizzate prima. Libera spazio o rimuovi gli allegati grandi.",
  "This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.": "Questo indirizzo del server usa http://, quindi il tuo accesso e le tue chiavi viaggerebbero in rete senza cifratura. Usa il suo indirizzo https://.",
- "Connect over http anyway": "Connetti comunque via http"
+ "Connect over http anyway": "Connetti comunque via http",
+ "Source code": "Codice sorgente",
+ "Link copied": "Link copiato"
 }

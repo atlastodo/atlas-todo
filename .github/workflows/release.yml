@@ -345,8 +345,8 @@ jobs:
           retention-days: 7
 
   # The licences of the third-party Dart packages the apps ship and the CLI's crates
-  # (scripts/third-party-licenses.mjs), attached as THIRD_PARTY_NOTICES.txt; the About screen's
-  # Licenses link points at it.
+  # (scripts/third-party-licenses.mjs), attached as THIRD_PARTY_NOTICES.txt. In the app, About →
+  # Third-party licences lists the same packages (SE-8b).
   notices:
     name: Third-party notices
     needs: [ci, prepare]
