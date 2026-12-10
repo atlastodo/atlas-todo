@@ -11,6 +11,7 @@ import 'package:atlas/ui/widgets/sync_badge.dart';
 import 'package:atlas_client/account.dart' show AccountScheduledForDeletion;
 import 'package:atlas_client/api.dart' show ApiError, ServerIncompatibility;
 import 'package:atlas_client/crypto/keys.dart' show generateKey;
+import 'package:atlas_client/crypto/password.dart' show UnsupportedKdf;
 import 'package:atlas_client/engine.dart';
 import 'package:atlas_client/wire.dart' show Keyring;
 import 'package:http/http.dart' as http;
@@ -46,6 +47,8 @@ http.Client fakeHttp(
     '/auth/salt' => json(200, {
       'salt': '00112233445566778899aabbccddeeff',
       'is_e2ee': true,
+      'kdf_version': 2,
+      'kdf_params': {'iterations': 3, 'memory_kib': 65536, 'parallelism': 1},
     }),
     '/auth/login' || '/auth/account/cancel-deletion' => json(
       login?.$1 ?? 403,
@@ -435,6 +438,10 @@ void main() {
 
   test('describes errors in words', () {
     expect(describeAccountError(Exception('x')), contains('x'));
+    expect(
+      describeAccountError(const UnsupportedKdf('version 1')),
+      contains('older password scheme'),
+    );
     // SY-A-1b: the server's refusals of a sign-up or sign-in.
     expect(
       describeAccountError(ApiError(403, 'signup_disabled')),

@@ -14,6 +14,7 @@ import 'package:atlas_client/account.dart';
 
 import '../../sync/account_controller.dart';
 
+import 'package:atlas_client/crypto/password.dart' show UnsupportedKdf;
 import 'package:atlas_client/passkeys.dart';
 import 'package:atlas_client/api.dart';
 import 'package:atlas_client/engine.dart';
@@ -49,6 +50,10 @@ String describeAccountError(Object e) => switch (e) {
     'That recovery phrase doesn’t match this account.',
   ),
   LegacyAccount() => e.toString(),
+  // SY-E-4: PBKDF2, or no KDF named, is never answered.
+  UnsupportedKdf() => tr(
+    'This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.',
+  ),
   AccountScheduledForDeletion(:final daysRemaining) => trn(
     'This account is scheduled to be permanently deleted in {{count}} day.',
     'This account is scheduled to be permanently deleted in {{count}} days.',

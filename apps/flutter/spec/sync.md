@@ -21,10 +21,12 @@ kinds, scopes, which fields stay plaintext, access classes) and everything a per
   for reading.
 - **SY-E-3** A sealed field travels under an opaque tag: the first 16 bytes of
   HMAC-SHA256(HKDF(key, "atlas-field-tag-v1"), `["atlas-field-tag",1,id,kind,field]`), as hex.
-- **SY-E-4** Passwords: KDF v1 PBKDF2-SHA256 (600 000 rounds) or v2 Argon2id (64 MiB, 3 passes, 1
-  lane, NFC-normalised password); HKDF splits the master key into the auth hash sent to the server
-  and the MEK, which never leaves the device. Parameters a server names outside the known bounds
-  are refused.
+- **SY-E-4** Passwords: KDF v2 Argon2id (64 MiB, 3 passes, 1 lane, NFC-normalised password); HKDF
+  splits the master key into the auth hash sent to the server and the MEK, which never leaves the
+  device. Parameters a server names outside the known bounds are refused, and so is the old v1
+  (PBKDF2-SHA256) or no KDF at all: a server naming one could otherwise get a hash far cheaper to
+  brute-force. Signing in, checking or changing the password then fails with "This account uses
+  an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again."
 - **SY-E-5** Recovery phrase: 24 BIP-39 words; PBKDF2-SHA512 seed, HKDF into the recovery wrapping
   key and an X25519 keypair.
 - **SY-E-6** Root key: a random key wrapped per unlock slot (`password`, `recovery`,
@@ -116,8 +118,7 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   `--dart-define=ATLAS_SELFTEST=argon2` build against the core's 64 MiB vector.
 
 - **SY-A-9** Sign-in brings an older account up to date, best effort (it works as it is meanwhile;
-  the next sign-in retries): an account on an older KDF moves to the current one (`kdf_upgrade`,
-  the same password re-wrapped), and one from before root keys gets a root under the password with
+  the next sign-in retries): one from before root keys gets a root under the password with
   the DEK as the todo app key, sealed to the recovery X-Wing key too where the server takes the seal
   (atlas-server 0.1.22 caps wraps at 1 KiB and refuses it; the recovery slot then waits for the
   phrase). Another device migrating first wins.

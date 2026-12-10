@@ -569,5 +569,6 @@
  "This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.": "Questo indirizzo del server usa http://, quindi il tuo accesso e le tue chiavi viaggerebbero in rete senza cifratura. Usa il suo indirizzo https://.",
  "Connect over http anyway": "Connetti comunque via http",
  "Source code": "Codice sorgente",
- "Link copied": "Link copiato"
+ "Link copied": "Link copiato",
+ "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Questo account usa un vecchio schema di password. Accedi una volta con Atlas Todo 0.1 per aggiornarlo, poi riprova."
 }

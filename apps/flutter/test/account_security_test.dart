@@ -1,6 +1,6 @@
-// SY-A-9…12 against a running atlas-server (skipped when none answers): an older account moves to
-// the current KDF and gets a root key at sign-in; devices list, rename and sign out; a new
-// recovery phrase replaces the old; deleting the account ends its sessions.
+// SY-E-4, SY-A-9…12 against a running atlas-server (skipped when none answers): a PBKDF2 account
+// is refused; an older account gets a root key at sign-in; devices list, rename and sign out; a
+// new recovery phrase replaces the old; deleting the account ends its sessions.
 
 import 'dart:convert';
 
@@ -25,22 +25,34 @@ void main() async {
   AtlasApi authed(AccountSession s) =>
       AtlasApi(server)..setTokens(s.accessToken, s.refreshToken);
 
+  test('SY-E-4: an account on PBKDF2 is refused, with nothing sent but the salt lookup', () async {
+    final e = email('pbkdf2');
+    await signUp(
+      AtlasApi(server),
+      email: e,
+      password: pw,
+      kdfOverride: PasswordKdf.legacy,
+    );
+    await expectLater(
+      signIn(AtlasApi(server), email: e, password: pw),
+      throwsA(isA<UnsupportedKdf>()),
+    );
+    expect((await AtlasApi(server).getSalt(e))['kdf_version'], 1);
+  }, skip: skip);
+
   test(
-    'SY-A-9: sign-in moves a PBKDF2 account to Argon2id and gives a rootless account its root key',
+    'SY-A-9: sign-in gives a rootless account its root key',
     () async {
       final e = email('older');
       final old = await signUp(
         AtlasApi(server),
         email: e,
         password: pw,
-        kdfOverride: PasswordKdf.legacy,
         withRootKey: false,
       );
       expect((await authed(old.session).getRootKey())['has_root_key'], isFalse);
-      expect((await AtlasApi(server).getSalt(e))['kdf_version'], 1);
 
       final s = await signIn(AtlasApi(server), email: e, password: pw);
-      expect((await AtlasApi(server).getSalt(e))['kdf_version'], 2);
       final root = await authed(s).getRootKey();
       expect(root['has_root_key'], isTrue);
       // The recovery slot is sealed to the recovery X-Wing key where the server takes a seal that

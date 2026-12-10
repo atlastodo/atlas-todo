@@ -569,5 +569,6 @@
  "This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.": "Dit serveradres gebruikt http://, dus je aanmelding en sleutels zouden onversleuteld over het netwerk gaan. Gebruik het https://-adres.",
  "Connect over http anyway": "Toch via http verbinden",
  "Source code": "Broncode",
- "Link copied": "Link gekopieerd"
+ "Link copied": "Link gekopieerd",
+ "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Dit account gebruikt een ouder wachtwoordschema. Meld je één keer aan met Atlas Todo 0.1 om het bij te werken en probeer het dan opnieuw."
 }
