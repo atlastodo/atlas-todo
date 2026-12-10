@@ -138,6 +138,9 @@ class Preferences {
 
   /// FO-*: the focus timer, its phase lengths (minutes) and long-break cadence.
   bool focusEnabled = true;
+
+  /// FO-4: a chime when a focus phase runs out.
+  bool focusSound = true;
   num pomodoroWorkMin = 25,
       pomodoroShortBreakMin = 5,
       pomodoroLongBreakMin = 15;
@@ -190,6 +193,7 @@ class Preferences {
     'folder_collapsed': folderCollapsed,
     'last_seen_timezone': lastSeenTimezone,
     'focus_enabled': focusEnabled,
+    'focus_sound_enabled': focusSound,
     'pomodoro_work_min': pomodoroWorkMin,
     'pomodoro_short_break_min': pomodoroShortBreakMin,
     'pomodoro_long_break_min': pomodoroLongBreakMin,
@@ -250,6 +254,7 @@ class Preferences {
         ? j['last_seen_timezone'] as String
         : '';
     focusEnabled = j['focus_enabled'] as bool? ?? true;
+    focusSound = j['focus_sound_enabled'] as bool? ?? true;
     num minutes(Object? v, num d) => v is num && v > 0 && v <= 600 ? v : d;
     pomodoroWorkMin = minutes(j['pomodoro_work_min'], 25);
     pomodoroShortBreakMin = minutes(j['pomodoro_short_break_min'], 5);

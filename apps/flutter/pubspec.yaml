@@ -57,6 +57,7 @@ dependencies:
       url: https://github.com/atlastodo/atlas
       path: dart/atlas_client
       ref: v0.2.0-rc.2 # the core pin (deps:update moves it)
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
@@ -74,6 +75,7 @@ flutter:
     - assets/locales/
     - assets/locales/extra/
     - assets/fonts/inter/OFL.txt
+    - assets/sounds/chime.wav
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

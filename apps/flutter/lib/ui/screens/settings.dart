@@ -677,6 +677,12 @@ class _SectionBody extends StatelessWidget {
             ),
           ),
           if (p.focusEnabled) ...[
+            _Toggle(
+              tr('Chime'),
+              p.focusSound,
+              (v) => store.setPrefs((x) => x.focusSound = v),
+              description: tr('Play a sound when a focus phase ends'),
+            ),
             for (final (label, get, set)
                 in <(String, num, void Function(Preferences, num))>[
                   (

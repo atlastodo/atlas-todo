@@ -24,6 +24,7 @@ import 'package:atlas_client/atlas_client.dart' show coreReady;
 
 import 'data/attachments.dart';
 import 'data/blob_cache.dart';
+import 'data/chime.dart';
 import 'data/store.dart';
 import 'sync/account_controller.dart';
 import 'sync/todo_sync.dart';
@@ -62,6 +63,7 @@ Future<void> main() async {
   await Strings.load(store.prefs.language, rootBundle.loadString);
   store.languageLoader = (lang) => Strings.load(lang, rootBundle.loadString);
   store.reminderService = ReminderService(store, LocalNotifier());
+  store.focus.chime = () => unawaited(playChime()); // FO-4
   unawaited(store.reminderService!.start());
   final account = AccountController(store);
   await account.load();

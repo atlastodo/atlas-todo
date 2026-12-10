@@ -12,6 +12,7 @@
   cacert,
   copyDesktopItems,
   makeDesktopItem,
+  gst_all_1,
   version,
   targetFlutterPlatform,
 }:
@@ -111,6 +112,13 @@ flutter.buildFlutterApplication (
   }
   // lib.optionalAttrs (!web) {
     nativeBuildInputs = [ copyDesktopItems ];
+    # FO-4: the focus chime plays through audioplayers, which uses GStreamer on Linux (the wrapper
+    # points GST_PLUGIN_SYSTEM_PATH_1_0 at these plugins: WAV decoding and the audio sinks).
+    buildInputs = [
+      gst_all_1.gstreamer
+      gst_all_1.gst-plugins-base
+      gst_all_1.gst-plugins-good
+    ];
 
     desktopItems = [
       (makeDesktopItem {

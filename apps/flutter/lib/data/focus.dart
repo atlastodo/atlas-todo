@@ -20,6 +20,9 @@ class FocusController extends ChangeNotifier {
 
   /// The wall clock; tests replace it.
   int Function() clock = () => DateTime.now().millisecondsSinceEpoch;
+
+  /// FO-4: plays the phase-end chime; `main` sets it to [playChime] (tests to their own).
+  void Function() chime = () {};
   int _clock() => clock();
   static const _key = 'atlas.focusRun';
 
@@ -136,7 +139,10 @@ class FocusController extends ChangeNotifier {
     final res = rehydrateRun(r, _lastTick, now, config);
     _lastTick = now;
     res.sessions.forEach(_log);
+    final ranOut = res.run?.phase != r.phase || res.run?.running != true;
     _set(res.run, ticking: true);
+    // FO-4: a clock that ran out while running here (not a skip, a stop or a closed app).
+    if (ranOut && store.prefs.focusSound) chime();
   }
 
   /// Logs the focused part of a work phase that is ending early.

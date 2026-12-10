@@ -45,6 +45,7 @@ const syncedPrefKeys = [
   'countdowns_enabled',
   'reminders_enabled',
   'focus_enabled',
+  'focus_sound_enabled',
   'haptics_enabled',
   'onboarding_completed',
   'timezone',
