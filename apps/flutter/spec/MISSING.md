@@ -166,15 +166,14 @@ Phone
   - `palette.dart:281,286`: `Q` / `?` shortcut hints and the `Keyboard shortcuts` command when
     shown on phones.
 
-## 2. Account and sync (server: [atlastodo/atlas](https://github.com/atlastodo/atlas), `~/atlas`)
+## 2. Account and sync (server: [atlastodo/atlas](https://github.com/atlastodo/atlas))
 
-The client engine is a Dart port of `@atlastodo/client-core` (TypeScript), held to the core repo's
-`test-vectors/*.json` like the todo rules were held to the todo vectors. Spec: [sync.md](sync.md).
+The client engine is core's Dart client (`atlas_client`), held to the core repo's
+`test-vectors/*.json` by core's own tests. Spec: [sync.md](sync.md).
 
-- ✅ Dev server: Postgres + `atlas-server` v0.1.22 as devenv processes (`devenv up`).
 - ✅ Crypto primitives and envelopes (field envelope v3, tags, key wraps, identity, root key,
-  password KDF, BIP-39 recovery phrase) against the core vectors.
-- ✅ HLC and per-field LWW against `conflict_vectors`; field policy, wire kinds, scope rules.
+  password KDF, BIP-39 recovery phrase), HLC and per-field LWW, field policy, wire kinds and scope
+  rules: core's client, with todo's app definition.
 - ✅ Auth: sign up, sign in, token refresh, sign out, recovery phrase shown at sign-up, recovering
   with the phrase, change password; KDF upgrade and root-key migration at sign-in (SY-A-9),
   devices and sessions (SY-A-10), a new recovery phrase (SY-A-11), delete account (SY-A-12).

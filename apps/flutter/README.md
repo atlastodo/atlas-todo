@@ -1,55 +1,49 @@
-# Atlas Todo for Flutter
+# Atlas Todo (Flutter app)
 
-A local-first Flutter port of [Atlas Todo](../atlas-todo), the React Native / Expo app. It keeps the
-original's look and behaviour (smart lists, quick add in nine languages, projects with list and board
-views, swipe actions, plan day, a calendar, habits with streaks, stats and filters). It works on the
-device alone, or signed in to an [Atlas server](https://github.com/atlastodo/atlas) with end-to-end
-encrypted sync, sharing one account with the original apps.
+The Atlas Todo app for Android, the web and the Linux desktop: smart lists, quick add in nine
+languages, projects with list and board views, swipe actions, plan my day, a calendar, habits with
+streaks, a focus timer, stats and filters. It works on the device alone, or signed in to an
+[Atlas server](https://github.com/atlastodo/atlas) with end-to-end encrypted sync and shared
+projects.
 
-Licensed AGPL-3.0-only, like the original.
+Licensed AGPL-3.0-only.
 
 ## Running
 
-Tools come from [devenv](https://devenv.sh) (Flutter, Chromium, inotify-tools, an Android SDK and emulator):
+Tools come from [devenv](https://devenv.sh) at the repository root (Flutter, Rust, and an Android
+SDK and emulator on request); see [CONTRIBUTING.md](../../CONTRIBUTING.md#development-environment).
 
-    devenv shell -- run              # the app in Chromium; saving a .dart file hot-reloads
-    devenv shell -- phone            # the app on an Android emulator (Pixel 6), same hot reload
-    devenv shell -- serve            # a web server on :8080, for any browser
-    devenv shell -- flutter test     # every test
-    devenv shell -- flutter analyze
-    devenv up                        # a local Atlas server (Postgres + atlas-server) on :8787
+    devenv shell -- flutter:web       # the app on :8082 for any browser
+    devenv shell -- flutter:linux     # the desktop app
+    devenv shell -- flutter:android   # on a device or emulator (needs the Android SDK)
+    devenv shell -- flutter:test      # every test
+    devenv shell -- lint              # format and analysis (and the CLI's)
 
-To try sync, run `devenv up`, then Settings → Account & sync → Create an account with server
-`http://localhost:8787` (`http://10.0.2.2:8787` from the Android emulator).
+To try sync, run a server from a core checkout (its `devenv up`, then `dev`, on :8080), then
+Settings → Account & sync → Create an account with server `http://localhost:8080`
+(`http://10.0.2.2:8080` from the Android emulator).
 
 ## How it is built
 
-The port is spec-driven. Each area has a spec in [`spec/`](spec/README.md) with numbered rules
-derived from the original's code and screenshots, and a checklist of what is done. Each rule is
-implemented in this order:
+The app is spec-driven. Each area has a spec in [`spec/`](spec/README.md) with numbered
+requirements and a checklist of what tests cover; a change starts in the spec, and its tests cite
+the requirement's id.
 
-1. **Core.** The original's pure TypeScript modules (`packages/todo-core`) are ported to `lib/core`.
-2. **Ported tests.** Their `*.test.ts` files become `test/*_test.dart`, and `test/vectors` holds
-   golden cases generated from the original for time zones, recurrence, quick add and filters.
-3. **UI.** The screens follow the spec in idiomatic Flutter, with widget tests ported from the
-   original's `*.test.tsx` where it has them.
+Sync, encryption and the wire format come from Atlas core's Dart client (`atlas_client`, pinned to
+a core release in `pubspec.yaml`) and its Rust client core (`libatlas_bridge`, fetched by
+`tool/build_core.sh`). What makes it a to-do app is the app definition the app registers with it,
+[`app-definition.json`](../../app-definition.json), and everything in `lib/`.
 
 ```
 lib/
   core/      pure logic: dates and zones, recurrence, quick add, filters, habits, ranks, swipe, stats…
-  data/      models, the ChangeNotifier store (JSON in shared_preferences) and the demo seed
-  sync/      the Atlas client: crypto (held to the core test vectors), wire format, API, sync engine
+  data/      models, the store and its persistence, reminders, the demo seed
+  sync/      todo on top of atlas_client: the app definition, mapping, account and session
   ui/        shell and navigation, task rows and detail, screens, sheets and widgets
 spec/        the specs and their checklists
-test/        ported core tests, vectors, and widget tests per screen
+test/        unit and widget tests per spec, and live-server tests (skipped without a server)
+tool/        build_core.sh (the client core's binaries) and release.sh (release assets)
 ```
 
-## Differences from the original
-
-- Sync covers your own data; shared projects, passkeys, attachments and notifications are not
-  there yet ([`spec/MISSING.md`](spec/MISSING.md)).
-- Days are the device's. The original lets you set a time-zone preference.
-- A routine (habit group) has no detail page of its own yet.
-- The third stat card shows the best habit streak, since the focus timer is out of scope.
-
-See [`spec/README.md`](spec/README.md) for the full status.
+See [`spec/README.md`](spec/README.md) for the full status and [`spec/MISSING.md`](spec/MISSING.md)
+for what is not built yet.

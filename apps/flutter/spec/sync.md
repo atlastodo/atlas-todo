@@ -2,8 +2,8 @@
 
 Accounts and sync go through Atlas core's Dart client (`package:atlas_client`, pinned to a core tag
 in `pubspec.yaml`) to an atlas-server (atlastodo/atlas, sync protocol 7). End-to-end encrypted: the
-server stores sealed values it cannot read. `devenv up` runs a local server (Postgres plus
-atlas-server on :8787; the emulator reaches it at http://10.0.2.2:8787).
+server stores sealed values it cannot read. A core checkout runs a local server (its `devenv up`,
+then `dev`, on :8080; the emulator reaches it at http://10.0.2.2:8080).
 
 Core is a generic sync backend: the crypto, wire format, conflict rule and policy engine in SY-E,
 SY-C, SY-P and SY-Q are its, held by its client's tests against the core repo's test vectors

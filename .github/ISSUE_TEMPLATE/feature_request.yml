@@ -27,7 +27,6 @@ body:
       multiple: true
       options:
         - Android app
-        - iOS app
         - Web app (browser)
         - Linux desktop app
         - Needs a server change too

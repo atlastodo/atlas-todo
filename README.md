@@ -12,10 +12,10 @@ to read them. The same app runs in the browser, on Android and on the Linux desk
 offline, merges edits per field when it reconnects, and lets you share encrypted projects with
 other people on your server.
 
-This repository is **the app**: the React Native + Expo UI for Android, iOS and the web
-(`apps/mobile`) and the Linux desktop shell (`apps/electron`). The sync server, its Docker image
-and NixOS module, the `atlas` CLI and the core client packages it builds on are in the core
-repository, [atlastodo/atlas](https://github.com/atlastodo/atlas).
+This repository is **the app**: one Flutter app for Android, the web and the Linux desktop
+(`apps/flutter`), and the `atlas-todo` command line (`crates/`). The sync server, its Docker image
+and NixOS module and the client core the app builds on are in the core repository,
+[atlastodo/atlas](https://github.com/atlastodo/atlas).
 
 > **Status: pre-1.0.** Only the latest release gets fixes, and the sync protocol still changes:
 > keep clients and server on recent versions. The encryption has not been independently audited;
@@ -65,7 +65,7 @@ instead, and still gives you sharing, offline use and live sync across them.
 
 Not there yet:
 
-- No iOS build is published, and the desktop app is Linux only (Electron).
+- No iOS, macOS or Windows build: the app runs on Android, in the browser and on Linux.
 - No CalDAV: the server cannot read tasks, so it cannot serve them to calendar apps.
 - Two devices editing the same note offline keep the later edit whole, not a merge of both.
 
@@ -81,8 +81,8 @@ Not there yet:
 - Tasks: Projects, sections, labels, subtasks, priorities, start and due dates, a trash and
   an archive.
 - Recurrence: Repeat rules that step by calendar day in your time zone.
-- Reminders: Local notifications on Android and desktop. In a browser they fire while the
-  tab is open.
+- Reminders: Local notifications on Android and the Linux desktop. In a browser they fire while
+  the tab is open.
 - Views: Inbox, Today, Upcoming, list, board (kanban), calendar, saved filters and
   countdowns.
 - Quick add: Type "tomorrow 5pm" or "friday" and the date is set for you. Keyboard
@@ -98,39 +98,35 @@ Not there yet:
   review the audit log.
 - Languages: English, Danish, German, Spanish, French, Italian, Dutch, Polish and Brazilian
   Portuguese. Quick add understands dates, times and repeats typed in each of them.
-- Platforms: Web (served by your server), Android, and a Linux desktop app (Electron).
+- Platforms: Web (served by your server), Android, and a Linux desktop app.
 
 ## How it fits together
 
 ```mermaid
 flowchart TB
   subgraph app["this repository"]
-    subgraph clients["apps/mobile (Expo)"]
-      android["Android app"]
-      web["Web app (react-native-web)"]
-    end
-    electron["apps/electron<br/>desktop shell"]
-    todocore["packages/todo-core<br/>app definition, task rules, recurrence, quick add, i18n"]
+    flutter["apps/flutter<br/>the app: Android, web, Linux desktop"]
+    def["app-definition.json<br/>todo's kinds, scopes and access"]
     cli["crates/atlas-todo-cli<br/>the atlas-todo CLI"]
   end
   subgraph core["atlastodo/atlas (core)"]
-    clientcore["@atlastodo/client-core<br/>local store, sync client, E2EE"]
+    clientcore["client core (Rust, and the atlas_client Dart package)<br/>local store, sync, E2EE"]
     server["atlas-server (Rust, Axum) + PostgreSQL"]
   end
 
-  electron -.->|wraps| web
-  android --> clientcore
-  web --> clientcore
-  android --> todocore
-  web --> todocore
-  todocore --> clientcore
-  cli <-->|"HTTPS<br/>(ciphertext ops)"| server
+  flutter --> clientcore
+  cli --> clientcore
+  def -.->|registered by| flutter
+  def -.->|embedded in| cli
   clientcore <-->|"HTTPS + WebSocket<br/>(ciphertext ops)"| server
 ```
 
-The app installs `@atlastodo/client-core` from a core release (pinned in
-`apps/mobile/package.json`). Core is an app-agnostic sync engine: todo's rules, models and app
-definition (which kinds scope to a shared project, and how) are `packages/todo-core` here. The core repository's
+The app takes the core from a core release (pinned in `apps/flutter/pubspec.yaml` and
+`Cargo.toml`). Core is a generic, app-agnostic sync backend: it stores and relays encrypted
+entities and enforces what an app's definition declares. Todo's kinds, which of them scope to a
+shared project, which fields stay plaintext and what a commenter may add are this repository's
+[`app-definition.json`](./app-definition.json); its rules, models and screens are `apps/flutter`.
+The core repository's
 [architecture notes](https://github.com/atlastodo/atlas/blob/main/docs/architecture.md) cover
 sync, the clock and the key hierarchy, and its
 [sync protocol](https://github.com/atlastodo/atlas/blob/main/docs/sync-protocol.md) the wire format.
@@ -163,8 +159,9 @@ which may be reset; see the [privacy notice](https://atlastodo.dev/privacy.html)
 
 ## Getting the app
 
-Release builds start out pointed at the test server, app.atlastodo.dev. To use your own instance,
-change the _Server URL_ field on the sign-in screen.
+The web app signs in to the server that serves it. The Android and desktop apps ask for the
+server's address on the sign-in screen: your own instance, or `https://app.atlastodo.dev` to try
+the test server.
 
 - Web: your server serves the web app at its root URL. There is nothing to configure. Each
   release here also carries it as `atlas-todo-web-X.Y.Z.tar.gz`, the static files the server
@@ -173,13 +170,13 @@ change the _Server URL_ field on the sign-in screen.
   `atlas-todo-X.Y.Z.apk` from [GitHub Releases](https://github.com/atlastodo/atlas-todo/releases)
   and install it. [docs/android-permissions.md](./docs/android-permissions.md) lists the
   permissions it asks for, and why.
-- Desktop (Linux): each release has `atlas-desktop-X.Y.Z.tar.gz`, which contains the app and a
-  Nix flake for x86_64 and aarch64 Linux. See [apps/electron/README.md](./apps/electron/README.md)
-  for the Nix setup; this repository's flake also has the `programs.atlas-desktop` NixOS and
-  Home Manager modules.
-- iOS: there is no published build. You can build one yourself with Expo EAS and an Apple
-  Developer account; see [apps/mobile/RELEASE.md](./apps/mobile/RELEASE.md).
-- Command line and automation: the `atlas` CLI is released from the core repository; see its
+- Desktop (Linux): each release has `atlas-todo-X.Y.Z-linux-x86_64.tar.gz`; unpack it and run
+  `atlas_todo`. It needs GTK 3 and, to keep the sign-in in the desktop keyring, a Secret Service
+  (GNOME Keyring or KWallet). On NixOS, this repository's flake builds it from source
+  (`packages.x86_64-linux.atlas-desktop`) and has the `programs.atlas-desktop` NixOS and Home
+  Manager modules.
+- Command line: each release has the `atlas-todo` CLI for Linux, macOS and Windows
+  (`atlas-todo --help`). For scripts and other integrations, see the core repository's
   [integrations guide](https://github.com/atlastodo/atlas/blob/main/docs/integrations.md).
 
 ## Getting help
@@ -197,16 +194,16 @@ the project is heading.
 
 ## Development
 
-The dev environment is [devenv](https://devenv.sh) (Nix). It provides Node 26, Bun and
-Electron, and the Android SDK on request. The app talks to a server from the core repository
-(run one there, or point the sign-in screen at any Atlas server).
+The dev environment is [devenv](https://devenv.sh) (Nix). It provides Flutter, Rust and Node
+(for the release scripts), and the Android SDK on request. The app talks to a server from the core
+repository (run one there, or point the sign-in screen at any Atlas server).
 
 ```sh
 devenv shell           # enter the environment
-bun install
-web:dev                # the web app with live reload, against EXPO_PUBLIC_API_URL
-test:all               # the CLI (cargo), todo-core and electron (bun test) and mobile (jest) suites
-lint                   # typecheck, oxlint, bun fmt, licences
+flutter:web            # the web app on :8082, against ATLAS_SERVER (default http://localhost:8080)
+flutter:linux          # the desktop app
+test:all               # the CLI (cargo nextest) and the Flutter app's tests
+lint                   # rustfmt, clippy, dart format, flutter analyze, licences
 ```
 
 [CONTRIBUTING.md](./CONTRIBUTING.md) covers the setup (including one without Nix), the test
@@ -214,20 +211,20 @@ runners, commit style and what CI checks.
 
 ## Privacy
 
-There is no telemetry, analytics or crash reporting SDK: the apps talk to your server and nothing
-else, with two exceptions. Release builds of the mobile app check Expo's update service
-(`u.expo.dev`) for over-the-air updates when they start, and the Linux desktop app, unless it runs
-from the Nix store, checks this repository's GitHub Releases API for a new version once a day
-(`--no-update` or `ATLAS_DISABLE_UPDATE=1` turns that off).
+There is no telemetry, analytics or crash reporting SDK, and the apps check for no updates: they
+talk to your server and nothing else. Fonts and sounds ship inside the app.
 
 ## Repository layout
 
 ```
-apps/mobile           React Native + Expo: the one UI, for Android, iOS and the web
-apps/electron         Electron shell around the web export
-docs/                 Android permissions allowlist, the README's screenshots
-nix/                  Nix packages (web-dist, atlas-desktop), the desktop modules, the tarball's flake
-scripts/              Release, packaging and licence tooling
+apps/flutter          the app (Flutter): Android, web, Linux desktop; its specs in spec/
+crates/               the atlas-todo CLI and the task rules it shares with the app
+app-definition.json   todo's kinds, scopes and access, as core reads them
+test-vectors/         cases the CLI and the app both check (quick add, recurrence, filters)
+docker/               the server image: core's server with this app's web build
+docs/                 development, releasing, self-hosting, Android permissions, screenshots
+nix/                  Nix packages (web-dist, atlas-desktop), the desktop modules
+scripts/              release, packaging and licence tooling
 site/                 The atlastodo.dev landing page, privacy notice and account deletion page (Dart)
 ```
 

@@ -6,8 +6,8 @@ Please report vulnerabilities privately, not in a public issue or pull request.
 
 - In the app (Android, web, Linux desktop, the local store, the key storage on a device):
   [open a private advisory here](https://github.com/atlastodo/atlas-todo/security/advisories/new).
-- In the server, the container image, the core client packages (the encryption, the sync client)
-  or the `atlas` CLI:
+- In the server, the container image or the core client packages (the encryption, the sync
+  client):
   [open a private advisory in the core repository](https://github.com/atlastodo/atlas/security/advisories/new).
 
 Not sure which? Use either: the same maintainer reads both and moves the report where it belongs.
@@ -70,16 +70,19 @@ works in its [architecture notes](https://github.com/atlastodo/atlas/blob/main/d
   the keys and the sync state but keeps the local data on the device (the app's spec, SY-A-4);
   deleting the account deletes it too. (0.1 deleted the local database on sign-out.) The Android app opts out
   of Android backup, so nothing it stores is copied to a cloud or adb backup.
-- The signed-in session, the opened account keys included, is kept in the app's preferences
-  (`shared_preferences`: the app's private storage on Android, `localStorage` in the browser, a
-  file in your data directory on Linux) without further wrapping. A copy of that storage yields
-  the keys, and in the browser an XSS bug can read them. 0.1's React Native and Electron apps
-  wrapped them (a non-extractable WebCrypto key; the OS key store through Electron's
-  `safeStorage`); bringing that back (Android Keystore, the Secret Service on Linux, WebCrypto on
-  the web) is planned.
-- The recovery phrase copied from the sign-up screen stays on the clipboard until something else
-  replaces it, and clipboard managers or keyboards may keep a copy. Writing the phrase down is
-  safer.
+- The signed-in session, the opened account keys included, is kept in the Android Keystore, the
+  Linux desktop's keyring (Secret Service), or in the browser sealed under a WebCrypto key the
+  page cannot export (the app's spec, SY-A-17). On a Linux desktop without a keyring it falls back
+  to a file only your user can read, and in a browser without IndexedDB or WebCrypto (some private
+  windows) it is held only while the page is open. In the browser, code running in the page (an
+  XSS bug, or a hostile server, above) can still use the keys while it is open.
+- A copied recovery phrase or API token is marked sensitive on Android, so the system's preview
+  and keyboards that honour the flag keep it out of view and history, and the app clears it from
+  the clipboard after a minute unless something else was copied since. A clipboard manager may
+  still keep a copy. Writing the phrase down is safer.
+- A member's role in a shared project is enforced by the server, not only by the app: a commenter
+  can add comments and nothing else, and the server refuses any other change from them (SH-8b).
+  The server cannot read what a comment says, only that it is one.
 - The app never checks for updates itself: the Play Store, your package manager or a new release
   download updates it.
 
