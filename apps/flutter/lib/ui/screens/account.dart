@@ -46,6 +46,12 @@ String describeAccountError(Object e) => switch (e) {
   ),
   LegacyAccount() => e.toString(),
   UpgradeRequired() => tr('This server needs a newer version of the app.'),
+  ApiError(message: 'signup_disabled') => tr(
+    'This server does not allow new sign-ups.',
+  ),
+  ApiError(message: 'invite_invalid') => tr('That invite is no longer valid.'),
+  ApiError(message: 'account_disabled') => tr('This account has been disabled.'),
+  ApiError(message: 'account_deleted') => tr('This account has been deleted.'),
   ApiError(status: 401 || 403) => tr('Wrong email or password.'),
   ApiError(status: 409) => tr('An account with this email already exists.'),
   ApiError(status: 429) => tr('Too many attempts. Try again in a minute.'),
@@ -78,7 +84,9 @@ class _SignInForm extends StatefulWidget {
 }
 
 class _SignInFormState extends State<_SignInForm> {
-  _Mode _mode = _Mode.signIn;
+  // SY-A-1b: an invite link opens straight into sign-up with its code.
+  late final _invite = TextEditingController(text: inviteFromLink());
+  late _Mode _mode = _invite.text.isEmpty ? _Mode.signIn : _Mode.create;
   bool get _creating => _mode == _Mode.create;
   bool _busy = false;
   String? _error;
@@ -90,7 +98,7 @@ class _SignInFormState extends State<_SignInForm> {
 
   @override
   void dispose() {
-    for (final c in [_server, _email, _password, _name, _phrase]) {
+    for (final c in [_server, _email, _password, _name, _phrase, _invite]) {
       c.dispose();
     }
     super.dispose();
@@ -135,6 +143,7 @@ class _SignInFormState extends State<_SignInForm> {
           email: email,
           password: password,
           displayName: _name.text.trim(),
+          invite: _invite.text,
         );
       } else {
         await a.signIn(
@@ -168,7 +177,11 @@ class _SignInFormState extends State<_SignInForm> {
     });
     try {
       await a.setServer(_server.text);
-      await a.signUpWithPasskey(email: email, displayName: _name.text.trim());
+      await a.signUpWithPasskey(
+        email: email,
+        displayName: _name.text.trim(),
+        invite: _invite.text,
+      );
       if (mounted && a.recoveryPhrase != null) {
         await showRecoveryPhrase(context, a);
       }
@@ -259,6 +272,17 @@ class _SignInFormState extends State<_SignInForm> {
                 controller: _name,
                 decoration: deco(tr('Name (optional)')),
                 autofillHints: const [AutofillHints.name],
+                readOnly: _busy,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _invite,
+                decoration: deco(
+                  tr('Invite code'),
+                  hint: tr('Only needed when signup is closed'),
+                ),
+                autofillHints: null,
+                autocorrect: false,
                 readOnly: _busy,
               ),
               const SizedBox(height: 12),

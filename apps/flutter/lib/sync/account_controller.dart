@@ -47,6 +47,10 @@ String suggestedServer() {
   return 'http://localhost:8787';
 }
 
+/// SY-A-1b: the invite code an admin's invite link (web, `/signup?invite=<code>`) carries, or ''.
+String inviteFromLink() =>
+    kIsWeb ? (Uri.base.queryParameters['invite'] ?? '').trim() : '';
+
 class AccountController extends ChangeNotifier {
   AccountController(this.store);
 
@@ -134,6 +138,7 @@ class AccountController extends ChangeNotifier {
     required String email,
     required String password,
     String displayName = '',
+    String? invite,
   }) async {
     final api = _newApi();
     final r = await acct.signUp(
@@ -141,6 +146,7 @@ class AccountController extends ChangeNotifier {
       email: email,
       password: password,
       displayName: displayName,
+      invite: _invite(invite),
       deviceName: await deviceName(),
       installKey: await installKey(),
     );
@@ -230,11 +236,16 @@ class AccountController extends ChangeNotifier {
     await acct.removePassword(api, await _prove(password));
   }
 
+  /// SY-A-1b: a blank code is no code.
+  static String? _invite(String? code) =>
+      code == null || code.trim().isEmpty ? null : code.trim();
+
   /// SY-P-4: a new account whose passkey (on this device) signs in and unlocks it; no password.
   Future<void> signUpWithPasskey({
     required String email,
     String displayName = '',
     String? passkeyName,
+    String? invite,
   }) async {
     final auth = passkeys;
     if (auth == null) throw const PasskeyUnavailable();
@@ -243,6 +254,7 @@ class AccountController extends ChangeNotifier {
       api,
       email: email,
       displayName: displayName,
+      invite: _invite(invite),
       passkey: auth,
       passkeyName: passkeyName,
       deviceName: await deviceName(),

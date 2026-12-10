@@ -75,6 +75,12 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
 - **SY-A-1** Sign up: email, password, optional name. The device makes the salt, the keys, the
   recovery phrase and the root key, and sends only the auth hash and wrapped keys. The recovery
   phrase is shown once, to write down.
+- **SY-A-1b** Sign-up also has an optional **Invite code** ("Only needed when signup is closed"),
+  sent with a password or a passkey sign-up: a server with sign-up closed admits one account per
+  code. On the web an admin's invite link (`/signup?invite=<code>`) opens Settings → Account in
+  sign-up with the code filled in. The server's refusals read in words: "This server does not
+  allow new sign-ups.", "That invite is no longer valid.", "This account has been disabled.",
+  "This account has been deleted."
 - **SY-A-2** Sign in: the server's salt and KDF derive the auth hash and MEK; the keys open through the
   root key's password slot, else the legacy MEK wraps. A wrong password fails without a hint.
 - **SY-A-3** Requests carry `x-atlas-sync-protocol: 7`; a 426 means the app is too old. An expired
@@ -118,7 +124,7 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
 - **SY-A-12** Delete account (the password confirms): the server schedules the account and its data
   for deletion (signing back in within 30 days cancels); this device signs out and clears its copy.
 
-Checklist: ✅ SY-A-1…12 (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
+Checklist: ✅ SY-A-1…12, SY-A-1b (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
 
 - **SY-A-13** The sign-in and sign-up forms work with the browser's password manager (and Android's
   autofill): email and password form one autofill group (email as the username, the password as

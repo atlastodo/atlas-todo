@@ -2,6 +2,7 @@
 // recovery phrase dialog, and the sidebar's status line.
 
 import 'package:atlas/ui/widgets/sync_badge.dart';
+import 'package:atlas_client/api.dart' show ApiError;
 import 'package:atlas/sync/account_controller.dart';
 import 'package:atlas/ui/screens/account.dart';
 import 'package:atlas/ui/shell.dart';
@@ -34,6 +35,8 @@ void main() {
       await tester.tap(find.text('Create an account'));
       await settle(tester);
       expect(find.widgetWithText(TextField, 'Name (optional)'), findsOneWidget);
+      // SY-A-1b: an invite code for a server with sign-up closed.
+      expect(find.widgetWithText(TextField, 'Invite code'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextField, 'Email'),
         'me@example.test',
@@ -145,6 +148,23 @@ void main() {
 
   test('describes errors in words', () {
     expect(describeAccountError(Exception('x')), contains('x'));
+    // SY-A-1b: the server's refusals of a sign-up or sign-in.
+    expect(
+      describeAccountError(ApiError(403, 'signup_disabled')),
+      'This server does not allow new sign-ups.',
+    );
+    expect(
+      describeAccountError(ApiError(403, 'invite_invalid')),
+      'That invite is no longer valid.',
+    );
+    expect(
+      describeAccountError(ApiError(403, 'account_disabled')),
+      'This account has been disabled.',
+    );
+    expect(
+      describeAccountError(ApiError(403, 'forbidden')),
+      'Wrong email or password.',
+    );
     expect(suggestedServer(), isA<String>());
   });
 }

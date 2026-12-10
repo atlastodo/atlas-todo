@@ -7,6 +7,7 @@ import '../core/zoned_time.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 
+import '../sync/account_controller.dart' show inviteFromLink;
 import 'deep_link.dart';
 import 'nav.dart';
 import 'palette.dart';
@@ -217,6 +218,10 @@ class _AppShellState extends State<AppShell> {
 
   Destination? _fromUrl() {
     final f = Uri.base.fragment;
+    // SY-A-1b: an invite link opens the sign-up form.
+    if (f.isEmpty && inviteFromLink().isNotEmpty) {
+      return Destination(DestKind.settings, SettingsSection.account.name);
+    }
     if (f.isEmpty) return null;
     final (d, task) = _fromLocation(f);
     _urlTask = task;
