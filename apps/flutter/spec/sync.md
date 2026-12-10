@@ -1,17 +1,20 @@
 # Account and sync
 
-After atlas-todo's account and sync (`@atlastodo/client-core` 0.1.21, `apps/mobile/src/auth`), talking
-to the same server (atlastodo/atlas, sync protocol 7), so the port and the original can share one
-account. End-to-end encrypted: the server stores sealed values it cannot read. `devenv up` runs a
-local server (Postgres plus atlas-server on :8787; the emulator reaches it at http://10.0.2.2:8787).
+Accounts and sync go through Atlas core's Dart client (`package:atlas_client`, pinned to a core tag
+in `pubspec.yaml`) to an atlas-server (atlastodo/atlas, sync protocol 7). End-to-end encrypted: the
+server stores sealed values it cannot read. `devenv up` runs a local server (Postgres plus
+atlas-server on :8787; the emulator reaches it at http://10.0.2.2:8787).
 
-The client is a Dart port of client-core's crypto and wire format, held to the core repo's test
-vectors (`test/vectors/core`), so bytes match the TypeScript and Rust clients exactly.
+Core is a generic sync backend: the crypto, wire format, conflict rule and policy engine in SY-E,
+SY-C, SY-P and SY-Q are its, held by its client's tests against the core repo's test vectors
+(`dart/atlas_client/test`), so bytes match the Rust client exactly. They are listed here because
+the app relies on them. What the app itself owns is its app definition (`app-definition.json`:
+kinds, scopes, which fields stay plaintext, access classes) and everything a person sees.
 
 ## Crypto (SY-E)
 
 - **SY-E-1** JSON that is hashed or authenticated (field tags, associated data, sealed plaintexts) is
-  written exactly as JavaScript's `JSON.stringify` writes it (`js_json.dart`).
+  written exactly as JavaScript's `JSON.stringify` writes it (core's `js_json.dart`).
 - **SY-E-2** Field values are sealed in v3 envelopes: AES-256-GCM over `[kind, field, value]`, padded
   (ISO 7816-4, 64-byte minimum, powers of two to 1 KiB, then whole KiB), bound by associated data to
   envelope version, wire kind, entity id, wire field, key scope and key id. v2 and v1 envelopes open
@@ -30,7 +33,7 @@ vectors (`test/vectors/core`), so bytes match the TypeScript and Rust clients ex
 - **SY-E-7** Project keys (wrapped under the DEK, bound to the project), sealed boxes (X25519 +
   HKDF "atlas-seal-v1"), Ed25519 delivery signatures and safety numbers, as the vectors say.
 
-Checklist: ✅ SY-E-1…7 (`sync_crypto_test`, all core envelope, identity, KDF, recovery and root key vectors)
+Checklist: ✅ SY-E-1…7 (core: `atlas_client`'s `crypto_test`, every envelope, identity, KDF, recovery and root key vector)
 
 ## Clock and merge (SY-C)
 
@@ -41,7 +44,7 @@ Checklist: ✅ SY-E-1…7 (`sync_crypto_test`, all core envelope, identity, KDF,
   stamp. A delete hides the fields written before it; a field written after it brings the entity
   back. Applying the same ops in any order, any number of times, gives the same state.
 
-Checklist: ✅ SY-C-1…2 (`sync_hlc_test`, the core conflict vectors)
+Checklist: ✅ SY-C-1…2 (core: `atlas_client`'s `hlc_test`, the conflict vectors)
 
 ## Policy (SY-P)
 
@@ -54,7 +57,7 @@ Checklist: ✅ SY-C-1…2 (`sync_hlc_test`, the core conflict vectors)
   scope unknown.
 - **SY-P-3** API token policies are the strictest of the apps they name.
 
-Checklist: ✅ SY-P-1…3 (`sync_policy_test`, the core field policy and scope rule vectors)
+Checklist: ✅ SY-P-1…3 (core: `atlas_client`'s `policy_test`, the field policy and scope rule vectors; here `app_definition_test`: the definition the app registers is `app-definition.json`)
 
 ## Wire (SY-W)
 
@@ -316,28 +319,28 @@ Checklist: ✅ SY-M-1…4, 6 (`sync_engine_test`)
 
 ## Passkeys (SY-P)
 
-- **SY-P-1** Settings → Account → Passkeys → Add a passkey (a name, then the password): the
+- **SY-PK-1** Settings → Account → Passkeys → Add a passkey (a name, then the password): the
   platform creates a passkey with the PRF extension (the browser's WebAuthn on the web, Android's
   Credential Manager on Android); its PRF output (the same input for every passkey,
   `atlas-passkey-prf-v1`) derives the key of a root key slot `passkey:<credential id>`. The output
   never leaves the device. A passkey without PRF is refused: it could not unlock anything.
-- **SY-P-2** Sign in with a passkey (any of this device's, or the typed email's): the passkey's PRF
+- **SY-PK-2** Sign in with a passkey (any of this device's, or the typed email's): the passkey's PRF
   opens its slot, the root key the todo app key; then as a password sign-in (SY-S-9 asks about local
   data).
-- **SY-P-3** The list shows each passkey's name, when it was added and last used, and whether it is
+- **SY-PK-3** The list shows each passkey's name, when it was added and last used, and whether it is
   synced; Rename; Remove (the password confirms; the account's last way in is refused). A server
   without passkeys (`WEBAUTHN_RP_ID` unset) says so; a device without them says where they work.
 
-- **SY-P-4** Create account with a passkey: no password; the passkey's slot holds the root key, the
+- **SY-PK-4** Create account with a passkey: no password; the passkey's slot holds the root key, the
   recovery phrase is shown as at any sign-up. Such an account signs in with its passkeys (and its
   phrase recovers it, setting a password).
-- **SY-P-5** Where the password confirms it is the owner (adding or removing a passkey, a new
+- **SY-PK-5** Where the password confirms it is the owner (adding or removing a passkey, a new
   recovery phrase, deleting the account), a passkey-only account confirms with a passkey instead
   (a single-use re-authentication whose PRF also opens the root key). An account with a password
   and a passkey can remove its password (confirmed; refused while no passkey exists); one with a
   single passkey and no password is warned to add another.
 
-Checklist: ✅ SY-P-1…5 (`passkeys_test`: client-core's vectors, and against a server with passkeys on
+Checklist: ✅ SY-PK-1…5 (`passkeys_test`: client-core's vectors, and against a server with passkeys on
 through a software authenticator). The browser and Android ceremonies are untested on real devices
 (Android needs the server's `assetlinks.json` to name this app).
 
@@ -359,9 +362,8 @@ Checklist: ✅ SY-L-1…2 (`sync_engine_test`)
 
 ## Post-quantum (SY-Q)
 
-Atlas core 0.1.22 adds hybrid post-quantum keys (atlas `docs/decisions/0007`). This client follows
-it in pure Dart (`lib/sync/crypto/keccak.dart`, `mlkem.dart`, `mldsa.dart`, `pq.dart`), held to the
-core's `pq_vectors.json` (`test/sync_pq_test.dart`).
+Hybrid post-quantum keys (atlas `docs/decisions/0007`), in core's Dart client and held to core's
+`pq_vectors.json`.
 
 - **SY-Q-1** Sign-up publishes the account's X-Wing (ML-KEM-768 + X25519) and ML-DSA-65 public
   keys, derived from the DEK (`atlas-xwing-identity-v1`, `atlas-mldsa65-identity-v1`), and the
@@ -378,8 +380,10 @@ core's `pq_vectors.json` (`test/sync_pq_test.dart`).
 - **SY-Q-5** For sharing: deliveries seal with X-Wing to members who published a key
   (`sealKeyPq`), signatures are hybrid Ed25519 ‖ ML-DSA-65 over the version 2 delivery message, and
   once a member's post-quantum keys are pinned only a hybrid signature counts. Safety numbers use
-  version 2 with the post-quantum fingerprint. The primitives are built and tested; sharing itself
-  is not (MISSING.md §3).
+  version 2 with the post-quantum fingerprint.
+
+Checklist: ✅ SY-Q-1…5 (core: `atlas_client`'s `pq_test` against `pq_vectors.json`; here
+`sync_server_test` and `sharing_test` against a live server)
 
 
 ## API tokens (SY-T)

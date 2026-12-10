@@ -270,7 +270,7 @@ class AccountController extends ChangeNotifier {
     await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
   }
 
-  /// SY-P-2: signs in with a passkey (any of this device's, or one of [email]'s), as [signIn].
+  /// SY-PK-2: signs in with a passkey (any of this device's, or one of [email]'s), as [signIn].
   Future<void> signInWithPasskey({
     String? email,
     Future<bool> Function(int count)? askMerge,
@@ -289,11 +289,11 @@ class AccountController extends ChangeNotifier {
     await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
   }
 
-  /// SY-P-3: the account's passkeys.
+  /// SY-PK-3: the account's passkeys.
   Future<List<Map>> listPasskeys() async =>
       await _api?.listPasskeys() ?? const [];
 
-  /// SY-P-5: proof that it is the account holder: the [password], or without one a passkey.
+  /// SY-PK-5: proof that it is the account holder: the [password], or without one a passkey.
   Future<acct.OwnerProof> _prove(String? password) async {
     final api = _api, s = session;
     if (api == null || s == null) throw StateError('signed out');
@@ -303,14 +303,14 @@ class AccountController extends ChangeNotifier {
     return acct.proveWithPasskey(api, s, auth);
   }
 
-  /// SY-P-5: whether the account has a password (a passkey-only one confirms with a passkey).
+  /// SY-PK-5: whether the account has a password (a passkey-only one confirms with a passkey).
   Future<bool> hasPassword() async {
     final me = await _api?.me();
     final user = me?['user'] is Map ? me!['user'] as Map : me;
     return user?['has_password'] != false;
   }
 
-  /// SY-P-1: a new passkey on this device; [password] (or else a passkey) proves it is the owner.
+  /// SY-PK-1: a new passkey on this device; [password] (or else a passkey) proves it is the owner.
   Future<void> addPasskey({String? password, String? name}) async {
     final api = _api, s = session, auth = passkeys;
     if (api == null || s == null) return;
@@ -327,7 +327,7 @@ class AccountController extends ChangeNotifier {
     await acct.removePasskey(api, id, await _prove(password));
   }
 
-  /// SY-P-5: makes the account passkey-only.
+  /// SY-PK-5: makes the account passkey-only.
   Future<void> removePassword({String? password}) async {
     final api = _api;
     if (api == null) return;
@@ -338,7 +338,7 @@ class AccountController extends ChangeNotifier {
   static String? _invite(String? code) =>
       code == null || code.trim().isEmpty ? null : code.trim();
 
-  /// SY-P-4: a new account whose passkey (on this device) signs in and unlocks it; no password.
+  /// SY-PK-4: a new account whose passkey (on this device) signs in and unlocks it; no password.
   Future<void> signUpWithPasskey({
     required String email,
     String displayName = '',

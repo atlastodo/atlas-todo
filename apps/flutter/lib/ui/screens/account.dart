@@ -232,7 +232,7 @@ class _SignInFormState extends State<_SignInForm> {
     }
   }
 
-  /// SY-P-4: a new account with a passkey and no password; the recovery phrase is shown next.
+  /// SY-PK-4: a new account with a passkey and no password; the recovery phrase is shown next.
   Future<void> _passkeySignUp() async {
     final a = widget.account;
     final email = _email.text.trim();
@@ -268,7 +268,7 @@ class _SignInFormState extends State<_SignInForm> {
     }
   }
 
-  /// SY-P-2: a passkey of this device, or (with an email typed) one of that account's.
+  /// SY-PK-2: a passkey of this device, or (with an email typed) one of that account's.
   Future<void> _passkey() async {
     final a = widget.account;
     setState(() {

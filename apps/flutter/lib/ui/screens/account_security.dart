@@ -82,7 +82,7 @@ Widget _row(
   );
 }
 
-/// SY-P-5: asks the account holder to confirm: their password, or on a passkey-only account a
+/// SY-PK-5: asks the account holder to confirm: their password, or on a passkey-only account a
 /// passkey. Null when they cancel; empty for the passkey.
 Future<String?> askOwnerProof(
   BuildContext context,
@@ -291,7 +291,7 @@ class _DevicesSectionState extends State<DevicesSection> {
   }
 }
 
-/// SY-P-3: the account's passkeys: add one on this device (the password proves it is the owner and
+/// SY-PK-3: the account's passkeys: add one on this device (the password proves it is the owner and
 /// opens the root key its slot wraps), rename, remove.
 class PasskeysSection extends StatefulWidget {
   const PasskeysSection({super.key});

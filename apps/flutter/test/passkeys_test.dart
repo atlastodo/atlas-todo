@@ -1,4 +1,4 @@
-// SY-P: passkeys. The slot crypto against client-core's vectors; then, against an atlas-server with
+// SY-PK: passkeys. The slot crypto against core's vectors; then, against an atlas-server with
 // passkeys on (WEBAUTHN_RP_ID=localhost; skipped otherwise), adding one with the password, signing
 // in with it (its PRF opens the keys), renaming and removing it, with a software authenticator.
 
@@ -25,7 +25,7 @@ void main() async {
   ) as Map;
 
   test(
-    'SY-P-1: the PRF input, slot names and slot keys match client-core',
+    'SY-PK-1: the PRF input, slot names and slot keys match client-core',
     () async {
       expect(passkeyPrfInputBase64Url(), v['prf_input']);
       for (final c in (v['vectors'] as List).cast<Map>()) {
@@ -51,7 +51,7 @@ void main() async {
     },
   );
 
-  test('SY-P-1: a new passkey wraps the root key under its slot; the PRF output never leaves', () async {
+  test('SY-PK-1: a new passkey wraps the root key under its slot; the PRF output never leaves', () async {
     final auth = SoftAuthenticator(origin: 'http://localhost');
     final root = randomBytes(32);
     const userId = '01920000-0000-4000-8000-0000000000aa';
@@ -120,7 +120,7 @@ void main() async {
   const pw = 'correct horse battery staple';
 
   test(
-    'SY-P-1…3: add a passkey with the password, sign in with it, rename and remove it',
+    'SY-PK-1…3: add a passkey with the password, sign in with it, rename and remove it',
     () async {
       final email = 'passkey-${bytesToHex(randomBytes(4))}@example.test';
       final r = await signUp(AtlasApi(server), email: email, password: pw);
@@ -177,7 +177,7 @@ void main() async {
   );
 
   test(
-    'SY-P-1/2 through the app: add a passkey in Settings, then sign in with it on another device',
+    'SY-PK-1/2 through the app: add a passkey in Settings, then sign in with it on another device',
     () async {
       SharedPreferences.setMockInitialValues({});
       final auth = SoftAuthenticator(origin: 'http://localhost');
@@ -207,7 +207,7 @@ void main() async {
   );
 
   test(
-    'SY-P-4/5: a passkey-only account: sign up, sign in elsewhere, confirm with the passkey, recover',
+    'SY-PK-4/5: a passkey-only account: sign up, sign in elsewhere, confirm with the passkey, recover',
     () async {
       SharedPreferences.setMockInitialValues({});
       final auth = SoftAuthenticator(origin: 'http://localhost');
@@ -251,7 +251,7 @@ void main() async {
   );
 
   test(
-    'SY-P-5: a password account with a passkey can drop its password, and is refused without one',
+    'SY-PK-5: a password account with a passkey can drop its password, and is refused without one',
     () async {
       SharedPreferences.setMockInitialValues({});
       final auth = SoftAuthenticator(origin: 'http://localhost');

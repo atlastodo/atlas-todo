@@ -187,8 +187,8 @@ The client engine is a Dart port of `@atlastodo/client-core` (TypeScript), held 
 - ✅ Reading protocol 6 (legacy) rows and the legacy migration (SY-L-1, SY-L-2).
 - ✅ (SY-A-8) Fast Argon2id on the web: hash-wasm's WASM build, as atlas-todo uses (under a second
   in Chrome; the pure-Dart one stays the fallback and the native path).
-- ✅ Passkeys: add, sign in, rename, remove (SY-P-1…3); passkey-only accounts, removing the
-  password, confirming with a passkey (SY-P-4, SY-P-5); on the web and Android.
+- ✅ Passkeys: add, sign in, rename, remove (SY-PK-1…3); passkey-only accounts, removing the
+  password, confirming with a passkey (SY-PK-4, SY-PK-5); on the web and Android.
 - ✅ Server URL (typed at sign-in; debug builds suggest the local server).
 - ✅ (SY-T-1) API tokens: create and revoke end-to-end encrypted tokens for the CLI and automations.
 - ✅ (SY-A-1b) Sign up with an invite code, typed or from an invite link.
