@@ -9,6 +9,7 @@ import 'package:atlas_client/api.dart';
 import 'package:atlas_client/crypto/bytes.dart';
 import 'package:atlas_client/crypto/password.dart';
 import 'package:atlas/sync/account_controller.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -178,6 +179,7 @@ void main() async {
   group('SY-S-9: signing in on a device that holds data', () {
     Future<(AccountController, String)> account(String tag) async {
       SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
       final first = AccountController(emptyStore());
       await first.setServer(server);
       final e = email(tag);
@@ -196,6 +198,7 @@ void main() async {
           final (first, e) = await account(merge ? 'merge' : 'discard');
           // Another install: its own storage, so its own install key (SY-A-10b).
           SharedPreferences.setMockInitialValues({});
+          FlutterSecureStorage.setMockInitialValues({});
           final store = emptyStore()..addTask(title: 'Made here');
           store.setPrefs((p) => p.accent = 'rose');
           final second = AccountController(store);
@@ -235,6 +238,7 @@ void main() async {
     'SY-A-10b: signing out and in again from one install leaves one device, with its name',
     () async {
       SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
       final e = email('install');
       final other = (await signUp(
         AtlasApi(server),
@@ -264,17 +268,19 @@ void main() async {
     'DT-2: offline, the export password is checked against the slot kept online',
     () async {
       SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
       final e = email('offline');
       final c = AccountController(emptyStore());
       await c.setServer(server);
       await c.signUp(email: e, password: pw);
       expect(await c.verifyPassword(pw), isTrue); // online; keeps the check
       // The same device, later, with its server out of reach.
-      final sp = await SharedPreferences.getInstance();
-      final saved = jsonDecode(sp.getString('atlas.account.v1')!) as Map;
-      await sp.setString(
-        'atlas.account.v1',
-        jsonEncode({...saved, 'server': 'http://127.0.0.1:9'}),
+      const vault = FlutterSecureStorage();
+      final saved =
+          jsonDecode((await vault.read(key: 'atlas.account.v1'))!) as Map;
+      await vault.write(
+        key: 'atlas.account.v1',
+        value: jsonEncode({...saved, 'server': 'http://127.0.0.1:9'}),
       );
       final later = AccountController(emptyStore());
       await later.load();

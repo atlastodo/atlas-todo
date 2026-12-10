@@ -10,6 +10,7 @@ import 'package:atlas/data/seed.dart';
 import 'package:atlas/data/store.dart';
 import 'package:atlas/main.dart';
 import 'package:atlas/sync/account_controller.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:atlas/ui/screens/account.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +30,7 @@ Future<AppStore> pumpApp(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({});
   final store = AppStore(
     QuickAddLexicons.fromJson(
       File('assets/quick_add_lexicons.json').readAsStringSync(),

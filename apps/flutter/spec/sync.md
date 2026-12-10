@@ -157,6 +157,17 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address."
   and offers **Connect over http anyway**, which allows that one address on this device from then
   on and tries again. A session already signed in is not cut off. Test: `account_ui_test`.
+- **SY-A-17** The session (tokens and opened keys) is never kept in plain storage:
+  - Android: the Android Keystore (`flutter_secure_storage`);
+  - Linux: the desktop's keyring (Secret Service, through libsecret); where the desktop runs
+    none, a file in the app's folder that only this user can read;
+  - web: sealed with AES-GCM under a WebCrypto key the page cannot export, kept in IndexedDB; the
+    sealed session sits in localStorage. Without IndexedDB or WebCrypto (some private windows) the
+    session lasts only while the page is open.
+  On Linux the app's data folder is readable only by this user. A session kept in plain storage
+  by an earlier build is moved into the vault at launch and the plain copy deleted. Tests:
+  `session_vault_test` (the move, the fallback); the platform stores are checked on each platform
+  (manual).
 
 Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-16 (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
 

@@ -27,6 +27,7 @@ import 'data/attachments.dart';
 import 'data/blob_cache.dart';
 import 'data/chime.dart';
 import 'data/store.dart';
+import 'sync/session_vault.dart' show lockAppFolder;
 import 'sync/account_controller.dart';
 import 'sync/todo_sync.dart';
 import 'ui/browser_menu.dart';
@@ -52,6 +53,8 @@ Future<void> main() async {
   final lexicons = QuickAddLexicons.fromJson(
     await rootBundle.loadString('assets/quick_add_lexicons.json'),
   );
+  // SY-A-17: on Linux the app's folder is this user's alone.
+  await lockAppFolder();
   final store = AppStore(lexicons);
   await store.refreshDeviceZone();
   // SE-7c: a dev build starts with the sample data (its storage is its own app's).

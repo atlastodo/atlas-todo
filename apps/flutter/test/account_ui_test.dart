@@ -180,9 +180,16 @@ void main() {
         }
         await tester.tap(find.byKey(const ValueKey('sign-out-go')));
         // Signing out forgets the synced state on disk: real I/O, outside the fake clock.
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 200)),
-        );
+        for (
+          var i = 0;
+          i < 40 && (account.signedIn || remove && store.tasks.isNotEmpty);
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pump();
+        }
         await settle(tester);
         expect(account.signedIn, isFalse);
         expect(store.tasks.length, remove ? 0 : before);

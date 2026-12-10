@@ -13,6 +13,7 @@
   copyDesktopItems,
   makeDesktopItem,
   gst_all_1,
+  libsecret,
   version,
   targetFlutterPlatform,
 }:
@@ -118,6 +119,8 @@ flutter.buildFlutterApplication (
       gst_all_1.gstreamer
       gst_all_1.gst-plugins-base
       gst_all_1.gst-plugins-good
+      # SY-A-17: the session in the desktop's keyring (flutter_secure_storage).
+      libsecret
     ];
 
     desktopItems = [

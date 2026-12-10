@@ -28,6 +28,7 @@ import 'state_store.dart';
 import 'mapping.dart';
 import 'device_identity.dart';
 import 'net_probe.dart';
+import 'session_vault.dart';
 import 'todo_sync.dart';
 import '../core/activity.dart' show effectiveActivityRetention;
 import '../core/attachments.dart' show defaultMaxBlobBytes;
@@ -94,6 +95,22 @@ class AccountController extends ChangeNotifier {
 
   /// SY-S-12: where the sync state is kept.
   SyncStateStore stateStore = SyncStateStore.platform();
+
+  /// SY-A-17: where the session and the password check are kept.
+  SessionVault vault = SessionVault.platform();
+
+  /// SY-A-17: [key] from the vault; a plain copy from an earlier build moves in once.
+  Future<String?> _kept(String key) async {
+    final v = await vault.read(key);
+    if (v != null) return v;
+    final sp = await SharedPreferences.getInstance();
+    final old = sp.getString(key);
+    if (old == null) return null;
+    await vault.write(key, old);
+    await sp.remove(key);
+    return old;
+  }
+
   String server = '';
   AccountSession? session;
   SyncEngine? engine;
@@ -120,7 +137,12 @@ class AccountController extends ChangeNotifier {
   Future<void> load() async {
     final sp = await SharedPreferences.getInstance();
     server = sp.getString(_serverKey) ?? suggestedServer();
-    final raw = sp.getString(_sessionKey);
+    String? raw;
+    try {
+      raw = await _kept(_sessionKey);
+    } on Object catch (e) {
+      debugPrint('could not read the session: $e');
+    }
     if (raw != null) {
       try {
         final s = AccountSession.fromJson(jsonDecode(raw) as Map);
@@ -136,7 +158,7 @@ class AccountController extends ChangeNotifier {
         );
       } catch (e) {
         debugPrint('could not restore the session: $e');
-        await sp.remove(_sessionKey);
+        await vault.delete(_sessionKey);
       }
     }
     notifyListeners();
@@ -421,8 +443,7 @@ class AccountController extends ChangeNotifier {
     AccountSession s,
   ) async {
     final check = await acct.passwordCheck(api, s);
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(
+    await vault.write(
       _passwordCheckKey,
       jsonEncode({'user': s.userId, 'check': check}),
     );
@@ -430,9 +451,7 @@ class AccountController extends ChangeNotifier {
   }
 
   Future<Map<String, Object?>?> _keptPasswordCheck(AccountSession s) async {
-    final raw = (await SharedPreferences.getInstance()).getString(
-      _passwordCheckKey,
-    );
+    final raw = await _kept(_passwordCheckKey);
     if (raw == null) return null;
     final j = jsonDecode(raw) as Map;
     if (j['user'] != s.userId) return null;
@@ -832,6 +851,8 @@ class AccountController extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     await sp.remove(_sessionKey);
     await sp.remove(_passwordCheckKey);
+    await vault.delete(_sessionKey);
+    await vault.delete(_passwordCheckKey);
     await stateStore.clear();
     notifyListeners();
   }
@@ -839,8 +860,7 @@ class AccountController extends ChangeNotifier {
   Future<void> _saveSession() async {
     final s = session;
     if (s == null) return;
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_sessionKey, jsonEncode(s.toJson()));
+    await vault.write(_sessionKey, jsonEncode(s.toJson()));
   }
 
   Future<void> _saveState(SyncState state) async {

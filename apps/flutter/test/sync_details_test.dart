@@ -15,6 +15,7 @@ import 'package:atlas_client/wire.dart' show Keyring;
 import 'package:atlas_client/crypto/keys.dart' show generateKey;
 import 'package:atlas_client/engine.dart';
 import 'package:atlas_client/hlc.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -242,7 +243,8 @@ void main() {
   test(
     'SY-U-8: after a 426, edits and the timer start no round; Try again does',
     () async {
-      SharedPreferences.setMockInitialValues({
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({
         'atlas.account.v1': jsonEncode(fakeSession().toJson()),
       });
       final syncs = <String>[];
