@@ -707,10 +707,11 @@ class _QuickAddFieldState extends State<QuickAddField> {
       padding: EdgeInsets.only(right: 6, bottom: 6),
       child: InputChip(
         key: ValueKey('compose-$key'),
-        avatar: Icon(icon, size: 16, color: set ? c.accentText : c.muted),
+        // SE-1b: a set option is a solid accent fill, with white on it.
+        avatar: Icon(icon, size: 16, color: set ? Colors.white : c.muted),
         label: Text(
           label,
-          style: TextStyle(fontSize: 12.5, color: set ? c.accentText : c.muted),
+          style: TextStyle(fontSize: 12.5, color: set ? Colors.white : c.muted),
         ),
         selected: set,
         showCheckmark: false,

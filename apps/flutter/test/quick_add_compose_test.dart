@@ -85,7 +85,7 @@ void main() {
   );
 
   testWidgets(
-    'QA-9: the compose bar sets priority, repeat and notes over the text',
+    'QA-9, SE-1b: the compose bar sets priority, repeat and notes over the text; a set one is white on the accent',
     (tester) async {
       final store = await open(tester);
       expect(find.byKey(const ValueKey('compose-bar')), findsOneWidget);
@@ -99,6 +99,27 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Weekly').last);
       await settle(tester);
+      final repeat = find.byKey(const ValueKey('compose-repeat'));
+      expect(
+        tester
+            .widget<RichText>(
+              find
+                  .descendant(of: repeat, matching: find.byType(RichText))
+                  .first,
+            )
+            .text
+            .style
+            ?.color,
+        Colors.white,
+      );
+      expect(
+        tester
+            .widget<Icon>(
+              find.descendant(of: repeat, matching: find.byType(Icon)).first,
+            )
+            .color,
+        Colors.white,
+      );
       await tester.tap(find.byKey(const ValueKey('compose-notes')));
       await settle(tester);
       await tester.enterText(
