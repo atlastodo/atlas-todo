@@ -1007,7 +1007,7 @@ class Sidebar extends StatelessWidget {
                 // PF-2: the folder tree when it is short, else the favourites.
                 for (final r
                     in store.activeProjects.length <= 8
-                        ? store.projectRows()
+                        ? store.menuProjectRows()
                         : [
                             for (final p in store.favoriteProjects)
                               FlatProjectRow(p, 0, 0),

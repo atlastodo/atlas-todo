@@ -111,6 +111,26 @@ void main() {
     );
   });
 
+  testWidgets('switches a project off for the sidebar only (SE-2)', (
+    tester,
+  ) async {
+    await mount(tester, 'Sidebar');
+    Finder inSidebar(String text) =>
+        find.descendant(of: find.byType(Sidebar), matching: find.text(text));
+    expect(inSidebar('Home'), findsOneWidget);
+    await tester.tap(find.text('Projects in menu'));
+    await settle(tester);
+    final toggle = find.bySemanticsLabel('Home in menu');
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await settle(tester);
+    final home = store.activeProjects.firstWhere((p) => p.name == 'Home');
+    expect(store.prefs.projectPinned[home.id], isFalse);
+    expect(inSidebar('Home'), findsNothing);
+    expect(inSidebar('Reading list'), findsOneWidget);
+    expect(store.activeProjects.map((p) => p.name), contains('Home'));
+  });
+
   testWidgets('renames a label (SE-6)', (tester) async {
     await mount(tester, 'Labels');
     final first = store.labels.first;

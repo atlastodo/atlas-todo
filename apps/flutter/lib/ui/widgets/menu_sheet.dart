@@ -219,7 +219,7 @@ class _MenuSheet extends StatelessWidget {
             ],
           ),
         ),
-        for (final r in store.projectRows())
+        for (final r in store.menuProjectRows())
           Padding(
             padding: EdgeInsets.only(left: 16.0 * r.depth),
             child: r.project.isFolder

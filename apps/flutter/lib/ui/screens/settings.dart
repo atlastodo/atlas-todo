@@ -295,6 +295,53 @@ class _Toggle extends StatelessWidget {
   );
 }
 
+/// SE-2: which projects and folders the sidebar and phone menu show; folds away.
+class _ProjectsInMenu extends StatefulWidget {
+  const _ProjectsInMenu();
+  @override
+  State<_ProjectsInMenu> createState() => _ProjectsInMenuState();
+}
+
+class _ProjectsInMenuState extends State<_ProjectsInMenu> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final rows = store.projectRows(expandAll: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _open = !_open),
+          child: _Row(
+            tr('Projects in menu'),
+            Icon(_open ? Icons.expand_less : Icons.expand_more),
+            description: tr('Choose which projects appear in the sidebar.'),
+          ),
+        ),
+        if (_open && rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
+            child: Text(tr('No projects yet')),
+          ),
+        if (_open)
+          for (final r in rows)
+            Padding(
+              padding: EdgeInsets.only(left: 16.0 * r.depth),
+              child: _Toggle(
+                r.project.name,
+                store.prefs.inMenu(r.project.id),
+                (on) =>
+                    store.setPrefs((x) => x.projectPinned[r.project.id] = on),
+                semanticLabel: tr('{{name}} in menu', {'name': r.project.name}),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
 class _Card extends StatelessWidget {
   const _Card(this.children);
   final List<Widget> children;
@@ -468,6 +515,7 @@ class _SectionBody extends StatelessWidget {
               ),
               semanticLabel: tr('{{name}} in menu', {'name': label}),
             ),
+          const _ProjectsInMenu(),
         ]);
       case SettingsSection.tasks:
         return _Card([

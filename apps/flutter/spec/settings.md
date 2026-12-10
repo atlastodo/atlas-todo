@@ -6,7 +6,12 @@ Flutter: `lib/ui/screens/more.dart` (SettingsScreen), `lib/data/store.dart` (Pre
 One section at a time on wide screens (a section list on the left), a list on phones. Sections in scope:
 
 - **SE-1 Appearance**: theme (System/Light/Dark), accent (6), quick-add language.
-- **SE-2 Sidebar**: which smart lists show in the sidebar.
+- **SE-2 Sidebar**: which smart lists show in the sidebar, and **Projects in menu** ("Choose which
+  projects appear in the sidebar."): a fold-out list with a switch per project and folder, all on
+  by default, so a project shared with you shows up. One switched off leaves the sidebar's and the
+  phone menu's project tree (a folder takes what is inside with it), never Projects, pickers or
+  favourites. Synced as `project_pinned` (project id → on), a setting of the user's own, not of the
+  project, so one member's choice never hides it for the others. Test `settings_screen_test`.
 - **SE-3 Tasks & gestures**: default view, **swipe right action**, **swipe left action**, toast duration,
   **smart dates in quick add** (off: date and time phrases stay in the title), **haptic feedback**.
 - **SE-P-1** On phones a horizontal, scrolling pill bar under the header switches sections in place

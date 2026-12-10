@@ -134,6 +134,11 @@ class Preferences {
 
   /// PF-2: folders shown collapsed in the sidebar and Projects, by id (expanded otherwise).
   Map<String, bool> folderCollapsed = {};
+
+  /// SE-2: projects and folders switched off in the sidebar and phone menu (id → false); every
+  /// other one shows. Synced as `project_pinned`.
+  Map<String, bool> projectPinned = {};
+  bool inMenu(String projectId) => projectPinned[projectId] != false;
   String lastSeenTimezone = '';
 
   /// FO-*: the focus timer, its phase lengths (minutes) and long-break cadence.
@@ -191,6 +196,7 @@ class Preferences {
     'timezone': timezone,
     'project_show_done': projectShowDone,
     'folder_collapsed': folderCollapsed,
+    'project_pinned': projectPinned,
     'last_seen_timezone': lastSeenTimezone,
     'focus_enabled': focusEnabled,
     'focus_sound_enabled': focusSound,
@@ -249,6 +255,11 @@ class Preferences {
     folderCollapsed = {
       for (final e in ((j['folder_collapsed'] as Map?) ?? const {}).entries)
         if (e.key is String && e.value == true) e.key as String: true,
+    };
+    projectPinned = {
+      for (final e in ((j['project_pinned'] as Map?) ?? const {}).entries)
+        if (e.key is String && e.value is bool)
+          e.key as String: e.value as bool,
     };
     lastSeenTimezone = j['last_seen_timezone'] is String
         ? j['last_seen_timezone'] as String
@@ -925,6 +936,19 @@ class AppStore extends ChangeNotifier {
 
   /// PF-2: the folders and projects in sight as an indented tree; a collapsed folder's subtree is left out
   /// unless [expandAll].
+  /// SE-2: [projectRows] without what the user switched off for the sidebar and phone menu (a
+  /// folder with everything inside it).
+  List<FlatProjectRow> menuProjectRows() {
+    final off = {
+      for (final e in prefs.projectPinned.entries)
+        if (!e.value) ...{e.key, ...projectDescendantIds(projects, e.key)},
+    };
+    return [
+      for (final r in projectRows())
+        if (!off.contains(r.project.id)) r,
+    ];
+  }
+
   List<FlatProjectRow> projectRows({bool expandAll = false}) {
     final hidden = hiddenProjectIds(projects);
     return flattenProjectTree(

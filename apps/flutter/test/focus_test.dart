@@ -37,37 +37,38 @@ void main() {
     },
   );
 
-  testWidgets('FO-4: a clock running out chimes; a skip, a stop or Chime off does not', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester);
-    var t = 0, chimes = 0;
-    store.focus
-      ..clock = (() => t)
-      ..chime = (() => chimes++);
-    store.focus.start(null);
-    t += 10 * 60000;
-    await tester.pump(const Duration(seconds: 1));
-    expect(chimes, 0, reason: 'still running');
-    t += 15 * 60000;
-    await tester.pump(const Duration(seconds: 1));
-    expect(chimes, 1);
-    expect(store.focus.run!.phase, Phase.shortBreak);
+  testWidgets(
+    'FO-4: a clock running out chimes; a skip, a stop or Chime off does not',
+    (tester) async {
+      final store = await pumpApp(tester);
+      var t = 0, chimes = 0;
+      store.focus
+        ..clock = (() => t)
+        ..chime = (() => chimes++);
+      store.focus.start(null);
+      t += 10 * 60000;
+      await tester.pump(const Duration(seconds: 1));
+      expect(chimes, 0, reason: 'still running');
+      t += 15 * 60000;
+      await tester.pump(const Duration(seconds: 1));
+      expect(chimes, 1);
+      expect(store.focus.run!.phase, Phase.shortBreak);
 
-    store.focus.resume(); // the break starts
-    store.focus.skip();
-    store.focus.stop();
-    expect(chimes, 1, reason: 'skip and stop are silent');
+      store.focus.resume(); // the break starts
+      store.focus.skip();
+      store.focus.stop();
+      expect(chimes, 1, reason: 'skip and stop are silent');
 
-    store.setPrefs((x) => x.focusSound = false);
-    store.focus.start(null);
-    t += 26 * 60000;
-    await tester.pump(const Duration(seconds: 1));
-    expect(store.focus.run!.phase, Phase.shortBreak);
-    expect(chimes, 1, reason: 'Chime is off');
-    store.focus.stop();
-    await tester.pump(const Duration(seconds: 15));
-  });
+      store.setPrefs((x) => x.focusSound = false);
+      store.focus.start(null);
+      t += 26 * 60000;
+      await tester.pump(const Duration(seconds: 1));
+      expect(store.focus.run!.phase, Phase.shortBreak);
+      expect(chimes, 1, reason: 'Chime is off');
+      store.focus.stop();
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 
   testWidgets('stopping mid-work banks the focused part', (tester) async {
     final store = await pumpApp(tester);
