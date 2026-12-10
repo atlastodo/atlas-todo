@@ -58,7 +58,7 @@ dependencies:
     git:
       url: https://github.com/atlastodo/atlas
       path: dart/atlas_client
-      ref: v0.2.0-rc.3 # the core pin (deps:update moves it)
+      ref: v0.2.0-rc.5 # the core pin (deps:update moves it)
   audioplayers: ^6.8.1
 
 dev_dependencies:

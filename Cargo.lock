@@ -51,8 +51,8 @@ dependencies = [
 
 [[package]]
 name = "atlas-client"
-version = "0.2.0-rc.3"
-source = "git+https://github.com/atlastodo/atlas?tag=v0.2.0-rc.3#03a00ff18dd10f7bdd9291246c19284cf0884629"
+version = "0.2.0-rc.5"
+source = "git+https://github.com/atlastodo/atlas?tag=v0.2.0-rc.5#7256d46790156e65857c337aaaba30b2f5667e24"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -81,8 +81,8 @@ dependencies = [
 
 [[package]]
 name = "atlas-core"
-version = "0.2.0-rc.3"
-source = "git+https://github.com/atlastodo/atlas?tag=v0.2.0-rc.3#03a00ff18dd10f7bdd9291246c19284cf0884629"
+version = "0.2.0-rc.5"
+source = "git+https://github.com/atlastodo/atlas?tag=v0.2.0-rc.5#7256d46790156e65857c337aaaba30b2f5667e24"
 dependencies = [
  "serde",
  "serde_json",
