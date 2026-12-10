@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:atlas/core/quick_add.dart';
 import 'package:atlas/data/store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -57,9 +58,6 @@ void main() {
   ) async {
     final store = await pumpApp(tester, empty: true);
     store.setPrefs((p) => p.themeMode = ThemeMode.dark);
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 500)),
-    );
     await tester.pump(const Duration(milliseconds: 500));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
@@ -68,6 +66,24 @@ void main() {
     expect(sp!.getString(AppStore.loadThemeKey), 'dark');
     await tester.pump(const Duration(seconds: 15));
   });
+
+  test(
+    'N-14b: a Theme chosen before is kept for the loading page at start',
+    () async {
+      // Saved data with Dark, from before the key existed.
+      SharedPreferences.setMockInitialValues({
+        'atlas.v1': '{"prefs": {"theme": "dark"}}',
+      });
+      final store = AppStore(
+        QuickAddLexicons.fromJson(
+          File('assets/quick_add_lexicons.json').readAsStringSync(),
+        ),
+      );
+      await store.load();
+      final sp = await SharedPreferences.getInstance();
+      expect(sp.getString(AppStore.loadThemeKey), 'dark');
+    },
+  );
 
   test('every web build serves CanvasKit itself', () {
     expect(

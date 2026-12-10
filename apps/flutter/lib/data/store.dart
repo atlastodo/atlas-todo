@@ -417,6 +417,7 @@ class AppStore extends ChangeNotifier {
       _read(jsonDecode(raw) as Map<String, dynamic>);
     }
     _applyPrefs();
+    await _keepLoadTheme(sp);
     // TZ-2: a first run seeds the last-seen zone silently, so a new install never prompts.
     if (prefs.timezone.isEmpty &&
         prefs.lastSeenTimezone.isEmpty &&
@@ -936,7 +937,11 @@ class AppStore extends ChangeNotifier {
   Future<void> _save() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setString(_key, jsonEncode(toJson()));
-    // N-14b: the Theme choice on its own, for the web page's loading background.
+    await _keepLoadTheme(sp);
+  }
+
+  /// N-14b: the Theme choice on its own, for the web page's loading background.
+  Future<void> _keepLoadTheme(SharedPreferences sp) async {
     final theme = prefs.themeMode.name;
     if (sp.getString(loadThemeKey) != theme) {
       await sp.setString(loadThemeKey, theme);

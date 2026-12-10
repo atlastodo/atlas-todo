@@ -109,7 +109,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   reaches a third party.
 - **N-14b** While the web app loads, the page has the background of the app's Theme setting
   (white, or the dark theme's `#0a0a0a`), not a white flash. System, and a first visit, follow the
-  device. The app keeps its Theme choice in its own small key (`atlas.loadTheme`, beside the data)
+  device. The app keeps its Theme choice in its own small key (`atlas.loadTheme`, beside the data;
+  written each time the app starts and whenever it saves, so a choice made before this key existed
+  counts from the next start)
   so `web/load_theme.js` can read it before the app starts (the CSP allows scripts from the
   site, not inline ones); a `color-scheme` meta and an inline style in `web/index.html` give the
   colours. Test `web_csp_test`.
