@@ -563,5 +563,9 @@
  "Update needed": "Update nodig",
  "Atlas Todo needs an update to keep syncing": "Atlas Todo heeft een update nodig om te blijven synchroniseren",
  "This server now needs a newer version of the app. Reload the page to get it.": "Deze server vraagt nu een nieuwere versie van de app. Laad de pagina opnieuw om die te krijgen.",
- "This server now needs a newer version of the app. Your changes stay on this device until you update.": "Deze server vraagt nu een nieuwere versie van de app. Je wijzigingen blijven op dit apparaat tot je bijwerkt."
+ "This server now needs a newer version of the app. Your changes stay on this device until you update.": "Deze server vraagt nu een nieuwere versie van de app. Je wijzigingen blijven op dit apparaat tot je bijwerkt.",
+ "Changes can’t be saved on this device": "Wijzigingen kunnen niet op dit apparaat worden opgeslagen",
+ "The storage for Atlas on this device is full. Changes made now are lost when the app closes, unless they sync first. Free up space, or remove large attachments.": "De opslag voor Atlas op dit apparaat is vol. Wijzigingen die je nu maakt, gaan verloren als de app sluit, tenzij ze eerst synchroniseren. Maak ruimte vrij of verwijder grote bijlagen.",
+ "This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.": "Dit serveradres gebruikt http://, dus je aanmelding en sleutels zouden onversleuteld over het netwerk gaan. Gebruik het https://-adres.",
+ "Connect over http anyway": "Toch via http verbinden"
 }

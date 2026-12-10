@@ -1,30 +1,145 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'blob_cache.dart';
 
-/// The browser's local storage, base64: a few megabytes in all, so large files fail to keep and
-/// are fetched from the server when opened instead.
-BlobCache createPlatformBlobCache() => _PrefsBlobCache();
+/// AT-*, DT-6: attachment files in the browser's IndexedDB, which holds far more than
+/// localStorage and keeps them out of the space the app's data needs. Without IndexedDB (some
+/// private windows) nothing is cached and files are fetched from the server when opened.
+BlobCache createPlatformBlobCache() => _IdbBlobCache();
 
-class _PrefsBlobCache implements BlobCache {
-  String _key(String sha) => 'atlas.blob.$sha';
+class _IdbBlobCache implements BlobCache {
+  static const _dbName = 'atlas-blobs';
+  static const _storeName = 'blobs';
+
+  /// Where rc builds kept blobs, base64 in localStorage; moved here once.
+  static const _oldPrefix = 'atlas.blob.';
+
+  Future<JSObject?>? _db;
+
+  Future<JSObject?> _database() => _db ??= _open().then((db) async {
+    if (db != null) await _moveOld(db);
+    return db;
+  });
+
+  Future<JSObject?> _open() {
+    final idb = globalContext.getProperty<JSObject?>('indexedDB'.toJS);
+    if (idb == null) return Future.value();
+    final done = Completer<JSObject?>();
+    try {
+      final req = idb.callMethod<JSObject>('open'.toJS, _dbName.toJS, 1.toJS);
+      req.setProperty(
+        'onupgradeneeded'.toJS,
+        ((JSObject _) {
+          req
+              .getProperty<JSObject>('result'.toJS)
+              .callMethod<JSAny?>('createObjectStore'.toJS, _storeName.toJS);
+        }).toJS,
+      );
+      req.setProperty(
+        'onsuccess'.toJS,
+        ((JSObject _) => done.complete(
+          req.getProperty<JSObject>('result'.toJS),
+        )).toJS,
+      );
+      req.setProperty('onerror'.toJS, ((JSObject _) => done.complete()).toJS);
+    } catch (_) {
+      done.complete();
+    }
+    return done.future;
+  }
+
+  Future<JSAny?> _request(
+    JSObject db,
+    String mode,
+    JSObject Function(JSObject store) op,
+  ) {
+    final done = Completer<JSAny?>();
+    final tx = db.callMethod<JSObject>(
+      'transaction'.toJS,
+      _storeName.toJS,
+      mode.toJS,
+    );
+    final req = op(
+      tx.callMethod<JSObject>('objectStore'.toJS, _storeName.toJS),
+    );
+    req.setProperty(
+      'onsuccess'.toJS,
+      ((JSObject _) => done.complete(
+        req.getProperty<JSAny?>('result'.toJS),
+      )).toJS,
+    );
+    req.setProperty(
+      'onerror'.toJS,
+      ((JSObject _) => done.completeError(
+        StateError('IndexedDB request failed'),
+      )).toJS,
+    );
+    return done.future;
+  }
+
+  Future<JSAny?> _run(String mode, JSObject Function(JSObject store) op) async {
+    final db = await _database();
+    return db == null ? null : _request(db, mode, op);
+  }
+
+  Future<void> _moveOld(JSObject db) async {
+    final sp = await SharedPreferences.getInstance();
+    for (final key in sp.getKeys().where((k) => k.startsWith(_oldPrefix))) {
+      final b64 = sp.getString(key);
+      try {
+        if (b64 != null) {
+          await _request(
+            db,
+            'readwrite',
+            (s) => s.callMethod<JSObject>(
+              'put'.toJS,
+              base64.decode(b64).toJS,
+              key.substring(_oldPrefix.length).toJS,
+            ),
+          );
+        }
+        await sp.remove(key);
+      } catch (_) {
+        // Kept where it was; tried again next launch.
+      }
+    }
+  }
 
   @override
   Future<void> put(String sha, Uint8List blob) async {
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_key(sha), base64.encode(blob));
+    await _run(
+      'readwrite',
+      (s) => s.callMethod<JSObject>('put'.toJS, blob.toJS, sha.toJS),
+    );
   }
 
   @override
   Future<Uint8List?> get(String sha) async {
-    final s = (await SharedPreferences.getInstance()).getString(_key(sha));
-    return s == null ? null : base64.decode(s);
+    final r = await _run(
+      'readonly',
+      (s) => s.callMethod<JSObject>('get'.toJS, sha.toJS),
+    );
+    return r != null && r.isA<JSUint8Array>()
+        ? (r as JSUint8Array).toDart
+        : null;
   }
 
   @override
-  Future<void> remove(String sha) async =>
-      (await SharedPreferences.getInstance()).remove(_key(sha));
+  Future<void> remove(String sha) async {
+    await _run(
+      'readwrite',
+      (s) => s.callMethod<JSObject>('delete'.toJS, sha.toJS),
+    );
+  }
+
+  @override
+  Future<void> clear() async {
+    await _run('readwrite', (s) => s.callMethod<JSObject>('clear'.toJS));
+  }
 }

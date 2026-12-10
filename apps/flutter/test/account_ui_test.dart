@@ -2,7 +2,10 @@
 // recovery phrase dialog, and the sidebar's status line.
 
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:atlas/core/attachments.dart';
+import 'package:atlas/data/blob_cache.dart';
 import 'package:atlas/sync/todo_sync.dart';
 import 'package:atlas/ui/widgets/sync_badge.dart';
 import 'package:atlas_client/account.dart' show AccountScheduledForDeletion;
@@ -149,6 +152,20 @@ void main() {
         await settle(tester);
         final before = store.tasks.length;
         expect(before, greaterThan(0));
+        final t = store.tasks.first;
+        store.addComment(t, 'A private note');
+        store.addAttachment(
+          Attachment(
+            id: 'att1',
+            taskId: t.id,
+            blobSha: 'a' * 64,
+            blobSize: 3,
+            meta: const {'name': 'scan.pdf'},
+            createdAt: store.now,
+          ),
+        );
+        final cache = store.attachmentService!.cache as MemoryBlobCache;
+        await cache.put('a' * 64, Uint8List.fromList([1, 2, 3]));
         await openAccount(tester);
         await tester.ensureVisible(
           find.widgetWithText(OutlinedButton, 'Sign out'),
@@ -169,6 +186,14 @@ void main() {
         await settle(tester);
         expect(account.signedIn, isFalse);
         expect(store.tasks.length, remove ? 0 : before);
+        expect(store.comments, remove ? isEmpty : isNotEmpty);
+        expect(store.attachments, remove ? isEmpty : isNotEmpty);
+        expect(cache.blobs, remove ? isEmpty : isNotEmpty);
+        if (remove) {
+          store.undo();
+          expect(store.tasks, isEmpty, reason: 'undo cannot bring it back');
+          expect(store.comments, isEmpty);
+        }
       },
     );
   }
@@ -250,6 +275,53 @@ void main() {
       'correct horse battery staple',
     );
   }
+
+  testWidgets(
+    'SY-A-16: an http server off this device is refused until allowed; then the sign-in goes out',
+    (tester) async {
+      await fillSignIn(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Server'),
+        'http://atlas.example.test',
+      );
+      final seen = <http.Request>[];
+      final client = fakeHttp(seen, discovery: discoveryOf());
+      await signInWith(tester, client, until: () => true);
+      expect(seen, isEmpty, reason: 'nothing is sent over http');
+      expect(
+        find.text(
+          'This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.',
+        ),
+        findsOneWidget,
+      );
+
+      await signInWith(
+        tester,
+        client,
+        button: find.byKey(const ValueKey('allow-insecure')),
+        until: () => seen.any((r) => r.url.path == '/auth/login'),
+      );
+      expect(seen.any((r) => r.url.path == '/auth/login'), isTrue);
+      expect(find.byKey(const ValueKey('allow-insecure')), findsNothing);
+    },
+  );
+
+  testWidgets('SY-A-16: http to this device needs no permission', (
+    tester,
+  ) async {
+    await fillSignIn(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Server'),
+      'http://localhost:8787',
+    );
+    final seen = <http.Request>[];
+    await signInWith(
+      tester,
+      fakeHttp(seen, discovery: discoveryOf()),
+      until: () => seen.any((r) => r.url.path == '/auth/login'),
+    );
+    expect(seen.any((r) => r.url.path == '/auth/login'), isTrue);
+  });
 
   testWidgets(
     'SY-A-12b: an account scheduled for deletion says so and can be restored',

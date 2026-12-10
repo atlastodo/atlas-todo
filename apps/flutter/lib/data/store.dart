@@ -940,10 +940,26 @@ class AppStore extends ChangeNotifier {
     _saveTimer = Timer(const Duration(milliseconds: 300), _save);
   }
 
+  /// DT-6: the last save on this device failed (its storage is full).
+  bool saveFailed = false;
+
   Future<void> _save() async {
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_key, jsonEncode(toJson()));
-    await _keepLoadTheme(sp);
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final ok = await sp.setString(_key, jsonEncode(toJson()));
+      if (!ok) throw StateError('not saved');
+      await _keepLoadTheme(sp);
+      if (saveFailed) {
+        saveFailed = false;
+        notifyListeners();
+      }
+    } on Object catch (e) {
+      debugPrint('could not save: $e');
+      if (!saveFailed) {
+        saveFailed = true;
+        notifyListeners();
+      }
+    }
   }
 
   /// N-14b: the Theme choice on its own, for the web page's loading background.
@@ -979,6 +995,17 @@ class AppStore extends ChangeNotifier {
     _sortBin();
     seedDemo(this);
     changed();
+  }
+
+  /// SY-A-4, SY-A-12: removes everything of the account from this device (its data, the trash,
+  /// favourites and cached attachment files); settings stay. Not a step: undo cannot bring it back.
+  Future<void> forgetAccountData() async {
+    _readData(const {});
+    members = [];
+    prefs.favorites = {};
+    _resetHistory();
+    _persist();
+    await attachmentService?.cache.clear();
   }
 
   Future<void> clearAll() async {

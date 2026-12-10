@@ -615,5 +615,9 @@
  "Update needed": "Wymagana aktualizacja",
  "Atlas Todo needs an update to keep syncing": "Atlas Todo wymaga aktualizacji, aby dalej synchronizować",
  "This server now needs a newer version of the app. Reload the page to get it.": "Ten serwer wymaga teraz nowszej wersji aplikacji. Odśwież stronę, aby ją pobrać.",
- "This server now needs a newer version of the app. Your changes stay on this device until you update.": "Ten serwer wymaga teraz nowszej wersji aplikacji. Twoje zmiany zostaną na tym urządzeniu do czasu aktualizacji."
+ "This server now needs a newer version of the app. Your changes stay on this device until you update.": "Ten serwer wymaga teraz nowszej wersji aplikacji. Twoje zmiany zostaną na tym urządzeniu do czasu aktualizacji.",
+ "Changes can’t be saved on this device": "Nie można zapisać zmian na tym urządzeniu",
+ "The storage for Atlas on this device is full. Changes made now are lost when the app closes, unless they sync first. Free up space, or remove large attachments.": "Miejsce na dane Atlas na tym urządzeniu jest pełne. Zmiany wprowadzone teraz przepadną po zamknięciu aplikacji, chyba że najpierw się zsynchronizują. Zwolnij miejsce lub usuń duże załączniki.",
+ "This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.": "Ten adres serwera używa http://, więc logowanie i klucze przeszłyby przez sieć bez szyfrowania. Użyj jego adresu https://.",
+ "Connect over http anyway": "Połącz mimo to przez http"
 }

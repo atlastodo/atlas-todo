@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/strings.dart';
 import '../data/storage_persist.dart';
+import '../data/store.dart';
 import 'theme.dart';
 
 const _askedKey = 'atlas.storageExplained';
@@ -125,6 +126,49 @@ class _StorageRowState extends State<StorageRow> {
           : tr(
               'Atlas keeps your data in the browser so the app works offline. The browser may delete it to free up space; Safari deletes it after seven days without a visit. Unsynced changes would be lost; visiting weekly or installing the app keeps them safe.',
             ),
+    );
+  }
+}
+
+/// DT-6: a save on this device failed; over the content until one succeeds.
+class StorageFullBanner extends StatelessWidget {
+  const StorageFullBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.store.saveFailed) return const SizedBox.shrink();
+    final c = context.c;
+    return Container(
+      key: const Key('storage-full-banner'),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.border)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.sd_card_alert_outlined, size: 20, color: c.danger),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  tr('Changes can’t be saved on this device'),
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tr(
+                    'The storage for Atlas on this device is full. Changes made now are lost when the app closes, unless they sync first. Free up space, or remove large attachments.',
+                  ),
+                  style: TextStyle(fontSize: 13, color: c.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

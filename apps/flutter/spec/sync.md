@@ -89,8 +89,11 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   Signing out ends it on the server and forgets the keys and the synced state. The sign-out dialog
   has "Remove this account's data from this device", on by default: then the tasks, projects,
   habits and the rest are cleared from this device once syncing has stopped, so nothing is deleted
-  on the server or on other devices. Off, the data stays on the device and stops syncing. Test:
-  `account_ui_test`.
+  on the server or on other devices. Everything of the account goes: tasks, projects, sections,
+  labels, filters, habits and check-ins, focus sessions, comments, activity, reminders, attachments
+  and their cached files, the member list, favourites and the trash. Settings stay. Undo cannot
+  bring any of it back (the history is emptied). Off, the data stays on the device and stops
+  syncing. Delete account (SY-A-12) removes the same. Test: `account_ui_test`.
   - Changes not yet on the server (the queue, and edits since the last round) change what it says:
     "n changes on this device have not reached the server yet." With removal on, they are lost:
     the dialog says so, no longer says the tasks stay in the account, and the button reads **Sign
@@ -148,8 +151,14 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   (`ClipDescription.EXTRA_IS_SENSITIVE`), so the system's copy preview and keyboards that honour it
   keep it out of view and history; on every platform it is cleared after a minute unless something
   else was copied since (best effort: the app must be running). Manual on Android.
+- **SY-A-16** Signing in, signing up and recovering (password or passkey) need an `https://`
+  server, except on this device or the emulator's host (`localhost`, `127.x`, `::1`, `10.0.2.2`).
+  Over `http://` anywhere else the form says "This server address uses
+  http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address."
+  and offers **Connect over http anyway**, which allows that one address on this device from then
+  on and tries again. A session already signed in is not cut off. Test: `account_ui_test`.
 
-Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14 (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
+Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-16 (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
 
 - **SY-A-13** The sign-in and sign-up forms work with the browser's password manager (and Android's
   autofill): email and password form one autofill group (email as the username, the password as

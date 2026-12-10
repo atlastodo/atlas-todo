@@ -693,6 +693,8 @@ class _AppShellState extends State<AppShell> {
                                 children: [
                                   // SY-U-8: an update the server needs, over the content.
                                   const UpdateBanner(),
+                                  // DT-6: a save on this device failed.
+                                  const StorageFullBanner(),
                                   Expanded(
                                     child: Stack(
                                       children: [

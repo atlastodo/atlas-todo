@@ -61,6 +61,9 @@ String describeAccountError(Object e) => switch (e) {
     'This server does not offer Atlas Todo. Ask its operator to enable it.',
   ),
   UpgradeRequired() => tr('This server needs a newer version of the app.'),
+  InsecureServer() => tr(
+    'This server address uses http://, so your sign-in and keys would cross the network unencrypted. Use its https:// address.',
+  ),
   ApiError(message: 'signup_disabled') => tr(
     'This server does not allow new sign-ups.',
   ),
@@ -110,6 +113,9 @@ class _SignInFormState extends State<_SignInForm> {
 
   /// SY-A-12b: the account signed in to is scheduled for deletion (its days left).
   int? _scheduled;
+
+  /// SY-A-16: the last attempt was refused for a plain http address, and how to retry it.
+  Future<void> Function()? _insecureRetry;
 
   /// SY-A-14: whether the server offers passkeys; null while unknown (the buttons show).
   bool? _passkeysOffered;
@@ -174,6 +180,7 @@ class _SignInFormState extends State<_SignInForm> {
       _busy = true;
       _error = null;
       _scheduled = null;
+      _insecureRetry = null;
     });
     try {
       await a.setServer(_server.text);
@@ -211,6 +218,13 @@ class _SignInFormState extends State<_SignInForm> {
           _error = describeAccountError(e);
         });
       }
+    } on InsecureServer catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = describeAccountError(e);
+          _insecureRetry = () => _submit(restore: restore);
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = describeAccountError(e));
     } finally {
@@ -228,6 +242,7 @@ class _SignInFormState extends State<_SignInForm> {
     setState(() {
       _busy = true;
       _error = null;
+      _insecureRetry = null;
     });
     try {
       await a.setServer(_server.text);
@@ -238,6 +253,13 @@ class _SignInFormState extends State<_SignInForm> {
       );
       if (mounted && a.recoveryPhrase != null) {
         await showRecoveryPhrase(context, a);
+      }
+    } on InsecureServer catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = describeAccountError(e);
+          _insecureRetry = _passkeySignUp;
+        });
       }
     } catch (e) {
       if (mounted) setState(() => _error = describeAccountError(e));
@@ -252,6 +274,7 @@ class _SignInFormState extends State<_SignInForm> {
     setState(() {
       _busy = true;
       _error = null;
+      _insecureRetry = null;
     });
     try {
       await a.setServer(_server.text);
@@ -264,6 +287,13 @@ class _SignInFormState extends State<_SignInForm> {
           email.isEmpty ? tr('your account') : email,
         ),
       );
+    } on InsecureServer catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = describeAccountError(e);
+          _insecureRetry = _passkey;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = describeAccountError(e));
     } finally {
@@ -401,6 +431,23 @@ class _SignInFormState extends State<_SignInForm> {
                   _error!,
                   key: const ValueKey('account-error'),
                   style: TextStyle(color: c.danger, fontSize: 13),
+                ),
+              ),
+            if (_insecureRetry case final retry?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton(
+                    key: const ValueKey('allow-insecure'),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            await widget.account.allowInsecureServer();
+                            await retry();
+                          },
+                    child: Text(tr('Connect over http anyway')),
+                  ),
                 ),
               ),
             if (_scheduled != null && _mode == _Mode.signIn)
@@ -584,7 +631,7 @@ class _SignedIn extends StatelessWidget {
                 if (remove == null) return;
                 // SY-A-4: syncing stops first, so clearing deletes nothing elsewhere.
                 await account.signOut();
-                if (remove) await account.store.clearAll();
+                if (remove) await account.store.forgetAccountData();
               },
               child: Text(tr('Sign out')),
             ),

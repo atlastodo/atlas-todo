@@ -65,6 +65,13 @@ enum SyncStatus {
   error,
 }
 
+/// SY-A-16: the server address is plain http off this device.
+class InsecureServer implements Exception {
+  const InsecureServer();
+  @override
+  String toString() => 'insecure server';
+}
+
 /// SY-A-14: the server cannot serve this app.
 class ServerIncompatible implements Exception {
   const ServerIncompatible(this.why);
@@ -142,6 +149,45 @@ class AccountController extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const _insecureKey = 'atlas.insecureServers';
+
+  /// SY-A-16: whether [u] may be used over plain http: on this device or the emulator's host, or
+  /// once the user allowed that address.
+  static bool _plainHttpOk(Uri u, Set<String> allowed) {
+    if (u.scheme != 'http') return true;
+    final h = u.host;
+    if (h == 'localhost' ||
+        h == '::1' ||
+        h == '[::1]' ||
+        h == '10.0.2.2' ||
+        h.startsWith('127.')) {
+      return true;
+    }
+    return allowed.contains(u.origin);
+  }
+
+  /// SY-A-16: allows the current server over plain http on this device.
+  Future<void> allowInsecureServer() async {
+    final sp = await SharedPreferences.getInstance();
+    final u = Uri.tryParse(server);
+    if (u == null) return;
+    await sp.setStringList(
+      _insecureKey,
+      {...?sp.getStringList(_insecureKey), u.origin}.toList(),
+    );
+  }
+
+  /// A client for signing in: refuses plain http off this device unless allowed (SY-A-16).
+  Future<AtlasApi> _signInApi() async {
+    final u = Uri.tryParse(server);
+    if (u != null) {
+      final sp = await SharedPreferences.getInstance();
+      final allowed = {...?sp.getStringList(_insecureKey)};
+      if (!_plainHttpOk(u, allowed)) throw const InsecureServer();
+    }
+    return _newApi();
+  }
+
   AtlasApi _newApi() => AtlasApi(
     server,
     onTokens: (t) {
@@ -162,7 +208,7 @@ class AccountController extends ChangeNotifier {
     String displayName = '',
     String? invite,
   }) async {
-    final api = _newApi();
+    final api = await _signInApi();
     await _checkServer(api);
     final r = await acct.signUp(
       api,
@@ -187,7 +233,7 @@ class AccountController extends ChangeNotifier {
     Future<bool> Function(int count)? askMerge,
     bool restore = false,
   }) async {
-    final api = _newApi();
+    final api = await _signInApi();
     await _checkServer(api);
     final s = await acct.signIn(
       api,
@@ -207,7 +253,7 @@ class AccountController extends ChangeNotifier {
   }) async {
     final auth = passkeys;
     if (auth == null) throw const PasskeyUnavailable();
-    final api = _newApi();
+    final api = await _signInApi();
     await _checkServer(api);
     final s = await acct.signInWithPasskey(
       api,
@@ -277,7 +323,7 @@ class AccountController extends ChangeNotifier {
   }) async {
     final auth = passkeys;
     if (auth == null) throw const PasskeyUnavailable();
-    final api = _newApi();
+    final api = await _signInApi();
     await _checkServer(api);
     final r = await acct.signUp(
       api,
@@ -300,7 +346,7 @@ class AccountController extends ChangeNotifier {
     required String newPassword,
     Future<bool> Function(int count)? askMerge,
   }) async {
-    final api = _newApi();
+    final api = await _signInApi();
     await _checkServer(api);
     final s = await acct.recoverAccount(
       api,
@@ -467,7 +513,7 @@ class AccountController extends ChangeNotifier {
     if (s == null || api == null) return;
     await acct.deleteAccount(api, s, await _prove(password));
     await signOut(serverToo: false);
-    await store.clearAll();
+    await store.forgetAccountData();
   }
 
   /// SY-A-7: a new password for the signed-in account.

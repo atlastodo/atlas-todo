@@ -43,4 +43,12 @@ class _FileBlobCache implements BlobCache {
     final f = await _file(sha);
     if (await f.exists()) await f.delete();
   }
+
+  @override
+  Future<void> clear() async {
+    final d = await _folder();
+    await for (final f in d.list()) {
+      if (f is File) await f.delete();
+    }
+  }
 }

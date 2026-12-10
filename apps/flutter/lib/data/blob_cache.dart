@@ -12,6 +12,9 @@ abstract class BlobCache {
   Future<Uint8List?> get(String sha);
   Future<void> remove(String sha);
 
+  /// Every cached blob (SY-A-4: the account's data leaves the device).
+  Future<void> clear();
+
   /// This platform's cache.
   factory BlobCache.platform() => createPlatformBlobCache();
 }
@@ -24,4 +27,6 @@ class MemoryBlobCache implements BlobCache {
   Future<Uint8List?> get(String sha) async => blobs[sha];
   @override
   Future<void> remove(String sha) async => blobs.remove(sha);
+  @override
+  Future<void> clear() async => blobs.clear();
 }

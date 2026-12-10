@@ -108,6 +108,13 @@ screens show the section list beside the section; phones push a page per section
   this device**: protected ("The browser has promised not to delete it on its own.") or at risk
   (the reason, with **Ask again**). Android and the desktop show neither: their storage is not
   evicted. Checked in a browser (manual: widget tests never run as the web).
+- **DT-6** A save that fails on this device (the browser's storage full, the disk full) is never
+  silent: a banner over the content says "Changes can't be saved on this device" with "The
+  storage for Atlas on this device is full. Changes made now are lost when the app closes, unless
+  they sync first. Free up space, or remove large attachments." It goes once a save succeeds
+  (the app keeps trying with each change). On the web, attachment files are kept in IndexedDB,
+  apart from the app's data in localStorage, so they never fill the space the data needs. Test:
+  `storage_test` (the banner); the web store is checked in a browser (manual).
 
 ## Import from other apps
 
