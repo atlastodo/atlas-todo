@@ -500,6 +500,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
                       onPressed: _hadDraft ? _submit : null,
                       icon: const Icon(Icons.arrow_upward, size: 18),
                       style: IconButton.styleFrom(
+                        shape: const CircleBorder(), // the send button is round
                         backgroundColor: c.accent,
                         foregroundColor: Colors.white,
                         disabledBackgroundColor: c.accent.withValues(
@@ -632,6 +633,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
                 onPressed: _hadDraft ? _submit : null,
                 icon: const Icon(Icons.arrow_upward, size: 26),
                 style: IconButton.styleFrom(
+                  shape: const CircleBorder(), // the send button is round
                   backgroundColor: c.accent,
                   foregroundColor: Colors.white,
                   disabledBackgroundColor: c.hover,
@@ -1013,6 +1015,8 @@ class _ChipView extends StatelessWidget {
               padding: const EdgeInsets.only(left: 4),
               child: InkWell(
                 key: const ValueKey('unlink-date'),
+                // HV-1: a round hover for the small ✕.
+                customBorder: const CircleBorder(),
                 onTap: onRemove,
                 child: Tooltip(
                   message: tr('Keep as text'),

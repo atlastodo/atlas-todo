@@ -210,11 +210,10 @@ class _ProjectScreenState extends State<ProjectScreen> {
             },
           )
         else
-          PopupMenuButton<String>(
+          MenuBtn<String>(
             key: const ValueKey('project-actions'),
             tooltip: tr('Project actions'),
-            position: PopupMenuPosition.under,
-            icon: Icon(Icons.more_horiz, color: c.muted),
+            icon: Icons.more_horiz,
             onSelected: act,
             itemBuilder: (_) => [
               for (final (v, _, label, color) in menu)
@@ -473,9 +472,10 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
         if (name != null && name.isNotEmpty) store.renameSection(s, name);
       },
     ),
-    PopupMenuButton<String>(
+    MenuBtn<String>(
       tooltip: tr('Section actions'),
-      icon: Icon(Icons.more_vert, size: 18, color: context.c.muted),
+      icon: Icons.more_vert,
+      size: 18,
       onSelected: (v) async {
         switch (v) {
           // L-S-8: select mode with this section and its open tasks selected.
@@ -717,7 +717,7 @@ class _BoardColumn extends StatelessWidget {
             decoration: BoxDecoration(
               color: candidates.isNotEmpty
                   ? c.accentSoft.withValues(alpha: 0.6)
-                  : Colors.transparent,
+                  : c.accentSoft.withValues(alpha: 0),
               border: colCandidates.isNotEmpty
                   ? Border(left: BorderSide(color: c.accent, width: 3))
                   : null,
@@ -1134,10 +1134,10 @@ class ProjectsScreen extends StatelessWidget {
                   open ? Icons.expand_less : Icons.expand_more,
                   color: c.faint,
                 ),
-                PopupMenuButton<int>(
+                MenuBtn<int>(
                   key: ValueKey('folder-menu-${f.id}'),
                   tooltip: tr('Folder actions'),
-                  icon: Icon(Icons.more_horiz, color: c.muted),
+                  icon: Icons.more_horiz,
                   itemBuilder: (ctx) => [
                     for (final (i, (icon, label, _, danger)) in folderActions(
                       context,

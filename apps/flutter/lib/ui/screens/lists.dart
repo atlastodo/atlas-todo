@@ -146,9 +146,9 @@ class ViewOptionsButton extends StatelessWidget {
         ),
       );
     }
-    return PopupMenuButton<void Function()>(
+    return MenuBtn<void Function()>(
       tooltip: tr('View options'),
-      position: PopupMenuPosition.under,
+      icon: Icons.tune,
       onSelected: (f) => f(),
       itemBuilder: (_) => [
         if (allowGroup) ...[
@@ -169,10 +169,6 @@ class ViewOptionsButton extends StatelessWidget {
             () => store.setViewOptions(viewKey, o.copyWith(sortBy: s)),
           ),
       ],
-      child: Padding(
-        padding: EdgeInsets.all(7),
-        child: Icon(Icons.tune, size: 20, color: c.muted),
-      ),
     );
   }
 

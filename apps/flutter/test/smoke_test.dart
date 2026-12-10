@@ -228,7 +228,7 @@ void main() {
       await pumpApp(tester, const Size(1440, 1000));
       await tester.tap(find.text('Plan day'));
       await settle(tester);
-      await tester.tap(find.byTooltip('Postpone').first);
+      await tester.tap(find.text('Postpone').first);
       await settle(tester);
       await tester.tap(find.text('Tomorrow').last);
       await settle(tester);

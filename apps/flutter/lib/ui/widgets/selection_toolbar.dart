@@ -84,10 +84,10 @@ class SelectionToolbar extends StatelessWidget {
                       },
               )
             else
-              PopupMenuButton<int>(
+              MenuBtn<int>(
                 tooltip: tr('Priority'),
                 enabled: !none,
-                icon: Icon(Icons.flag_outlined, size: 20, color: c.muted),
+                icon: Icons.flag_outlined,
                 onSelected: b.priority,
                 itemBuilder: (_) => [
                   for (final p in [1, 2, 3, 4])

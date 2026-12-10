@@ -54,27 +54,94 @@ class IconBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    // HV-1: the hover is the button's own rounded square; a disabled one has none.
+    final on = onTap != null;
     final btn = Hover(
-      cursor: SystemMouseCursors.click,
+      cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
       builder: (_, h) => GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.all(7),
           decoration: BoxDecoration(
-            color: h || active ? c.selected : Colors.transparent,
+            // HV-2: fades from a clear grey, never through transparent black.
+            color: (h && on) || active
+                ? c.selected
+                : c.selected.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(
             icon,
             size: size,
-            color: color ?? (active ? c.accent : c.muted),
+            color: on
+                ? color ?? (active ? c.accent : c.muted)
+                : c.faint.withValues(alpha: 0.6),
           ),
         ),
       ),
     );
     return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
   }
+}
+
+/// HV-1: opens [items] as a menu just under the widget [context] belongs to, as a menu button's
+/// would; the chosen value, or null when dismissed.
+Future<T?> showMenuBelow<T>(
+  BuildContext context,
+  List<PopupMenuEntry<T>> items,
+) {
+  final box = context.findRenderObject()! as RenderBox;
+  final overlay =
+      Overlay.of(context, rootOverlay: true).context.findRenderObject()!
+          as RenderBox;
+  final rect = Rect.fromPoints(
+    box.localToGlobal(Offset(0, box.size.height), ancestor: overlay),
+    box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
+  );
+  return showMenu<T>(
+    context: context,
+    useRootNavigator: true,
+    position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+    items: items,
+  );
+}
+
+/// HV-1: an [IconBtn] that opens a menu under itself. Every icon that opens a menu uses this,
+/// so it looks and hovers like the icon buttons beside it.
+class MenuBtn<T> extends StatelessWidget {
+  const MenuBtn({
+    super.key,
+    required this.icon,
+    required this.itemBuilder,
+    required this.onSelected,
+    this.tooltip,
+    this.size = 20,
+    this.color,
+    this.enabled = true,
+  });
+  final IconData icon;
+  final List<PopupMenuEntry<T>> Function(BuildContext) itemBuilder;
+  final ValueChanged<T> onSelected;
+  final String? tooltip;
+  final double size;
+  final Color? color;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Builder(
+    builder: (ctx) => IconBtn(
+      icon: icon,
+      tooltip: tooltip,
+      size: size,
+      color: color,
+      onTap: !enabled
+          ? null
+          : () async {
+              final v = await showMenuBelow<T>(ctx, itemBuilder(ctx));
+              if (v != null) onSelected(v);
+            },
+    ),
+  );
 }
 
 /// A segmented control in the original's style (List | Board, Month | Week).
@@ -105,7 +172,7 @@ class Segmented<T> extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: sel ? c.accent : Colors.transparent,
+              color: sel ? c.accent : c.accent.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(

@@ -280,19 +280,19 @@ class _PlanRow extends StatelessWidget {
                 decision is Keep,
                 () => onDecide(const Keep()),
               ),
-              PopupMenuButton<int>(
-                tooltip: tr('Postpone'),
-                onSelected: (ms) => onDecide(Postpone(ms)),
-                itemBuilder: (_) => [
-                  for (final o in planDayPostponeOptions(now))
-                    PopupMenuItem(
-                      value: o.dueAt,
-                      child: Text(formatDueRelative(o.dueAt, now)),
-                    ),
-                ],
-                child: IgnorePointer(
-                  child: choice(tr('Postpone'), decision is Postpone, () {}),
-                ),
+              // HV-1: the chip itself opens the days under it; no box of its own around it.
+              Builder(
+                builder: (ctx) =>
+                    choice(tr('Postpone'), decision is Postpone, () async {
+                      final ms = await showMenuBelow<int>(ctx, [
+                        for (final o in planDayPostponeOptions(now))
+                          PopupMenuItem(
+                            value: o.dueAt,
+                            child: Text(formatDueRelative(o.dueAt, now)),
+                          ),
+                      ]);
+                      if (ms != null) onDecide(Postpone(ms));
+                    }),
               ),
               choice(
                 tr('Later'),

@@ -288,6 +288,14 @@ ThemeData buildTheme(String accent, bool dark) {
         borderSide: BorderSide(color: c.accent, width: 1.5),
       ),
     ),
+    // HV-1: Material's icon buttons hover like the app's own (IconBtn): a rounded square.
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        hoverColor: c.selected,
+        highlightColor: c.selected,
+      ),
+    ),
     // SE-1b: text in the accent uses its readable shade; fills take white.
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(foregroundColor: c.accentText),

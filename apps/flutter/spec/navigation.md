@@ -107,6 +107,18 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   scripts) are served with the app under `fonts/fallback/` (`fontFallbackBaseUrl`), fetched at
   build time by `tool/fallback_fonts.sh` from the list in the Flutter SDK, so a user's text never
   reaches a third party.
+- **HV-1** A hover (or press) highlight has the shape and place of what it lights up, never a
+  box of its own beside it. Icon buttons, and every icon that opens a menu, light a rounded
+  square their own size (`IconBtn`, `MenuBtn`, Material's icon buttons through the theme); a chip
+  or pill that opens a menu (Plan day's Postpone) opens it itself, with no extra tooltip repeating
+  its label; round things (a label's colour dot, the ✕ on a date chip) light a circle; rows
+  inside a rounded card keep to its corners. A disabled button lights nothing and does nothing.
+  Test `hover_test`.
+- **HV-2** A hover fades straight in its own colour (grey for icon buttons): an animated highlight
+  starts from a clear copy of the colour it ends on, never from transparent black, so nothing
+  flashes dark on the way. Checked by hand on the desktop (a hover's colours are not a test's).
+- **HV-3** Everything clickable shows it on hover, like the sidebar's rows: the sync status in
+  the sidebar lights up and shows a pointer. Checked by hand on the desktop.
 - **N-14b** While the web app loads, the page has the background of the app's Theme setting
   (white, or the dark theme's `#0a0a0a`), not a white flash. System, and a first visit, follow the
   device. The app keeps its Theme choice in its own small key (`atlas.loadTheme`, beside the data;
@@ -166,4 +178,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

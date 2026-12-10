@@ -778,9 +778,9 @@ class TaskCheckbox extends StatelessWidget {
                   ? (task.priority == 4 ? c.faint : color)
                   : (h || task.priority != 4
                         ? color.withValues(alpha: 0.1)
-                        : Colors.transparent),
+                        : color.withValues(alpha: 0)),
               border: Border.all(
-                color: done ? Colors.transparent : color,
+                color: done ? color.withValues(alpha: 0) : color,
                 width: 1.6,
               ),
             ),
@@ -988,7 +988,7 @@ class _TaskRow extends StatelessWidget {
               border: Border(
                 bottom: BorderSide(color: c.divider),
                 left: BorderSide(
-                  color: hasCursor ? c.accent : Colors.transparent,
+                  color: hasCursor ? c.accent : c.accent.withValues(alpha: 0),
                   width: 3,
                 ),
               ),
@@ -1800,7 +1800,7 @@ class SelectMark extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? c.accent : Colors.transparent,
+        color: selected ? c.accent : c.accent.withValues(alpha: 0),
         border: Border.all(color: selected ? c.accent : c.faint, width: 1.6),
       ),
       child: selected

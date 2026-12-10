@@ -48,44 +48,53 @@ class SyncBadge extends StatelessWidget {
         : 0;
     return Tooltip(
       message: tr('Sync details'),
-      child: InkWell(
-        key: const ValueKey('sync-badge'),
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => showSyncDetails(context),
-        child: Padding(
-          // The menu items' geometry: 12 px in, a 21 px icon slot, 14 px to the label.
-          padding: EdgeInsets.symmetric(
-            horizontal: collapsed ? 0 : 12,
-            vertical: 8,
-          ),
-          child: Row(
-            mainAxisSize: collapsed ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(width: 21, child: Center(child: _mark(color))),
-              if (!collapsed) ...[
-                const SizedBox(width: 14),
-                Text(word, style: TextStyle(color: c.muted, fontSize: 12)),
-                if (pending > 0) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    key: const ValueKey('sync-pending'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
+      // HV-3: it lights up like the sidebar's rows, so it reads as something to click.
+      child: Hover(
+        cursor: SystemMouseCursors.click,
+        builder: (_, h) => GestureDetector(
+          key: const ValueKey('sync-badge'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => showSyncDetails(context),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            decoration: BoxDecoration(
+              color: h ? c.hover : c.hover.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            // The menu items' geometry: 12 px in, a 21 px icon slot, 14 px to the label.
+            padding: EdgeInsets.symmetric(
+              horizontal: collapsed ? 0 : 12,
+              vertical: 8,
+            ),
+            child: Row(
+              mainAxisSize: collapsed ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(width: 21, child: Center(child: _mark(color))),
+                if (!collapsed) ...[
+                  const SizedBox(width: 14),
+                  Text(word, style: TextStyle(color: c.muted, fontSize: 12)),
+                  if (pending > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      key: const ValueKey('sync-pending'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.selected,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '$pending',
+                        style: TextStyle(color: c.muted, fontSize: 11),
+                      ),
                     ),
-                    decoration: BoxDecoration(
-                      color: c.hover,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '$pending',
-                      style: TextStyle(color: c.muted, fontSize: 11),
-                    ),
-                  ),
+                  ],
                 ],
               ],
-            ],
+            ),
           ),
         ),
       ),

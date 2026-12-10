@@ -363,14 +363,20 @@ class _Card extends StatelessWidget {
         border: Border.all(color: c.border),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(color: c.divider, height: 1),
-            children[i],
+      // HV-1: a row's hover keeps to the card's rounded corners.
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(13),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) Divider(color: c.divider, height: 1),
+              children[i],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1138,31 +1144,41 @@ class _LabelRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         children: [
-          PopupMenuButton<String>(
-            tooltip: tr('Colour'),
-            onSelected: (col) {
-              label.color = col;
-              store.changed();
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                enabled: false,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final col in projectColors)
-                      GestureDetector(
-                        onTap: () => Navigator.pop(context, col),
-                        child: Dot(hex(col), size: 22),
+          // HV-1: a round hover for the round dot.
+          Tooltip(
+            message: tr('Colour'),
+            child: Builder(
+              builder: (ctx) => InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () async {
+                  final col = await showMenuBelow<String>(ctx, [
+                    PopupMenuItem(
+                      enabled: false,
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final col in projectColors)
+                            GestureDetector(
+                              onTap: () => Navigator.of(
+                                ctx,
+                                rootNavigator: true,
+                              ).pop(col),
+                              child: Dot(hex(col), size: 22),
+                            ),
+                        ],
                       ),
-                  ],
+                    ),
+                  ]);
+                  if (col == null) return;
+                  label.color = col;
+                  store.changed();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Dot(hex(label.color), size: 12),
                 ),
               ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Dot(hex(label.color), size: 12),
             ),
           ),
           const SizedBox(width: 6),

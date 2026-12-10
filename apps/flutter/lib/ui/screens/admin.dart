@@ -84,32 +84,38 @@ class _Card extends StatelessWidget {
         border: Border.all(color: c.border),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 10, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title!,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+      // HV-1: a row's hover keeps to the card's rounded corners.
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(13),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 10, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title!,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  ?trailing,
-                ],
+                    ?trailing,
+                  ],
+                ),
               ),
-            ),
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, color: c.divider),
-            children[i],
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: c.divider),
+              children[i],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -697,10 +703,10 @@ class _UsersState extends State<_Users> {
                   'Admin rights for this account are set in the server configuration, so they cannot be changed here.',
                 ),
             ],
-            trailing: PopupMenuButton<String>(
+            trailing: MenuBtn<String>(
               key: ValueKey('admin-user-${u['id']}'),
               tooltip: tr('More'),
-              icon: const Icon(Icons.more_horiz),
+              icon: Icons.more_horiz,
               onSelected: (v) => _menu(u, v),
               itemBuilder: (_) => [
                 if (u['managed_by_env'] != true)

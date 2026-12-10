@@ -497,9 +497,10 @@ class _GroupCard extends StatelessWidget {
                 ),
               ),
             ),
-            PopupMenuButton<String>(
+            MenuBtn<String>(
               tooltip: tr('Actions for {{name}}', {'name': g.name}),
-              icon: Icon(Icons.more_vert, color: c.faint, size: 20),
+              icon: Icons.more_vert,
+              color: c.faint,
               onSelected: (v) async {
                 switch (v) {
                   case 'add':
@@ -737,9 +738,10 @@ class _HabitCardState extends State<_HabitCard> {
       ],
     );
 
-    final menu = PopupMenuButton<String>(
+    final menu = MenuBtn<String>(
       tooltip: tr('Actions for {{name}}', {'name': h.name}),
-      icon: Icon(Icons.more_vert, color: c.faint, size: 20),
+      icon: Icons.more_vert,
+      color: c.faint,
       onSelected: (v) async {
         switch (v) {
           case 'edit':
@@ -2124,7 +2126,11 @@ class HabitGroupDetailScreen extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(
+                          // HV-1: the hover keeps to the row's rounded left end.
                           child: InkWell(
+                            borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(9),
+                            ),
                             onTap: () => openHabit(context, m.habit),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
