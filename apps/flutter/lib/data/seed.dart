@@ -27,8 +27,8 @@ void seedDemo(AppStore s) {
   final errand = label('errand', '#f59e0b');
   final reading = label('reading', '#10b981');
 
-  final web = s.addProject('Website relaunch', color: '#6366f1')
-    ..isFavorite = true;
+  final web = s.addProject('Website relaunch', color: '#6366f1');
+  s.prefs.favorites['project:${web.id}'] = true;
   final home = s.addProject('Home', color: '#3b82f6');
   final books = s.addProject('Reading list', color: '#06b6d4');
 

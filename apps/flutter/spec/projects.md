@@ -18,7 +18,11 @@ Source: `screens/ProjectScreen.tsx`, `ProjectsScreen.tsx`, `BoardScreen.tsx`, `A
   columns; "Add section" at the end; each column ends in an add field.
 - **P-5** Header menu: Add section, Edit, Duplicate, Show completed, Archive, Delete.
 - **P-6** Projects screen lists active projects, then Archived (restore/delete) and Labels.
-- **P-7** Favourite projects show in the sidebar.
+- **P-7** Favourite projects show in the sidebar. A favourite is the user's own, not the
+  project's: it lives in the synced preference map `favorites` (`project:<id>` → on), as in the
+  original app, so starring a shared project never stars it for the other members. An older
+  project's `is_favorite` flag counts as a favourite until the map says otherwise; the app no
+  longer writes that flag. Test `favorites_test`.
 
 - **P-H-1** Below 640 px the project header keeps only the List/Board switch (icons ☰/▥ below
   400 px); favourite, Select and Group & sort move to the top of the ⋯ menu. There the ⋯ menu

@@ -81,7 +81,7 @@ void main() {
     await openFilters(tester, withFilters: true);
     await tester.tap(find.byTooltip('Favorite').first);
     await settle(tester);
-    expect(store.filters.first.isFavorite, isTrue);
+    expect(store.isFavoriteFilter(store.filters.first), isTrue);
     // The sidebar now lists only the favourite.
     expect(store.sidebarFilters.map((f) => f.name), ['Hot']);
   });

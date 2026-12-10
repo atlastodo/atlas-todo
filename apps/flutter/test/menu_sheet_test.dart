@@ -44,12 +44,12 @@ void main() {
     await tester.longPress(row);
     await settle(tester);
     expect(find.byKey(const ValueKey('menu-item-actions')), findsOneWidget);
-    final was = p.isFavorite;
+    final was = store.isFavoriteProject(p);
     await tester.tap(
       find.text(was ? 'Remove from favourites' : 'Add to favourites'),
     );
     await settle(tester);
-    expect(store.project(p.id)!.isFavorite, !was);
+    expect(store.isFavoriteProject(store.project(p.id)!), !was);
     expect(sheet, findsOneWidget); // the menu stays open
     await tester.pump(const Duration(seconds: 15));
   });

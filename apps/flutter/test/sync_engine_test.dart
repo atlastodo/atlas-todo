@@ -258,14 +258,13 @@ void main() async {
         a.addSection(p.id, 'Doing');
         final l = a.addLabel('urgent');
         a.addFilter('Urgent', '@urgent', '#ef4444');
-        a.filters.single.isFavorite = true;
         final h = a.addHabit('Read', '#22c55e');
         a.setCheckin(h, a.todayKey, CheckinState.done);
         await ea.sync();
         await eb.sync();
         expect(b.sections.single.name, 'Doing');
         expect(b.labels.single.id, l.id);
-        expect(b.filters.single.isFavorite, isTrue);
+        expect(b.filters.single.query, '@urgent');
         expect(b.habits.single.name, 'Read');
         expect(b.checkins.single.date, a.todayKey);
         expect(
@@ -325,7 +324,24 @@ void main() async {
       }
     });
 
-    test('SY-S-8:a purged delete never received is not left behind', () async {
+    test('P-7, SE-2: favourites and projects in the menu reach the other device, never written to the project', () async {
+      await eb.sync(); // the second device is in, as after its sign-in
+      final p = a.addProject('Shared');
+      await ea.sync();
+      final before = srv.log.length;
+      a.toggleFavoriteProject(p);
+      a.setPrefs((x) => x.projectPinned[p.id] = false);
+      await ea.sync();
+      expect(
+        srv.log.skip(before).where((w) => w['entity_id'] == p.id),
+        isEmpty,
+      );
+      await eb.sync();
+      expect(b.isFavoriteProject(b.project(p.id)!), isTrue);
+      expect(b.prefs.inMenu(p.id), isFalse);
+    });
+
+    test('SY-S-8: a purged delete never received is not left behind', () async {
       a.addTask(title: 'Gone');
       a.addTask(title: 'Stays');
       await ea.sync();
@@ -635,7 +651,7 @@ void main() async {
         'smart_dates_enabled': false,
         'language': '',
         'theme': 'dark',
-        'favorites': {'x': true},
+        'habits_scope': 'all',
       });
       expect(prefs, {'smart_dates': false, 'theme': 'dark'});
     });

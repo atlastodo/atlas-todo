@@ -98,9 +98,9 @@ class _MenuSheet extends StatelessWidget {
         .length;
 
     final favProjects = store.activeProjects
-        .where((p) => p.isFavorite)
+        .where(store.isFavoriteProject)
         .toList();
-    final favFilters = store.filters.where((f) => f.isFavorite).toList();
+    final favFilters = store.filters.where(store.isFavoriteFilter).toList();
 
     return ListView(
       key: const ValueKey('menu-sheet'),
@@ -381,9 +381,11 @@ void _projectActions(BuildContext context, Project p) {
       false,
     ),
     (
-      p.isFavorite ? Icons.star : Icons.star_border,
-      p.isFavorite ? tr('Remove from favourites') : tr('Add to favourites'),
-      () => store.updateProject(p, (x) => x.isFavorite = !x.isFavorite),
+      store.isFavoriteProject(p) ? Icons.star : Icons.star_border,
+      store.isFavoriteProject(p)
+          ? tr('Remove from favourites')
+          : tr('Add to favourites'),
+      () => store.toggleFavoriteProject(p),
       false,
     ),
     (
@@ -427,9 +429,11 @@ void _filterActions(BuildContext context, SavedFilter f) {
       false,
     ),
     (
-      f.isFavorite ? Icons.star : Icons.star_border,
-      f.isFavorite ? tr('Remove from favourites') : tr('Add to favourites'),
-      () => store.updateFilter(f, (x) => x.isFavorite = !x.isFavorite),
+      store.isFavoriteFilter(f) ? Icons.star : Icons.star_border,
+      store.isFavoriteFilter(f)
+          ? tr('Remove from favourites')
+          : tr('Add to favourites'),
+      () => store.toggleFavoriteFilter(f),
       false,
     ),
     (

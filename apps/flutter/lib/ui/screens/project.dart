@@ -63,7 +63,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
         case 'select':
           sel?.start();
         case 'favorite':
-          store.updateProject(p, (x) => x.isFavorite = !x.isFavorite);
+          store.toggleFavoriteProject(p);
         case 'options':
           await showViewOptionsSheet(context, key, allowGroup: false);
         case 'section':
@@ -124,8 +124,10 @@ class _ProjectScreenState extends State<ProjectScreen> {
       if (compact) ...[
         (
           'favorite',
-          p.isFavorite ? Icons.star : Icons.star_border,
-          p.isFavorite ? tr('Remove from favourites') : tr('Add to favourites'),
+          store.isFavoriteProject(p) ? Icons.star : Icons.star_border,
+          store.isFavoriteProject(p)
+              ? tr('Remove from favourites')
+              : tr('Add to favourites'),
           null,
         ),
         if (sel != null && open.isNotEmpty && !sel.active)
@@ -169,13 +171,12 @@ class _ProjectScreenState extends State<ProjectScreen> {
           ),
         if (!compact)
           IconBtn(
-            icon: p.isFavorite ? Icons.star : Icons.star_border,
-            color: p.isFavorite ? const Color(0xFFF59E0B) : null,
-            tooltip: p.isFavorite
+            icon: store.isFavoriteProject(p) ? Icons.star : Icons.star_border,
+            color: store.isFavoriteProject(p) ? const Color(0xFFF59E0B) : null,
+            tooltip: store.isFavoriteProject(p)
                 ? tr('Remove from favourites')
                 : tr('Add to favourites'),
-            onTap: () =>
-                store.updateProject(p, (x) => x.isFavorite = !x.isFavorite),
+            onTap: () => store.toggleFavoriteProject(p),
           ),
         if (!compact && p.view == ProjectView.list)
           ViewOptionsButton(viewKey: key, allowGroup: false),
@@ -1212,7 +1213,7 @@ class ProjectsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (p.isFavorite)
+                if (store.isFavoriteProject(p))
                   const Padding(
                     padding: EdgeInsets.only(right: 10),
                     child: Icon(Icons.star, size: 16, color: Color(0xFFF59E0B)),

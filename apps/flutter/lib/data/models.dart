@@ -144,7 +144,7 @@ class Project {
     required this.id,
     required this.name,
     required this.color,
-    this.isFavorite = false,
+    this.oldFavorite = false,
     this.view = ProjectView.list,
     this.sortOrder = 0,
     this.archivedAt,
@@ -165,7 +165,10 @@ class Project {
 
   /// One of `ui/icons.dart`'s names (IC-1); unknown names show as `hash`.
   String icon;
-  bool isFavorite;
+
+  /// P-7: the project's older `is_favorite` flag, kept as it came and never written: favourites
+  /// are the user's own (`AppStore.isFavoriteProject`).
+  final bool oldFavorite;
   ProjectView view;
   double sortOrder;
   int? archivedAt;
@@ -174,7 +177,7 @@ class Project {
     'id': id,
     'name': name,
     'color': color,
-    'is_favorite': isFavorite,
+    'is_favorite': oldFavorite,
     'default_view': view.name,
     'sort_order': sortOrder,
     'archived_at': archivedAt,
@@ -187,7 +190,7 @@ class Project {
     id: j['id'] as String,
     name: j['name'] as String? ?? '',
     color: j['color'] as String? ?? '#6366f1',
-    isFavorite: j['is_favorite'] as bool? ?? false,
+    oldFavorite: j['is_favorite'] as bool? ?? false,
     view: j['default_view'] == 'board' ? ProjectView.board : ProjectView.list,
     sortOrder: (j['sort_order'] as num?)?.toDouble() ?? 0,
     archivedAt: (j['archived_at'] as num?)?.toInt(),
@@ -253,7 +256,7 @@ class SavedFilter {
     required this.name,
     required this.query,
     required this.color,
-    this.isFavorite = false,
+    this.oldFavorite = false,
     this.icon = '',
   });
   final String id;
@@ -264,15 +267,16 @@ class SavedFilter {
   /// IC-1; '' is the default filter icon.
   String icon;
 
-  /// Favourites are the ones the sidebar lists (spec F-5).
-  bool isFavorite;
+  /// F-5: the filter's older favourite flag (`pinned` on the wire), kept as it came and never
+  /// written: favourites are the user's own (`AppStore.isFavoriteFilter`).
+  final bool oldFavorite;
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'query': query,
     'color': color,
-    'is_favorite': isFavorite,
+    'is_favorite': oldFavorite,
     'icon': icon,
   };
   factory SavedFilter.fromJson(Map<String, dynamic> j) => SavedFilter(
@@ -280,7 +284,7 @@ class SavedFilter {
     name: j['name'] as String? ?? '',
     query: j['query'] as String? ?? '',
     color: j['color'] as String? ?? '#6366f1',
-    isFavorite: j['is_favorite'] as bool? ?? false,
+    oldFavorite: j['is_favorite'] as bool? ?? false,
     icon: j['icon'] as String? ?? '',
   );
 }

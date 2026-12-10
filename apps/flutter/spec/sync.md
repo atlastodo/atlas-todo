@@ -194,7 +194,7 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7
 ## Mapping (SY-M)
 
 - **SY-M-1** The port's models are written as atlas-todo's entities with its field names: `project`,
-  `section`, `task`, `label`, `saved_filter` (`pinned` is the port's favourite), `habit`,
+  `section`, `task`, `label`, `saved_filter`, `habit`,
   `habit_checkin` (one per habit and day, its id derived from both as todo-core does).
 - **SY-M-2** Every kind round-trips between two devices.
 - **SY-M-3** What the port cannot show is left alone: trashed projects, sections, labels, filters
@@ -205,7 +205,7 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7
   atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`, …): the
   theme, accent, week start, formats, region and language (an empty one keeps the device's),
   default view, features on or off, time zones, focus timings, swipe actions and which projects
-  show done tasks, activity retention (AC-4), projects in the menu (SE-2). Device-local settings (last view, sidebar, hidden navigation) stay here. Each
+  show done tasks, activity retention (AC-4), projects in the menu (SE-2), favourites (P-7). Device-local settings (last view, sidebar, hidden navigation) stay here. Each
   setting is its own field, so different settings changed on two devices both survive; a synced
   language change loads its strings.
 

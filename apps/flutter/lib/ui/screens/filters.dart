@@ -142,12 +142,15 @@ class _FilterRow extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               IconBtn(
-                icon: f.isFavorite ? Icons.star : Icons.star_border,
-                color: f.isFavorite ? const Color(0xFFF59E0B) : c.faint,
+                icon: store.isFavoriteFilter(f)
+                    ? Icons.star
+                    : Icons.star_border,
+                color: store.isFavoriteFilter(f)
+                    ? const Color(0xFFF59E0B)
+                    : c.faint,
                 size: 20,
                 tooltip: tr('Favorite'),
-                onTap: () =>
-                    store.updateFilter(f, (x) => x.isFavorite = !x.isFavorite),
+                onTap: () => store.toggleFavoriteFilter(f),
               ),
               IconBtn(
                 icon: Icons.edit_outlined,

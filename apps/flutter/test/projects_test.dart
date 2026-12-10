@@ -129,12 +129,12 @@ void main() {
       expect(find.text('☰'), findsOneWidget); // icons only below 400 px
       await tester.tap(find.byTooltip('Project actions'));
       await settle(tester);
-      final wasFavorite = web.isFavorite;
+      final wasFavorite = store.isFavoriteProject(web);
       await tester.tap(
         find.text(wasFavorite ? 'Remove from favourites' : 'Add to favourites'),
       );
       await settle(tester);
-      expect(store.project(web.id)!.isFavorite, !wasFavorite);
+      expect(store.isFavoriteProject(store.project(web.id)!), !wasFavorite);
       await tester.tap(find.byTooltip('Project actions'));
       await settle(tester);
       await tester.tap(find.text('Group & sort…'));

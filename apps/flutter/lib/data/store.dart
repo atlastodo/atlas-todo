@@ -139,6 +139,10 @@ class Preferences {
   /// other one shows. Synced as `project_pinned`.
   Map<String, bool> projectPinned = {};
   bool inMenu(String projectId) => projectPinned[projectId] != false;
+
+  /// P-7, F-5: the user's own favourites (`project:<id>`, `filter:<id>` → on), synced as
+  /// `favorites`, the original app's map.
+  Map<String, bool> favorites = {};
   String lastSeenTimezone = '';
 
   /// FO-*: the focus timer, its phase lengths (minutes) and long-break cadence.
@@ -194,9 +198,11 @@ class Preferences {
     'reminders_enabled': remindersEnabled,
     'onboarding_completed': onboardingCompleted,
     'timezone': timezone,
-    'project_show_done': projectShowDone,
-    'folder_collapsed': folderCollapsed,
-    'project_pinned': projectPinned,
+    // Copies: the sync engine keeps what it is given, and these maps change in place.
+    'project_show_done': {...projectShowDone},
+    'folder_collapsed': {...folderCollapsed},
+    'project_pinned': {...projectPinned},
+    'favorites': {...favorites},
     'last_seen_timezone': lastSeenTimezone,
     'focus_enabled': focusEnabled,
     'focus_sound_enabled': focusSound,
@@ -258,6 +264,11 @@ class Preferences {
     };
     projectPinned = {
       for (final e in ((j['project_pinned'] as Map?) ?? const {}).entries)
+        if (e.key is String && e.value is bool)
+          e.key as String: e.value as bool,
+    };
+    favorites = {
+      for (final e in ((j['favorites'] as Map?) ?? const {}).entries)
         if (e.key is String && e.value is bool)
           e.key as String: e.value as bool,
     };
@@ -936,6 +947,25 @@ class AppStore extends ChangeNotifier {
 
   /// PF-2: the folders and projects in sight as an indented tree; a collapsed folder's subtree is left out
   /// unless [expandAll].
+  /// P-7: whether [p] is one of the user's favourites; an older project's own flag counts until
+  /// the user's map says otherwise.
+  bool isFavoriteProject(Project p) =>
+      prefs.favorites['project:${p.id}'] ?? p.oldFavorite;
+
+  /// F-5: as [isFavoriteProject], for a saved filter.
+  bool isFavoriteFilter(SavedFilter f) =>
+      prefs.favorites['filter:${f.id}'] ?? f.oldFavorite;
+
+  void toggleFavoriteProject(Project p) {
+    final on = !isFavoriteProject(p);
+    setPrefs((x) => x.favorites['project:${p.id}'] = on);
+  }
+
+  void toggleFavoriteFilter(SavedFilter f) {
+    final on = !isFavoriteFilter(f);
+    setPrefs((x) => x.favorites['filter:${f.id}'] = on);
+  }
+
   /// SE-2: [projectRows] without what the user switched off for the sidebar and phone menu (a
   /// folder with everything inside it).
   List<FlatProjectRow> menuProjectRows() {
@@ -971,7 +1001,7 @@ class AppStore extends ChangeNotifier {
     p.name,
   ].join(' / ');
   List<Project> get favoriteProjects =>
-      activeProjects.where((p) => p.isFavorite).toList();
+      activeProjects.where(isFavoriteProject).toList();
 
   /// A project's sections, archived ones left out.
   List<Section> sectionsOf(String projectId) =>
@@ -1941,7 +1971,7 @@ class AppStore extends ChangeNotifier {
 
   /// The filters the sidebar lists: the favourites, or every filter when none is one.
   List<SavedFilter> get sidebarFilters {
-    final favs = filters.where((f) => f.isFavorite).toList();
+    final favs = filters.where(isFavoriteFilter).toList();
     return favs.isEmpty ? filters : favs;
   }
 

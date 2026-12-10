@@ -12,7 +12,8 @@ Flutter: `lib/core/filter_query.dart` (vectors), `lib/ui/screens/filters.dart`.
 - **F-7** The query sits in an editable field at the top of the filter's page: a query that parses
   saves itself after a pause (or on Enter); one that does not shows its error and is not saved
   (`filter_inline_test`). Filters wear icons (IC-1, spec/projects.md).
-- **F-5** Saved filters show in the sidebar.
+- **F-5** Saved filters show in the sidebar. Favourite filters are kept like favourite projects
+  (P-7): `filter:<id>` in the `favorites` map, an older filter's flag counting until then.
 
 Checklist: ✅ F-7 · ✅ F-1…F-5 (tests: test/filters_screen_test.dart, ported from FilterScreen.test.tsx and
 FiltersScreen.test.tsx; the sidebar lists favourite filters, or all when none is a favourite)
