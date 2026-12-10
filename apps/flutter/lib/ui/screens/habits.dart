@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/calendar.dart';
+import '../../core/collate.dart';
 import '../../core/format.dart';
 import '../../core/habit_groups.dart';
 import '../../core/habits.dart';
@@ -1925,7 +1926,9 @@ class HabitGroupDetailScreen extends StatelessWidget {
             ),
         ]..sort((a, b) {
           final r = a.rate.compareTo(b.rate);
-          return r != 0 ? r : a.habit.name.compareTo(b.habit.name);
+          return r != 0
+              ? r
+              : compareText(a.habit.name, b.habit.name, Strings.language);
         });
     String days(int n) => trn('{{count}} day', '{{count}} days', n);
 

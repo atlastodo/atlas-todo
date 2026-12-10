@@ -141,6 +141,14 @@ screens show the section list beside the section; phones push a page per section
     letter ("Onsdag, 9 december"); a month on its own as a heading is capitalised ("December 2026").
     After a day the month takes the form the language uses there (Polish "9 grudnia"; on its own,
     "Grudzień"). Test `i18n_test`.
+- **L10N-4** Sorting by name and searching follow the app language's alphabet (core
+  `collate.dart`). Accents and ligatures fold onto their base letters (é → e, ç → c, ß → ss,
+  æ → ae, ø → o), so "Éclair" sorts among the E's and "cafe" finds "Café", except for letters the
+  language counts as its own: Danish æ, ø, å (ä as æ, ö as ø), after z; Spanish ñ after n; Polish
+  ą ć ę ł ń ó ś ź ż, each after its base letter. Those sort in their place and only match
+  themselves (in Danish "o" does not find "ø"). Upper and lower case are equal; a tie puts the
+  plain letter first. Sort by name in lists, projects, habits and the focus task picker use it.
+  Test `collate_test`.
 - **L10N-3** Every string the app passes to the catalogs has a translation in every language, and
   each translation keeps its English text's placeholders. Test `i18n_test` (it reads every
   `tr`/`trn` literal in `lib/`, so a new string without translations fails it).

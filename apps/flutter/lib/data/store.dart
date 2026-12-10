@@ -24,6 +24,8 @@ import '../core/task_tree.dart';
 import '../core/zoned_time.dart';
 import '../core/iana_zone.dart';
 import '../core/activity.dart';
+import '../core/collate.dart';
+import '../core/fuzzy.dart' show substringScore;
 import 'models.dart';
 import 'seed.dart';
 import '../core/haptics.dart';
@@ -1218,17 +1220,31 @@ class AppStore extends ChangeNotifier {
       )
       .toList();
 
+  /// PA-4: tasks whose title or notes hold [q], in the app language's alphabet (L10N-4): open
+  /// ones first, title matches before notes-only ones, then the better match; else list order.
   List<Task> search(String q) {
-    final needle = q.trim().toLowerCase();
+    final lang = Strings.language;
+    final needle = searchFold(q.trim(), lang);
     if (needle.isEmpty) return [];
-    return liveTasks
-        .where(
-          (t) =>
-              t.title.toLowerCase().contains(needle) ||
-              t.notes.toLowerCase().contains(needle),
-        )
-        .toList()
-      ..sort((a, b) => (a.isCompleted ? 1 : 0) - (b.isCompleted ? 1 : 0));
+    final hits = <(Task, int, double)>[];
+    var i = 0;
+    for (final t in liveTasks) {
+      final title = substringScore(searchFold(t.title, lang), needle);
+      final notes = title == null
+          ? substringScore(searchFold(t.notes, lang), needle)
+          : null;
+      // As todo-core's searchTasks: any title match ranks above any notes-only one.
+      final score = title != null ? title + 1000 : notes;
+      if (score != null) hits.add((t, i, score));
+      i++;
+    }
+    hits.sort((a, b) {
+      final done = (a.$1.isCompleted ? 1 : 0) - (b.$1.isCompleted ? 1 : 0);
+      if (done != 0) return done;
+      final c = b.$3.compareTo(a.$3);
+      return c != 0 ? c : a.$2.compareTo(b.$2);
+    });
+    return [for (final h in hits) h.$1];
   }
 
   // ─── Task rules ───────────────────────────────────────────────────────────

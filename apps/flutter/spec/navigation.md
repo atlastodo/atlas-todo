@@ -32,6 +32,12 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
     letters in order, contiguous and early runs first. Each command also answers to keywords
     ("go to view", "preferences" for Settings, a filter's query); a keyword-only match ranks a little
     lower.
+  - **PA-4** Task search (the Search view and sheet, and the palette's tasks) matches the words
+    anywhere in a task's title or notes, in the app language's alphabet (L10N-4), open and
+    completed. Open tasks come first, then completed ones; within each, title matches before
+    notes-only ones, then by match quality, as todo-core's `searchTasks`: a match at the start of
+    the text or of a word, and a whole word, rank higher, then earlier ones. Equal matches keep the
+    list's order. Test `search_test`.
   - **PA-3** Habits and routines are targets (while habits are on) and open their page; a habit's hint
     names its routine. Tests: `fuzzy_test`, `palette_test`.
 - **N-5** Shortcuts (not while typing): `/` search, `?` shortcuts help, `h` habits (a dialog, H-12), `q`/`a` quick add,

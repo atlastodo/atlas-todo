@@ -52,3 +52,27 @@ List<T> filterActions<T>(
   });
   return [for (final s in scored) s.$1];
 }
+
+/// PA-4: how well [needle] matches [text] as a run of letters (both folded alike, L10N-4), or null
+/// when it is not in it: [scoreMatch], raised for a match at the start of the text or of a word,
+/// and for a whole word.
+double? substringScore(String text, String needle) {
+  if (needle.isEmpty || !text.contains(needle)) return null;
+  bool letter(int i) =>
+      i >= 0 &&
+      i < text.length &&
+      RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text[i]);
+  var bonus = 0.0;
+  for (
+    var at = text.indexOf(needle);
+    at >= 0;
+    at = text.indexOf(needle, at + 1)
+  ) {
+    var b = 0.0;
+    if (at == 0) b += 3;
+    if (!letter(at - 1)) b += 2;
+    if (!letter(at - 1) && !letter(at + needle.length)) b += 2;
+    if (b > bonus) bonus = b;
+  }
+  return (scoreMatch(text, needle) ?? 0) + bonus;
+}

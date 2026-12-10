@@ -1,6 +1,7 @@
 // Grouping and sorting for task-list views, after packages/todo-core/src/grouping.ts
 // (Atlas Todo, AGPL-3.0-only). The engine returns stable keys; the view maps a key to a title.
 
+import 'collate.dart';
 import 'strings.dart';
 import '../data/models.dart';
 import '../data/store.dart';
@@ -39,7 +40,8 @@ int Function(Task, Task) taskComparator(SortBy sortBy) => switch (sortBy) {
     return c != 0 ? c : _byManual(a, b);
   },
   SortBy.alpha => (a, b) {
-    final c = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    // L10N-4: the app language's alphabet.
+    final c = compareText(a.title, b.title, Strings.language);
     return c != 0 ? c : _byManual(a, b);
   },
   SortBy.created => (a, b) {

@@ -3,6 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/collate.dart';
 import '../../core/pomodoro.dart';
 import '../../core/zoned_time.dart';
 import '../../data/store.dart';
@@ -65,7 +66,7 @@ class _FocusScreenState extends State<FocusScreen> {
             .where((s) => s.endedAt >= todayStart)
             .toList();
         final open = store.liveTasks.where((t) => !t.isCompleted).toList()
-          ..sort((a, b) => a.title.compareTo(b.title));
+          ..sort((a, b) => compareText(a.title, b.title, Strings.language));
 
         Widget button(
           String label,

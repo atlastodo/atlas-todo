@@ -3,6 +3,8 @@
 // roots; cycles (possible in synced data) are guarded on every walk.
 
 import '../data/models.dart';
+import 'collate.dart';
+import 'strings.dart';
 
 class ProjectTreeNode {
   ProjectTreeNode(this.project, this.depth);
@@ -21,7 +23,7 @@ class FlatProjectRow {
 
 int _bySortOrder(Project a, Project b) => a.sortOrder != b.sortOrder
     ? a.sortOrder.compareTo(b.sortOrder)
-    : a.name.compareTo(b.name);
+    : compareText(a.name, b.name, Strings.language); // L10N-4
 
 List<ProjectTreeNode> buildProjectTree(List<Project> projects) {
   final present = {for (final p in projects) p.id};
