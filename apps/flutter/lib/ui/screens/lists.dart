@@ -930,18 +930,23 @@ class ArchiveScreen extends StatelessWidget {
 
 class TrashScreen extends StatelessWidget {
   const TrashScreen({super.key});
+
+  static String _kind(TrashKind k) => switch (k) {
+    TrashKind.task => tr('Task'),
+    TrashKind.project => tr('Project'),
+    TrashKind.folder => tr('Folder'),
+    TrashKind.section => tr('Section'),
+    TrashKind.label => tr('Label'),
+    TrashKind.filter => tr('Filter'),
+    TrashKind.habit => tr('Habit'),
+  };
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final c = context.c;
-    // A subtask deleted along with its parent is restored with it, so only the top of each deletion is listed.
-    final trash = store.trash
-        .where(
-          (t) =>
-              t.parentId == null ||
-              store.task(t.parentId!)?.deletedAt != t.deletedAt,
-        )
-        .toList();
+    // L-6: the top of each deletion; what went with it comes back with it.
+    final trash = store.trashItems;
     return ListPage(
       title: tr('Recently deleted'),
       actions: [
@@ -951,13 +956,13 @@ class TrashScreen extends StatelessWidget {
             onPressed: () async {
               if (await confirm(
                 context,
-                title: tr('Empty the trash?'),
+                title: tr('Empty trash?'),
                 message: trn(
-                  'The {{count}} deleted task is removed for good.',
-                  'The {{count}} deleted tasks are removed for good.',
+                  'Permanently delete {{count}} item in trash? This action cannot be undone.',
+                  'Permanently delete all {{count}} items in trash? This action cannot be undone.',
                   trash.length,
                 ),
-                action: tr('Empty'),
+                action: tr('Delete all'),
               )) {
                 store.emptyTrash();
               }
@@ -968,14 +973,17 @@ class TrashScreen extends StatelessWidget {
       body: trash.isEmpty
           ? EmptyState(
               icon: Icons.delete_outline,
-              title: tr('Nothing deleted'),
-              message: tr('Deleted tasks stay here until you empty the trash.'),
+              title: tr('Recently deleted is empty'),
+              message: tr(
+                'Deleted items stay here for 30 days so you can restore them, then they are removed for good.',
+              ),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final t in trash)
+                for (final item in trash)
                   Container(
+                    key: ValueKey('trash-${item.id}'),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
                       vertical: 10,
@@ -992,11 +1000,26 @@ class TrashScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                t.title,
+                                item.name,
                                 style: TextStyle(fontSize: 15, color: c.muted),
                               ),
                               Text(
-                                '${tr('Deleted {{date}}', {'date': formatDueRelative(t.deletedAt!, store.now)})} · ${store.breadcrumb(t)}',
+                                [
+                                  _kind(item.kind),
+                                  tr('Deleted {{date}}', {
+                                    'date': formatDueRelative(
+                                      item.deletedAt,
+                                      store.now,
+                                    ),
+                                  }),
+                                  trn(
+                                    '{{count}} day left',
+                                    '{{count}} days left',
+                                    store.trashDaysLeft(item.deletedAt),
+                                  ),
+                                  if (item.kind == TrashKind.task)
+                                    store.breadcrumb(store.task(item.id)!),
+                                ].join(' · '),
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: c.faint,
@@ -1006,14 +1029,15 @@ class TrashScreen extends StatelessWidget {
                           ),
                         ),
                         TextButton(
-                          onPressed: () => store.restoreFromTrash(t),
+                          onPressed: () =>
+                              store.restoreItem(item.kind, item.id),
                           child: Text(tr('Restore')),
                         ),
                         IconBtn(
                           icon: Icons.delete_forever_outlined,
-                          tooltip: tr('Delete for good'),
+                          tooltip: tr('Delete permanently'),
                           color: c.danger,
-                          onTap: () => store.purge(t),
+                          onTap: () => store.purgeItem(item.kind, item.id),
                         ),
                       ],
                     ),

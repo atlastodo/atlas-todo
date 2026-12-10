@@ -197,8 +197,8 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7
   `section`, `task`, `label`, `saved_filter`, `habit`,
   `habit_checkin` (one per habit and day, its id derived from both as todo-core does).
 - **SY-M-2** Every kind round-trips between two devices.
-- **SY-M-3** What the port cannot show is left alone: trashed projects, sections, labels, filters
-  and habits, and fields it has no model for (units, …). Folders are projects (PF-1) and sync both
+- **SY-M-3** What the port cannot show is left alone: fields it has no model for (units, …).
+  Trashed projects, sections, labels, filters and habits are in its trash (L-6). Folders are projects (PF-1) and sync both
   ways.
 - **SY-M-4** Reminders and attachments sync too (attachments once released, AT-2).
 - **SY-M-6** Preferences sync as the one `preference` entity (todo-core's `PREFERENCES_ID`), with

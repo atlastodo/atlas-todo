@@ -297,6 +297,11 @@ class Preferences {
   }
 }
 
+/// L-6: what Recently deleted lists.
+enum TrashKind { task, project, folder, section, label, filter, habit }
+
+typedef TrashItem = ({TrashKind kind, String id, String name, int deletedAt});
+
 class AppStore extends ChangeNotifier {
   AppStore(this.lexicons);
 
@@ -305,11 +310,44 @@ class AppStore extends ChangeNotifier {
   final QuickAddLexicons lexicons;
   final prefs = Preferences();
   List<Task> tasks = [];
+
+  /// What is in sight: trashed projects, sections, labels, filters and habits, and what goes with
+  /// them (L-6), are kept apart in the bin lists below and written back with these.
   List<Project> projects = [];
   List<Section> sections = [];
   List<Label> labels = [];
   List<SavedFilter> filters = [];
   List<Habit> habits = [];
+
+  // L-6: the trashed, and what is out of sight with them (a project in a trashed folder, the
+  // sections of a trashed project, the members of a trashed routine).
+  List<Project> _binProjects = [];
+  List<Section> _binSections = [];
+  List<Label> _binLabels = [];
+  List<SavedFilter> _binFilters = [];
+  List<Habit> _binHabits = [];
+  Set<String> _goneProjects = {};
+  Set<String> _goneSections = {};
+
+  /// Each kind's order as last sorted, so an item back from the trash returns to its place.
+  final Map<String, Map<String, int>> _binOrder = {};
+
+  /// [shown] and [bin] together, in the order they had at the last sort (new ones last).
+  List<T> _together<T>(
+    String kind,
+    List<T> shown,
+    List<T> bin,
+    String Function(T) id,
+  ) {
+    final all = [...shown, ...bin];
+    final order = _binOrder[kind] ?? const {};
+    final at = {for (var i = 0; i < all.length; i++) id(all[i]): i};
+    int rank(T x) => order[id(x)] ?? (order.length + at[id(x)]!);
+    all.sort((a, b) => rank(a).compareTo(rank(b)));
+    _binOrder[kind] = {for (var i = 0; i < all.length; i++) id(all[i]): i};
+    return all;
+  }
+
   List<HabitCheckin> checkins = [];
   List<FocusSession> focusSessions = [];
 
@@ -403,6 +441,13 @@ class AppStore extends ChangeNotifier {
     labels = list('labels').map(Label.fromJson).toList();
     filters = list('filters').map(SavedFilter.fromJson).toList();
     habits = list('habits').map(Habit.fromJson).toList();
+    _binProjects = [];
+    _binSections = [];
+    _binLabels = [];
+    _binFilters = [];
+    _binHabits = [];
+    _binOrder.clear();
+    _sortBin();
     checkins = list('checkins').map(HabitCheckin.fromJson).toList();
     focusSessions = list('focus_sessions').map(FocusSession.fromJson).toList();
     activities = [for (final a in list('activities')) ?Activity.fromJson(a)];
@@ -443,11 +488,11 @@ class AppStore extends ChangeNotifier {
   Map<String, dynamic> dataJson() => {
     'version': 1,
     'tasks': tasks.map((e) => e.toJson()).toList(),
-    'projects': projects.map((e) => e.toJson()).toList(),
-    'sections': sections.map((e) => e.toJson()).toList(),
-    'labels': labels.map((e) => e.toJson()).toList(),
-    'filters': filters.map((e) => e.toJson()).toList(),
-    'habits': habits.map((e) => e.toJson()).toList(),
+    'projects': [...projects, ..._binProjects].map((e) => e.toJson()).toList(),
+    'sections': [...sections, ..._binSections].map((e) => e.toJson()).toList(),
+    'labels': [...labels, ..._binLabels].map((e) => e.toJson()).toList(),
+    'filters': [...filters, ..._binFilters].map((e) => e.toJson()).toList(),
+    'habits': [...habits, ..._binHabits].map((e) => e.toJson()).toList(),
     'checkins': checkins.map((e) => e.toJson()).toList(),
     'focus_sessions': focusSessions.map((e) => e.toJson()).toList(),
     'activities': activities.map((e) => e.toJson()).toList(),
@@ -570,8 +615,12 @@ class AppStore extends ChangeNotifier {
 
   void _snapActivity() {
     _snapTasks = {for (final t in tasks) t.id: t.toJson()};
-    _snapProjects = {for (final p in projects) p.id: p.toJson()};
-    _snapSections = {for (final x in sections) x.id: x.toJson()};
+    _snapProjects = {
+      for (final p in [...projects, ..._binProjects]) p.id: p.toJson(),
+    };
+    _snapSections = {
+      for (final x in [...sections, ..._binSections]) x.id: x.toJson(),
+    };
   }
 
   /// Records what changed since the last change as activity entries (taskOps' writeActivity
@@ -669,9 +718,17 @@ class AppStore extends ChangeNotifier {
         );
       }
     }
-    for (final p in projects) {
+    for (final p in [...projects, ..._binProjects]) {
       final was = _snapProjects[p.id];
       if (was == null) continue;
+      // L-6: into or out of the trash; removing for good records nothing.
+      if ((was['deleted_at'] == null) != (p.deletedAt == null)) {
+        put(
+          p.deletedAt == null ? 'project_restored' : 'project_deleted',
+          projectId: p.id,
+          to: p.name,
+        );
+      }
       if (was['name'] != p.name) {
         put(
           'project_renamed',
@@ -691,14 +748,17 @@ class AppStore extends ChangeNotifier {
             : put('project_archived', projectId: p.id, to: p.name);
       }
     }
-    for (final e in _snapProjects.entries) {
-      if (!projects.any((p) => p.id == e.key)) {
-        put('project_deleted', projectId: e.key, to: '${e.value['name']}');
-      }
-    }
-    for (final x in sections) {
+    for (final x in [...sections, ..._binSections]) {
       final was = _snapSections[x.id];
       if (was == null) continue;
+      if ((was['deleted_at'] == null) != (x.deletedAt == null)) {
+        put(
+          x.deletedAt == null ? 'section_restored' : 'section_deleted',
+          projectId: x.projectId,
+          sectionId: x.id,
+          to: x.name,
+        );
+      }
       if (was['name'] != x.name) {
         put(
           'section_renamed',
@@ -723,17 +783,6 @@ class AppStore extends ChangeNotifier {
                 sectionId: x.id,
                 to: x.name,
               );
-      }
-    }
-    for (final e in _snapSections.entries) {
-      if (!sections.any((x) => x.id == e.key) &&
-          projects.any((p) => p.id == e.value['project_id'])) {
-        put(
-          'section_deleted',
-          projectId: e.value['project_id'] as String?,
-          sectionId: e.key,
-          to: '${e.value['name']}',
-        );
       }
     }
     _snapActivity();
@@ -1022,6 +1071,8 @@ class AppStore extends ChangeNotifier {
           t.deletedAt == null &&
           t.archivedAt == null &&
           !archived.contains(t.projectId) &&
+          !_goneProjects.contains(t.projectId) &&
+          !_goneSections.contains(t.sectionId) &&
           (t.sectionId == null || !archivedSections.contains(t.sectionId)),
     );
   }
@@ -1746,10 +1797,22 @@ class AppStore extends ChangeNotifier {
   }
 
   void purge(Task t) {
-    tasks.removeWhere(
-      (x) => x.id == t.id || (x.deletedAt != null && _isDescendant(x, t.id)),
-    );
+    _purgeTasks({
+      t.id,
+      for (final x in tasks)
+        if (x.deletedAt != null && _isDescendant(x, t.id)) x.id,
+    });
     changed();
+  }
+
+  /// L-6: removes tasks for good, with what hangs off them.
+  void _purgeTasks(Set<String> ids) {
+    if (ids.isEmpty) return;
+    tasks.removeWhere((x) => ids.contains(x.id));
+    reminders.removeWhere((x) => ids.contains(x.taskId));
+    comments.removeWhere((x) => ids.contains(x.taskId));
+    attachments.removeWhere((x) => ids.contains(x.taskId));
+    activities.removeWhere((x) => ids.contains(x.taskId));
   }
 
   /// AC-4: deletes [actor]'s activity entries older than [days] days (others' are theirs);
@@ -1764,9 +1827,270 @@ class AppStore extends ChangeNotifier {
     return gone;
   }
 
-  void emptyTrash() {
-    tasks.removeWhere((t) => t.deletedAt != null);
+  // ─── Trash (L-6) ─────────────────────────────────────────────────────────
+
+  static const trashRetention = Duration(days: 30);
+
+  /// Splits what is in sight from the trashed and what goes with them, in place.
+  void _sortBin() {
+    final allP = _together('p', projects, _binProjects, (x) => x.id);
+    final gone = <String>{};
+    for (final p in allP) {
+      if (p.deletedAt != null) {
+        gone
+          ..add(p.id)
+          ..addAll(projectDescendantIds(allP, p.id));
+      }
+    }
+    projects = [
+      for (final p in allP)
+        if (!gone.contains(p.id)) p,
+    ];
+    _binProjects = [
+      for (final p in allP)
+        if (gone.contains(p.id)) p,
+    ];
+    _goneProjects = gone;
+
+    final allS = _together('s', sections, _binSections, (x) => x.id);
+    bool sGone(Section x) => x.deletedAt != null || gone.contains(x.projectId);
+    sections = [
+      for (final x in allS)
+        if (!sGone(x)) x,
+    ];
+    _binSections = [
+      for (final x in allS)
+        if (sGone(x)) x,
+    ];
+    _goneSections = {for (final x in _binSections) x.id};
+
+    final allL = _together('l', labels, _binLabels, (x) => x.id);
+    labels = [
+      for (final x in allL)
+        if (x.deletedAt == null) x,
+    ];
+    _binLabels = [
+      for (final x in allL)
+        if (x.deletedAt != null) x,
+    ];
+
+    final allF = _together('f', filters, _binFilters, (x) => x.id);
+    filters = [
+      for (final x in allF)
+        if (x.deletedAt == null) x,
+    ];
+    _binFilters = [
+      for (final x in allF)
+        if (x.deletedAt != null) x,
+    ];
+
+    final allH = _together('h', habits, _binHabits, (x) => x.id);
+    final trashedH = {
+      for (final h in allH)
+        if (h.deletedAt != null) h.id,
+    };
+    bool hGone(Habit h) => h.deletedAt != null || trashedH.contains(h.parentId);
+    habits = [
+      for (final h in allH)
+        if (!hGone(h)) h,
+    ];
+    _binHabits = [
+      for (final h in allH)
+        if (hGone(h)) h,
+    ];
+  }
+
+  /// Whole days until [deletedAt]'s item is removed for good (a part day counts; never below 0).
+  int trashDaysLeft(int deletedAt) => max(
+    0,
+    ((deletedAt + trashRetention.inMilliseconds - now) /
+            Duration.millisecondsPerDay)
+        .ceil(),
+  );
+
+  /// What Recently deleted lists: the top of each deletion, newest first. A task inside a trashed
+  /// project or section comes back with it, so only that is listed.
+  List<TrashItem> get trashItems {
+    final items = <TrashItem>[
+      for (final t in tasks)
+        if (t.deletedAt != null &&
+            (t.parentId == null ||
+                task(t.parentId!)?.deletedAt != t.deletedAt) &&
+            !_goneProjects.contains(t.projectId) &&
+            !_goneSections.contains(t.sectionId))
+          (
+            kind: TrashKind.task,
+            id: t.id,
+            name: t.title,
+            deletedAt: t.deletedAt!,
+          ),
+      for (final p in _binProjects)
+        if (p.deletedAt != null && !_underTrashedFolder(p))
+          (
+            kind: p.isFolder ? TrashKind.folder : TrashKind.project,
+            id: p.id,
+            name: p.name,
+            deletedAt: p.deletedAt!,
+          ),
+      for (final x in _binSections)
+        if (x.deletedAt != null && !_goneProjects.contains(x.projectId))
+          (
+            kind: TrashKind.section,
+            id: x.id,
+            name: x.name,
+            deletedAt: x.deletedAt!,
+          ),
+      for (final l in _binLabels)
+        (
+          kind: TrashKind.label,
+          id: l.id,
+          name: l.name,
+          deletedAt: l.deletedAt!,
+        ),
+      for (final f in _binFilters)
+        (
+          kind: TrashKind.filter,
+          id: f.id,
+          name: f.name,
+          deletedAt: f.deletedAt!,
+        ),
+      for (final h in _binHabits)
+        if (h.deletedAt != null &&
+            !_binHabits.any((g) => g.id == h.parentId && g.deletedAt != null))
+          (
+            kind: TrashKind.habit,
+            id: h.id,
+            name: h.name,
+            deletedAt: h.deletedAt!,
+          ),
+    ];
+    return items..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+  }
+
+  bool _underTrashedFolder(Project p) {
+    final all = [...projects, ..._binProjects];
+    return projectAncestors(all, p.id).any((a) => a.deletedAt != null);
+  }
+
+  /// L-6: brings an item back from the trash, with what went with it.
+  void restoreItem(TrashKind kind, String id) {
+    switch (kind) {
+      case TrashKind.task:
+        final t = task(id);
+        if (t != null) restoreFromTrash(t);
+        return;
+      case TrashKind.project || TrashKind.folder:
+        _binProjects.where((x) => x.id == id).firstOrNull?.deletedAt = null;
+      case TrashKind.section:
+        _binSections.where((x) => x.id == id).firstOrNull?.deletedAt = null;
+      case TrashKind.label:
+        _binLabels.where((x) => x.id == id).firstOrNull?.deletedAt = null;
+      case TrashKind.filter:
+        _binFilters.where((x) => x.id == id).firstOrNull?.deletedAt = null;
+      case TrashKind.habit:
+        _binHabits.where((x) => x.id == id).firstOrNull?.deletedAt = null;
+    }
+    _sortBin();
     changed();
+  }
+
+  /// L-6: removes an item for good, with what goes with it.
+  void purgeItem(TrashKind kind, String id) {
+    _purgeItem(kind, id);
+    _sortBin();
+    changed();
+  }
+
+  void _purgeItem(TrashKind kind, String id) {
+    switch (kind) {
+      case TrashKind.task:
+        _purgeTasks({
+          id,
+          for (final x in tasks)
+            if (x.deletedAt != null && _isDescendant(x, id)) x.id,
+        });
+      case TrashKind.project || TrashKind.folder:
+        final all = [...projects, ..._binProjects];
+        final doomed = {id, ...projectDescendantIds(all, id)};
+        _purgeTasks({
+          for (final t in tasks)
+            if (doomed.contains(t.projectId)) t.id,
+        });
+        sections.removeWhere((x) => doomed.contains(x.projectId));
+        _binSections.removeWhere((x) => doomed.contains(x.projectId));
+        activities.removeWhere((a) => doomed.contains(a.projectId));
+        projects.removeWhere((x) => doomed.contains(x.id));
+        _binProjects.removeWhere((x) => doomed.contains(x.id));
+      case TrashKind.section:
+        _purgeTasks({
+          for (final t in tasks)
+            if (t.sectionId == id) t.id,
+        });
+        activities.removeWhere((a) => a.sectionId == id);
+        sections.removeWhere((x) => x.id == id);
+        _binSections.removeWhere((x) => x.id == id);
+      case TrashKind.label:
+        for (final t in tasks) {
+          if (t.labelIds.contains(id)) {
+            t.labelIds = t.labelIds.where((x) => x != id).toList();
+          }
+        }
+        _binLabels.removeWhere((x) => x.id == id);
+        labels.removeWhere((x) => x.id == id);
+      case TrashKind.filter:
+        _binFilters.removeWhere((x) => x.id == id);
+        filters.removeWhere((x) => x.id == id);
+      case TrashKind.habit:
+        final doomed = {
+          id,
+          for (final h in [...habits, ..._binHabits])
+            if (h.parentId == id) h.id,
+        };
+        checkins.removeWhere((c) => doomed.contains(c.habitId));
+        habits.removeWhere((h) => doomed.contains(h.id));
+        _binHabits.removeWhere((h) => doomed.contains(h.id));
+    }
+  }
+
+  void emptyTrash() {
+    for (final i in trashItems) {
+      _purgeItem(i.kind, i.id);
+    }
+    // Tasks deleted inside what went are gone with it; any others deleted on their own too.
+    _purgeTasks({
+      for (final t in tasks)
+        if (t.deletedAt != null) t.id,
+    });
+    _sortBin();
+    changed();
+  }
+
+  /// L-6: removes for good what has been in the trash for [trashRetention]; how many items went.
+  /// Not a step for Undo.
+  int sweepTrash() {
+    final cutoff = now - trashRetention.inMilliseconds;
+    bool old(int? at) => at != null && at <= cutoff;
+    final due = <(TrashKind, String)>[
+      for (final t in tasks)
+        if (old(t.deletedAt)) (TrashKind.task, t.id),
+      for (final p in _binProjects)
+        if (old(p.deletedAt)) (TrashKind.project, p.id),
+      for (final x in _binSections)
+        if (old(x.deletedAt)) (TrashKind.section, x.id),
+      for (final l in _binLabels)
+        if (old(l.deletedAt)) (TrashKind.label, l.id),
+      for (final f in _binFilters)
+        if (old(f.deletedAt)) (TrashKind.filter, f.id),
+      for (final h in _binHabits)
+        if (old(h.deletedAt)) (TrashKind.habit, h.id),
+    ];
+    if (due.isEmpty) return 0;
+    for (final (kind, id) in due) {
+      _purgeItem(kind, id);
+    }
+    _sortBin();
+    changedQuietly();
+    return due.length;
   }
 
   // ─── Projects, sections, labels, filters ─────────────────────────────────
@@ -1801,13 +2125,10 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Deletes [p]; a folder takes everything inside it along (PF-3).
+  /// L-6: to the trash, with what is in it (a folder's projects, a project's sections and tasks).
   void deleteProject(Project p) {
-    final gone = {p.id, ...projectDescendantIds(projects, p.id)};
-    for (final t in tasks.where((t) => gone.contains(t.projectId))) {
-      t.deletedAt ??= now;
-    }
-    sections.removeWhere((s) => gone.contains(s.projectId));
-    projects.removeWhere((x) => gone.contains(x.id));
+    p.deletedAt = now;
+    _sortBin();
     changed();
   }
 
@@ -1912,11 +2233,10 @@ class AppStore extends ChangeNotifier {
     changed();
   }
 
+  /// L-6: to the trash, with its tasks.
   void deleteSection(Section s) {
-    for (final t in tasks.where((t) => t.sectionId == s.id)) {
-      t.deletedAt ??= now;
-    }
-    sections.remove(s);
+    s.deletedAt = now;
+    _sortBin();
     changed();
   }
 
@@ -1936,11 +2256,10 @@ class AppStore extends ChangeNotifier {
     return l;
   }
 
+  /// L-6: to the trash; the tasks that wear it keep it until it is removed for good.
   void deleteLabel(Label l) {
-    for (final t in tasks) {
-      t.labelIds = t.labelIds.where((id) => id != l.id).toList();
-    }
-    labels.remove(l);
+    l.deletedAt = now;
+    _sortBin();
     changed();
   }
 
@@ -1956,16 +2275,10 @@ class AppStore extends ChangeNotifier {
     changed();
   }
 
-  /// Removes [f]; returns its position for [restoreFilter] (the Undo).
-  int deleteFilter(SavedFilter f) {
-    final at = filters.indexOf(f);
-    filters.remove(f);
-    changed();
-    return at;
-  }
-
-  void restoreFilter(SavedFilter f, int at) {
-    filters.insert(at.clamp(0, filters.length), f);
+  /// L-6: to the trash.
+  void deleteFilter(SavedFilter f) {
+    f.deletedAt = now;
+    _sortBin();
     changed();
   }
 
@@ -2028,20 +2341,10 @@ class AppStore extends ChangeNotifier {
   Habit addHabitGroup(String name, String color) =>
       addHabit(name, color, kind: HabitKind.group);
 
-  /// Deletes [h] and its check-ins; returns what [restoreHabit] needs for Undo. A deleted group's
-  /// members keep their link and render at the top level until it comes back (the orphan rule).
-  ({Habit habit, int at, List<HabitCheckin> checkins}) deleteHabit(Habit h) {
-    final at = habits.indexOf(h);
-    final mine = checkins.where((c) => c.habitId == h.id).toList();
-    habits.remove(h);
-    checkins.removeWhere((c) => c.habitId == h.id);
-    changed();
-    return (habit: h, at: at, checkins: mine);
-  }
-
-  void restoreHabit(({Habit habit, int at, List<HabitCheckin> checkins}) d) {
-    habits.insert(d.at.clamp(0, habits.length), d.habit);
-    checkins.addAll(d.checkins);
+  /// L-6: to the trash with its check-ins (a routine with its members), all back on restore.
+  void deleteHabit(Habit h) {
+    h.deletedAt = now;
+    _sortBin();
     changed();
   }
 

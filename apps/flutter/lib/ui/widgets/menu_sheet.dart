@@ -440,12 +440,12 @@ void _filterActions(BuildContext context, SavedFilter f) {
       Icons.delete_outline,
       tr('Delete filter'),
       () {
-        final at = store.deleteFilter(f);
+        store.deleteFilter(f);
         toast(
           context,
           tr('Deleted “{{name}}”', {'name': f.name}),
           action: tr('Undo'),
-          onAction: () => store.restoreFilter(f, at),
+          onAction: () => store.restoreItem(TrashKind.filter, f.id),
         );
       },
       true,

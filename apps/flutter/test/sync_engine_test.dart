@@ -341,6 +341,25 @@ void main() async {
       expect(b.prefs.inMenu(p.id), isFalse);
     });
 
+    test('L-6, SY-M-3: a trashed project is in the other device\'s trash, and a restore comes back', () async {
+      final p = a.addProject('Garden');
+      a.addTask(title: 'Weed', projectId: p.id);
+      await ea.sync();
+      await eb.sync();
+      a.deleteProject(a.project(p.id)!);
+      await ea.sync();
+      await eb.sync();
+      expect(b.projects, isEmpty);
+      expect(b.liveTasks, isEmpty);
+      expect(b.trashItems.map((i) => i.name), ['Garden']);
+      b.restoreItem(TrashKind.project, p.id);
+      await eb.sync();
+      await ea.sync();
+      expect(a.projects.single.name, 'Garden');
+      expect(a.liveTasks.single.title, 'Weed');
+      expect(srv.log.where((w) => w['op'] == 'delete'), isEmpty);
+    });
+
     test('SY-S-8: a purged delete never received is not left behind', () async {
       a.addTask(title: 'Gone');
       a.addTask(title: 'Stays');

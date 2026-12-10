@@ -151,6 +151,7 @@ class Project {
     this.icon = 'hash',
     this.kind = 'project',
     this.parentId,
+    this.deletedAt,
   });
   final String id;
   String name;
@@ -173,6 +174,9 @@ class Project {
   double sortOrder;
   int? archivedAt;
 
+  /// L-6: in the trash since (null: not deleted).
+  int? deletedAt;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -184,6 +188,7 @@ class Project {
     'icon': icon,
     'kind': kind,
     'parent_id': parentId,
+    'deleted_at': deletedAt,
   };
 
   factory Project.fromJson(Map<String, dynamic> j) => Project(
@@ -197,6 +202,7 @@ class Project {
     icon: j['icon'] is String && (j['icon'] as String).isNotEmpty
         ? j['icon'] as String
         : 'hash',
+    deletedAt: (j['deleted_at'] as num?)?.toInt(),
     kind: j['kind'] == 'folder' ? 'folder' : 'project',
     parentId: j['parent_id'] is String && (j['parent_id'] as String).isNotEmpty
         ? j['parent_id'] as String
@@ -211,6 +217,7 @@ class Section {
     required this.name,
     this.sortOrder = 0,
     this.archivedAt,
+    this.deletedAt,
   });
   final String id;
   String projectId;
@@ -220,12 +227,16 @@ class Section {
   /// Archived with its tasks (AR-2).
   int? archivedAt;
 
+  /// L-6: in the trash since (null: not deleted).
+  int? deletedAt;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'project_id': projectId,
     'name': name,
     'sort_order': sortOrder,
     'archived_at': archivedAt,
+    'deleted_at': deletedAt,
   };
   factory Section.fromJson(Map<String, dynamic> j) => Section(
     id: j['id'] as String,
@@ -233,20 +244,35 @@ class Section {
     name: j['name'] as String? ?? '',
     sortOrder: (j['sort_order'] as num?)?.toDouble() ?? 0,
     archivedAt: (j['archived_at'] as num?)?.toInt(),
+    deletedAt: (j['deleted_at'] as num?)?.toInt(),
   );
 }
 
 class Label {
-  Label({required this.id, required this.name, required this.color});
+  Label({
+    required this.id,
+    required this.name,
+    required this.color,
+    this.deletedAt,
+  });
   final String id;
   String name;
   String color;
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'color': color};
+  /// L-6: in the trash since (null: not deleted).
+  int? deletedAt;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'color': color,
+    'deleted_at': deletedAt,
+  };
   factory Label.fromJson(Map<String, dynamic> j) => Label(
     id: j['id'] as String,
     name: j['name'] as String? ?? '',
     color: j['color'] as String? ?? '#6366f1',
+    deletedAt: (j['deleted_at'] as num?)?.toInt(),
   );
 }
 
@@ -258,6 +284,7 @@ class SavedFilter {
     required this.color,
     this.oldFavorite = false,
     this.icon = '',
+    this.deletedAt,
   });
   final String id;
   String name;
@@ -271,6 +298,9 @@ class SavedFilter {
   /// written: favourites are the user's own (`AppStore.isFavoriteFilter`).
   final bool oldFavorite;
 
+  /// L-6: in the trash since (null: not deleted).
+  int? deletedAt;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -278,6 +308,7 @@ class SavedFilter {
     'color': color,
     'is_favorite': oldFavorite,
     'icon': icon,
+    'deleted_at': deletedAt,
   };
   factory SavedFilter.fromJson(Map<String, dynamic> j) => SavedFilter(
     id: j['id'] as String,
@@ -286,6 +317,7 @@ class SavedFilter {
     color: j['color'] as String? ?? '#6366f1',
     oldFavorite: j['is_favorite'] as bool? ?? false,
     icon: j['icon'] as String? ?? '',
+    deletedAt: (j['deleted_at'] as num?)?.toInt(),
   );
 }
 
@@ -375,6 +407,7 @@ class Habit {
     this.steps = const [],
     String? icon,
     this.reminderTime,
+    this.deletedAt,
   }) : icon = icon ?? (kind == HabitKind.group ? 'folder' : 'hash');
   final String id;
   String name;
@@ -407,6 +440,9 @@ class Habit {
   /// Earlier schedule versions, oldest first, so editing the goal never re-judges the past.
   List<HabitSchedule> scheduleHistory;
   int? archivedAt;
+
+  /// L-6: in the trash since (null: not deleted).
+  int? deletedAt;
   final int createdAt;
   double sortOrder;
 
@@ -427,6 +463,7 @@ class Habit {
     'steps': steps,
     'icon': icon,
     'reminder_time': reminderTime,
+    'deleted_at': deletedAt,
   };
   factory Habit.fromJson(Map<String, dynamic> j) => Habit(
     id: j['id'] as String,
@@ -441,6 +478,7 @@ class Habit {
         ?HabitSchedule.fromJson(e),
     ]..sort((a, b) => a.from.compareTo(b.from)),
     archivedAt: (j['archived_at'] as num?)?.toInt(),
+    deletedAt: (j['deleted_at'] as num?)?.toInt(),
     createdAt: (j['created_at'] as num?)?.toInt() ?? 0,
     sortOrder: (j['sort_order'] as num?)?.toDouble() ?? 0,
     kind: j['kind'] == 'group' ? HabitKind.group : HabitKind.habit,

@@ -523,13 +523,14 @@ class _GroupCard extends StatelessWidget {
                       );
                     }
                   case 'delete':
-                    final d = store.deleteHabit(g);
+                    store.deleteHabit(g);
                     if (context.mounted) {
                       toast(
                         context,
                         tr('Deleted {{name}}', {'name': g.name}),
                         action: tr('Undo'),
-                        onAction: () => store.restoreHabit(d),
+                        onAction: () =>
+                            store.restoreItem(TrashKind.habit, g.id),
                       );
                     }
                 }

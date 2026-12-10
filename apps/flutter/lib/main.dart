@@ -64,6 +64,9 @@ Future<void> main() async {
   store.languageLoader = (lang) => Strings.load(lang, rootBundle.loadString);
   store.reminderService = ReminderService(store, LocalNotifier());
   store.focus.chime = () => unawaited(playChime()); // FO-4
+  // L-6: what has been in the trash for 30 days goes, now and every 6 hours.
+  store.sweepTrash();
+  Timer.periodic(const Duration(hours: 6), (_) => store.sweepTrash());
   unawaited(store.reminderService!.start());
   final account = AccountController(store);
   await account.load();

@@ -31,7 +31,8 @@ core `habits.ts`. Flutter: `lib/core/habits.dart` (tests `test/habits_test.dart`
   a strength chart.
 - **H-10** Groups (routines) contain habits and never nest. A group's day is met when every member that owed a
   check-in that day got one (`habitGroupDays`); it has one streak, and its row reads "1 of 2 today". Groups
-  collapse; a habit moves in and out from its menu; deleting a group offers Undo. A habit can carry **steps**,
+  collapse; a habit moves in and out from its menu; deleting a group offers Undo and moves it
+  to the trash with its members (L-6). A habit can carry **steps**,
   shown on its card as a numbered list.
 - **H-12** `h` opens the whole Habits screen over the current one (a centred dialog on wide
   windows, a tall sheet on phones); Esc, the backdrop, ✕ or a pull down close it. Opening a habit

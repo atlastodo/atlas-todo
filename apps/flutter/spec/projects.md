@@ -65,6 +65,6 @@ rather than by drag.
 - **PF-3** Move to folder… (the project ⋯ menu, a project's or folder's long press on the phone, a
   folder's ⋯ in Projects) moves it last among its new siblings, with Undo; a folder cannot go
   inside itself. A folder's actions: New project here, New folder here, Edit, Move, Archive (hides
-  everything inside until unarchived, tasks included) and Delete (takes everything inside along,
-  after a confirmation that says how much). Tests `project_tree_test` (partly ported from
+  everything inside until unarchived, tasks included) and Delete (to the trash with everything
+  inside, L-6, after a confirmation that says how much). Tests `project_tree_test` (partly ported from
   `projectTree.test.ts`).

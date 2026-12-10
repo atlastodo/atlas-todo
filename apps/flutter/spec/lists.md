@@ -15,7 +15,19 @@ Source: `screens/TodayScreen.tsx`, `UpcomingScreen.tsx`, `InboxScreen.tsx`, `All
 - **L-5** Completed: completed tasks newest first (`completedHistory`), in Today / This week / This
   month / Older, the last two collapsed at first. Once there is any history, a search field (title)
   and a project filter narrow the list.
-- **L-6** Recently deleted (trash): deleted tasks, restorable, with Empty trash.
+- **L-6** Recently deleted (trash), as todo-core's `trash.ts`: deleting a task, project, folder,
+  section, saved filter, label or habit (a routine too) moves it to the trash (a synced
+  `deleted_at`) instead of removing it. What it holds goes with it at read time and comes back with
+  it: the tasks of a project, folder or section, the projects in a folder, the members of a
+  routine, a habit's check-ins. Recently deleted lists the top of each deletion, newest first, each
+  with its kind, "Deleted <when>" and "N days left"; each has Restore and Delete forever, and Empty
+  trash removes all (after a confirm). An item 30 days in the trash is removed for good when the
+  app opens and every 6 hours while it runs, on whichever device gets there first (the removals
+  sync). Removing a project or folder for good takes its sections, tasks, nested projects and
+  their activity along; a section its tasks; a routine its members and check-ins; a task its
+  reminders, comments, attachments and activity; a label leaves the tasks that wore it. Deleting
+  records `project_deleted` / `section_deleted` (and `*_restored` on restore); removing for good
+  records nothing. Tests `trash_test`.
 - **L-7** Each list header shows a toolbar: list-specific action (Plan day on Today), **Select**, and a view menu
   (group by, sort by, show completed). The choice is remembered per list.
 
@@ -59,7 +71,7 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 
 ## Checklist
 
-- ✅ L-1…7, L-G-1…3 (L-G-3: `batch1_lists_test`) (Recently deleted is L-6)
+- ✅ L-1…7, L-G-1…3 (L-G-3: `batch1_lists_test`) (Recently deleted is L-6, `trash_test`)
 - ✅ L-PD-1…4 (core: `plan_day_test`; UI: `smoke_test` "plan day")
 - ✅ L-S-1…4 (UI: `smoke_test` "select mode"; Ctrl+A selects all, Esc clears; paint: `drag_test`)
 - ✅ L-T-1 (`batch1_lists_test`)

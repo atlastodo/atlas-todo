@@ -135,12 +135,15 @@ void main() {
     expect(store.liveTasks.map((x) => x.id), isNot(contains(t.id)));
     store.updateProject(work, (x) => x.archivedAt = null);
     expect(store.liveTasks.map((x) => x.id), contains(t.id));
+    // L-6: the folder goes to the trash with what is in it, and comes back with it.
     store.deleteProject(work);
-    expect(
-      store.projects.map((x) => x.name),
-      isNot(containsAll(['Clients', 'Acme'])),
-    );
-    expect(store.task(t.id)!.deletedAt, isNotNull);
+    expect(store.projects.map((x) => x.name), isNot(contains('Clients')));
+    expect(store.projects.map((x) => x.name), isNot(contains('Acme')));
+    expect(store.liveTasks.map((x) => x.id), isNot(contains(t.id)));
+    expect(store.trashItems.map((i) => i.name), ['Work']);
+    store.restoreItem(TrashKind.folder, work.id);
+    expect(store.projectPath(acme), 'Work / Clients / Acme');
+    expect(store.liveTasks.map((x) => x.id), contains(t.id));
   });
 
   testWidgets('Projects: new folder, move a project in, collapse it', (
