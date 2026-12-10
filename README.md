@@ -171,7 +171,7 @@ the test server.
   and install it. [docs/android-permissions.md](./docs/android-permissions.md) lists the
   permissions it asks for, and why.
 - Desktop (Linux): each release has `atlas-todo-X.Y.Z-linux-x86_64.tar.gz`; unpack it and run
-  `atlas_todo`. It needs GTK 3 and, to keep the sign-in in the desktop keyring, a Secret Service
+  `atlas_todo`, or `./install-desktop-entry.sh` in it to add Atlas Todo to your launcher. It needs GTK 3 and, to keep the sign-in in the desktop keyring, a Secret Service
   (GNOME Keyring or KWallet). On NixOS, this repository's flake builds it from source
   (`packages.x86_64-linux.atlas-desktop`) and has the `programs.atlas-desktop` NixOS and Home
   Manager modules.

@@ -5,7 +5,8 @@
 #            ANDROID_KEYSTORE (a path), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and
 #            ANDROID_KEY_PASSWORD are set (android/app/build.gradle.kts), else with the debug key
 #   linux    atlas-todo-X.Y.Z-linux-x86_64.tar.gz: one directory, atlas-todo-X.Y.Z/, holding the
-#            Flutter bundle (atlas_todo, lib/ with libatlas_bridge.so, data/)
+#            Flutter bundle (atlas_todo, lib/ with libatlas_bridge.so, data/), the desktop entry
+#            and icons (share/) and install-desktop-entry.sh, which adds them to the launcher
 #   web      atlas-todo-web-X.Y.Z.tar.gz (+ .sha256, `sha256sum` format): one directory,
 #            atlas-todo-web-X.Y.Z/, whose contents are a server's static dir (STATIC_DIR, what
 #            the server image serves). The app talks to the API on the page's origin.
@@ -50,6 +51,12 @@ case "$target" in
     trap 'rm -rf "$stage"' EXIT
     cp -r build/linux/x64/release/bundle "$stage/atlas-todo-$version"
     cp "$repo/LICENSE" "$stage/atlas-todo-$version/"
+    # N-12b: the desktop entry, its icons and the script that installs them for the user.
+    b="$stage/atlas-todo-$version"
+    install -Dm755 linux/packaging/install-desktop-entry.sh "$b/install-desktop-entry.sh"
+    install -Dm644 linux/packaging/dev.sejder.atlastodo.desktop "$b/share/applications/dev.sejder.atlastodo.desktop"
+    install -Dm644 web/icons/Icon-512.png "$b/share/icons/hicolor/512x512/apps/dev.sejder.atlastodo.png"
+    install -Dm644 web/favicon.svg "$b/share/icons/hicolor/scalable/apps/dev.sejder.atlastodo.svg"
     [ -f "$stage/atlas-todo-$version/lib/libatlas_bridge.so" ] || { echo "release: the bundle lacks libatlas_bridge.so" >&2; exit 1; }
     pack "atlas-todo-$version-linux-x86_64.tar.gz" "$stage" "atlas-todo-$version"
     ;;

@@ -92,6 +92,11 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   white globe as Android's notification icon tinted `#6366F1`, and the Linux desktop entry. The
   sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
 
+- **N-12b** The Linux tarball carries the desktop entry and the globe icons too:
+  `install-desktop-entry.sh` in it adds them for the current user (under `~/.local/share`),
+  pointing at where the tarball was unpacked, so the launcher and the window show Atlas Todo with
+  its icon; `--remove` takes them away again.
+
 - **N-13** The Linux app works under any compositor: tiled or floating, at fractional scales,
   resizable and responsive from its first frame, natively on Wayland (sharp at fractional scales)
   or on X11. Its title bar follows the desktop's dark or light preference (the XDG portal's
@@ -138,9 +143,10 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   colours. Test `web_csp_test`.
 
 - **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
-  rotates freely. Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024,
-  1024×768) with nothing overflowing. Tests: `layout_width_test` (the lock), `smoke_test` (every
-  screen at those sizes).
+  rotates freely, and so does the web app, installed or not (its manifest names no orientation).
+  Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024, 1024×768) with
+  nothing overflowing. Tests: `layout_width_test` (the lock), `brand_test` (the manifest),
+  `smoke_test` (every screen at those sizes).
 - **N-16** Esc closes one layer at a time, the topmost first: an open menu or picker, then a dialog
   or sheet, then the task detail, then an open inline quick add, then search, then select mode
   (L-S-3), then the sidebar opened over a narrow window. Test: `escape_test`.
@@ -187,4 +193,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-21 (`theme_test`), ✅ N-22 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-21 (`theme_test`), ✅ N-22 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
