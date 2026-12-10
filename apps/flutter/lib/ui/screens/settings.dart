@@ -1,6 +1,9 @@
 // Settings (spec/settings.md SE-1…8), after apps/mobile/src/screens/SettingsScreen.tsx and
 // screens/settings/*. Wide: a section list beside one section. Phones: the list, then a section page.
 
+import '../../data/storage_persist.dart' show storageEvictable;
+import '../storage_explainer.dart';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -842,6 +845,12 @@ class _SectionBody extends StatelessWidget {
         );
       case SettingsSection.data:
         return _Card([
+          // DT-5 (web): whether the browser keeps the data.
+          if (storageEvictable)
+            StorageRow(
+              build: (label, control, description) =>
+                  _Row(label, control, description: description),
+            ),
           _Row(
             tr('Export'),
             OutlinedButton(

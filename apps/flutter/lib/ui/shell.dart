@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'storage_explainer.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -123,6 +125,19 @@ class _AppShellState extends State<AppShell> {
         }
       };
     }
+  }
+
+  bool _storageChecked = false;
+
+  /// DT-5: on the web, once onboarding is done, explains and asks the browser to keep the data.
+  void _maybeExplainStorage(AppStore store) {
+    if (_storageChecked) return;
+    if (store.firstRun && !store.prefs.onboardingCompleted) return;
+    _storageChecked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _navContext ?? context;
+      if (mounted && ctx.mounted) maybeExplainStorage(ctx);
+    });
   }
 
   /// TZ-2: offers to keep task times on the clock after the device moved zone.
@@ -594,6 +609,7 @@ class _AppShellState extends State<AppShell> {
     _maybePromptTimezone(store);
     _hookReminders(store);
     _maybeOnboard(store);
+    _maybeExplainStorage(store);
     _startUrl();
     final wide = !isPhone(context);
     // N-2b: a narrow window (tiled, half-screen) starts with the sidebar as icons.

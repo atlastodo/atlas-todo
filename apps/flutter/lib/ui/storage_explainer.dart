@@ -1,0 +1,130 @@
+// DT-5: on the web, explaining once why the app asks the browser to keep its data, and the
+// Settings → Data row saying where that stands.
+
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/strings.dart';
+import '../data/storage_persist.dart';
+import 'theme.dart';
+
+const _askedKey = 'atlas.storageExplained';
+
+/// Explains and asks once, while the browser has not promised to keep the data. Nothing where
+/// storage is not evicted.
+Future<void> maybeExplainStorage(BuildContext context) async {
+  if (!storageEvictable) return;
+  final sp = await SharedPreferences.getInstance();
+  if (sp.getBool(_askedKey) == true) return;
+  if (await storagePersisted() != false) return;
+  await sp.setBool(_askedKey, true);
+  if (!context.mounted) return;
+  final allow = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const ValueKey('storage-explainer'),
+      title: Text(tr('Keep your data on this device')),
+      content: SizedBox(
+        width: 400,
+        child: Text(
+          tr(
+            'Atlas keeps your tasks in this browser so the app works offline. The browser may delete that data to free up space, and Safari deletes it after seven days without a visit, losing changes that haven’t synced yet. Allowing persistent storage asks the browser to keep it.',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(tr('Not now')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(tr('Keep my data')),
+        ),
+      ],
+    ),
+  );
+  if (allow != true || !context.mounted) return;
+  if (await requestStoragePersist() || !context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('The browser didn’t agree')),
+      content: SizedBox(
+        width: 400,
+        child: Text(
+          tr(
+            'Your data stays, but the browser may still clear it under pressure. Chrome and Edge decide on their own from how often you use the site, so bookmarking or installing Atlas helps. Settings → Data can ask again later.',
+          ),
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(tr('Got it')),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Settings → Data: whether the browser promised to keep the data, with Ask again while not.
+class StorageRow extends StatefulWidget {
+  const StorageRow({super.key, required this.build});
+
+  /// Lays the row out as the section's other rows: label, control, description.
+  final Widget Function(String label, Widget control, String description) build;
+
+  @override
+  State<StorageRow> createState() => _StorageRowState();
+}
+
+class _StorageRowState extends State<StorageRow> {
+  bool? _persisted;
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    storagePersisted().then((v) {
+      if (mounted) setState(() => _persisted = v);
+    });
+  }
+
+  Future<void> _ask() async {
+    setState(() => _asking = true);
+    final ok = await requestStoragePersist();
+    if (mounted) {
+      setState(() {
+        _asking = false;
+        _persisted = ok;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _persisted;
+    if (p == null) return const SizedBox.shrink();
+    return widget.build(
+      tr('Data on this device'),
+      p
+          ? Icon(
+              Icons.verified_user_outlined,
+              color: context.c.success,
+              size: 20,
+            )
+          : OutlinedButton(
+              onPressed: _asking ? null : _ask,
+              child: Text(tr('Ask again')),
+            ),
+      p
+          ? tr(
+              'Atlas keeps your data in the browser so the app works offline. The browser has promised not to delete it on its own.',
+            )
+          : tr(
+              'Atlas keeps your data in the browser so the app works offline. The browser may delete it to free up space; Safari deletes it after seven days without a visit. Unsynced changes would be lost; visiting weekly or installing the app keeps them safe.',
+            ),
+    );
+  }
+}

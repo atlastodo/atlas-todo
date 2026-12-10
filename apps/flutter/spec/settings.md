@@ -99,6 +99,16 @@ screens show the section list beside the section; phones push a page per section
   - afterwards a toast offers Undo, which brings everything back (on every device, signed in).
   Test: `transfer_test`.
 
+- **DT-5** On the web the data lives in the browser, which may delete it to free space (Safari after
+  seven days without a visit), unsynced changes with it. Once the app has started and onboarding is
+  done, while the browser has not promised to keep it (`navigator.storage.persisted()`), the app
+  explains once: "Keep your data on this device" with the reason, **Keep my data** (which calls
+  `navigator.storage.persist()`) and **Not now**; after either it is not shown again. A refusal says
+  "The browser didn't agree" and that Settings → Data can ask again. Settings → Data shows **Data on
+  this device**: protected ("The browser has promised not to delete it on its own.") or at risk
+  (the reason, with **Ask again**). Android and the desktop show neither: their storage is not
+  evicted. Checked in a browser (manual: widget tests never run as the web).
+
 ## Import from other apps
 
 - **IM-1** Settings → Data → From another app → Todoist… takes one project's CSV export or the
