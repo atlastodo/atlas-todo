@@ -1,5 +1,5 @@
 {
-  "_doc": "Atlas Todo's app definition (docs/architecture.md#app-definitions in atlastodo/atlas): its kinds beyond the bundled manifest's, how each finds the share scope whose key encrypts it, and the writer field of its entries. Embedded by crates/atlas-todo-rules (Rust); the Flutter app's todoDefinition (apps/flutter/lib/sync/todo_sync.dart) mirrors it, and its test checks the two agree. A new kind, field or link goes here (and there), not in core.",
+  "_doc": "Atlas Todo's app definition (docs/architecture.md#app-definitions in atlastodo/atlas): its kinds beyond the bundled manifest's, how each finds the share scope whose key encrypts it, and the writer field of its entries. Embedded by crates/atlas-todo-rules (Rust); the Flutter app's todoDefinition (apps/flutter/lib/sync/todo_sync.dart) mirrors it, and its test checks the two agree. A new kind, field or link goes here (and there), not in core. `access` is a kind's access class (core's docs/decisions/0008): `contribute` for what any member adds of their own (comments), else edited content.",
   "app": "todo",
   "kinds": {
     "project": {
@@ -27,7 +27,8 @@
           "kind": "task"
         }
       ],
-      "actor_field": "author_id"
+      "actor_field": "author_id",
+      "access": "contribute"
     },
     "preference": {},
     "saved_filter": {},

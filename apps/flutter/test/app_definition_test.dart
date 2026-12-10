@@ -32,6 +32,11 @@ void main() {
         reason: '$name links',
       );
       expect(def.actorField, kind['actor_field'], reason: '$name actor field');
+      expect(
+        def.contribute,
+        kind['access'] == 'contribute',
+        reason: '$name access (SH-8b)',
+      );
     }
   });
 }

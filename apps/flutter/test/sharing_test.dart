@@ -168,6 +168,23 @@ void main() async {
       await guest.syncNow();
       expect(guest.store.canEdit(project.id), isFalse);
 
+      // SH-8b: the server holds the role. The commenter's comment arrives; an edit of the task
+      // that went around the app's read-only view is refused and reaches nobody.
+      final theirs = guest.store.tasks.firstWhere((t) => t.id == task.id);
+      guest.store.addComment(theirs, 'Still watching');
+      guest.store.updateTask(theirs, (t) => t.title = 'Renamed by a commenter');
+      await guest.syncNow();
+      await owner.syncNow();
+      expect(
+        owner.store.commentsOn(task.id).map((c) => c.body),
+        contains('Still watching'),
+      );
+      expect(
+        owner.store.tasks.firstWhere((t) => t.id == task.id).title,
+        isNot('Renamed by a commenter'),
+      );
+      expect(guest.engine!.state.rejected, isNotEmpty);
+
       final members = await owner.sharing!.members(project.id);
       expect({for (final m in members) m.role}, {'owner', 'commenter'});
       expect(

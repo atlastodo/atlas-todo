@@ -18,9 +18,11 @@ const todoDefinition = AppDefinition('todo', {
   'task': KindDefinition(links: [ScopeLink('project_id')]),
   'section': KindDefinition(links: [ScopeLink('project_id')]),
   'label': KindDefinition(),
+  // SH-8b: any member, a commenter included, adds comments of their own.
   'comment': KindDefinition(
     links: [ScopeLink('task_id', 'task')],
     actorField: 'author_id',
+    contribute: true,
   ),
   'preference': KindDefinition(),
   'saved_filter': KindDefinition(),

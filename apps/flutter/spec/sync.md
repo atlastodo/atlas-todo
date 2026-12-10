@@ -434,6 +434,11 @@ After client-core's `projectKeys.ts`, `trust.ts`, `rotation.ts` and atlas-todo's
   or Unassigned); "Assigned to me" (sidebar, once a project is shared) lists open tasks assigned
   to this account. A commenter sees the project's tasks read only ("You can comment in this
   project, but not edit it.") and can comment.
+- **SH-8b** The commenter role holds on the server, not only in this app: a comment is a
+  contribution (`"access": "contribute"` in `app-definition.json`, core's decision 0008), every
+  other kind is edited content. In a shared project a commenter's device pushes comments only,
+  and only to their own; anything else it sends is refused (a rejected change, SY-S-13 and SY-U-4)
+  and reaches nobody. A device drops a change served as a contribution that is not a comment.
 - **SH-9** Comments and activity in a shared project travel under its key; authors and actors
   show by the member's display name or email ("You" for this account, "Someone" for an unknown
   id).
@@ -445,7 +450,7 @@ After client-core's `projectKeys.ts`, `trust.ts`, `rotation.ts` and atlas-todo's
   /projects/<id>/claim-ownership`; the member becomes the owner ("You are now the owner of this
   project") and the old owners editors. Test: `sharing_ui_test`.
 
-Checklist: ✅ SH-10 (`sharing_ui_test`) · ✅ SH-1…9 (`sharing_test`: a live two-account share, accept, edits both ways,
+Checklist: ✅ SH-10 (`sharing_ui_test`) · ✅ SH-8b (`sharing_test`: a demoted guest's comment arrives, its task edit is refused; `app_definition_test`) · ✅ SH-1…9 (`sharing_test`: a live two-account share, accept, edits both ways,
 assignment, comments, role change, safety numbers, removal with rotation, a second device of the
 owner, and refusal of a key for an invite not accepted; locked values reopening and rescoping
 against the fake server. `sharing_ui_test`: membership, the assignee picker, Assigned to me, the
