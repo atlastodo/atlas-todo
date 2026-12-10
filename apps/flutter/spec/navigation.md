@@ -40,6 +40,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
     list's order. Test `search_test`.
   - **PA-3** Habits and routines are targets (while habits are on) and open their page; a habit's hint
     names its routine. Tests: `fuzzy_test`, `palette_test`.
+  - **PA-5** Folders are targets too (hint "Folder"; keywords "folder projects"). A folder is not a
+    page (PF-1), so choosing one opens Projects with it and the folders above it expanded. Test:
+    `palette_test`.
 - **N-5** Shortcuts (not while typing): `/` search, `?` shortcuts help, `h` habits (a dialog, H-12), `q`/`a` quick add,
   `j`/`k` move the cursor, `o`/Enter open, `c`/`x` complete, `t` reschedule, F2 rename (L-R-1), `#`/Delete/Backspace
   delete. Esc clears selection. Ctrl/Cmd+C copies, Ctrl/Cmd+X cuts (copies, then deletes with Undo),

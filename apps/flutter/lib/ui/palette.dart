@@ -335,6 +335,19 @@ class _PaletteState extends State<_Palette> {
           color: hex(p.color),
           keywords: '${p.name} project board',
         ),
+      // PA-5: a folder is not a page; Projects opens with it expanded.
+      for (final f in store.activeFolders)
+        _Command(
+          iconFor(f.icon, fallback: Icons.folder_outlined),
+          f.name,
+          (_) {
+            store.revealFolder(f);
+            go(const Destination(DestKind.projects));
+          },
+          hint: tr('Folder'),
+          color: hex(f.color),
+          keywords: '${f.name} folder projects',
+        ),
       // PA-3: habits and routines open their page.
       if (store.prefs.habitsEnabled)
         for (final h in store.activeHabits)

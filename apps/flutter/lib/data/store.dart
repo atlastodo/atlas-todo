@@ -1071,6 +1071,13 @@ class AppStore extends ChangeNotifier {
     });
   }
 
+  /// PA-5: expands [f] and the folders above it, so Projects shows what is inside.
+  void revealFolder(Project f) {
+    final ids = [f.id, for (final a in projectAncestors(projects, f.id)) a.id];
+    if (!ids.any(prefs.folderCollapsed.containsKey)) return;
+    setPrefs((x) => ids.forEach(x.folderCollapsed.remove));
+  }
+
   /// "Work / Clients": the folders above [p], outermost first, then its name.
   String projectPath(Project p) => [
     ...projectAncestors(projects, p.id).reversed.map((a) => a.name),
