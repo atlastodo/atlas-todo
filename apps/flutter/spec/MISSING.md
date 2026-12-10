@@ -193,6 +193,16 @@ The client engine is a Dart port of `@atlastodo/client-core` (TypeScript), held 
 - ✅ (SY-A-1b) Sign up with an invite code, typed or from an invite link.
 - ✅ (AC-4) Delete my activity after a chosen time, capped by the server's limit.
 - ✅ (AD-1…4) The admin panel: error reports, users, instance settings, invites and the audit log.
+- ✅ (SY-S-13…15, SY-U-3…7) A change the server refuses for good is undone and listed instead of
+  blocking sync; changes to projects left are dropped; projects without a key can be left;
+  Resync; the clock-is-fast notice; Offline, Unreachable and Slow told apart (SY-U-1).
+- ✅ (SY-A-4) Signing out warns about changes the server does not have yet.
+- ✅ (SY-A-12b) Signing in to an account scheduled for deletion offers to restore it.
+- ✅ (SY-A-14) The server is checked before signing in (too old, no Atlas Todo); passkey buttons
+  only where it offers passkeys.
+- ✅ (SY-A-15) Copied secrets are marked sensitive on Android and cleared after a minute.
+- ✅ (DT-5) On the web, the browser is asked to keep the data, explained once; Settings → Data says
+  where that stands.
 
 ## 3. Sharing (needs 2)
 
@@ -206,6 +216,7 @@ The client engine is a Dart port of `@atlastodo/client-core` (TypeScript), held 
 - ✅ Notifications screen for invites; "Assigned to me" and the assignee picker (SH-6, SH-8;
   commenters read only).
 - ✅ Shared comments and activity (SH-9: under the project key, names from the members).
+- ✅ (SH-10) Become owner of a project whose owners' accounts are all scheduled for deletion.
 
 ## 4. Housekeeping
 

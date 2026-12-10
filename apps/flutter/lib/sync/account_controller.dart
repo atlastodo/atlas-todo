@@ -27,6 +27,7 @@ import 'package:atlas_client/passkeys.dart';
 import 'state_store.dart';
 import 'mapping.dart';
 import 'device_identity.dart';
+import 'net_probe.dart';
 import 'todo_sync.dart';
 import '../core/activity.dart' show effectiveActivityRetention;
 import '../core/attachments.dart' show defaultMaxBlobBytes;
@@ -51,6 +52,17 @@ String suggestedServer() {
 /// SY-A-1b: the invite code an admin's invite link (web, `/signup?invite=<code>`) carries, or ''.
 String inviteFromLink() =>
     kIsWeb ? (Uri.base.queryParameters['invite'] ?? '').trim() : '';
+
+/// SY-U-1: what the sync badge says.
+enum SyncStatus { local, syncing, synced, offline, unreachable, slow, error }
+
+/// SY-A-14: the server cannot serve this app.
+class ServerIncompatible implements Exception {
+  const ServerIncompatible(this.why);
+  final ServerIncompatibility why;
+  @override
+  String toString() => 'server incompatible: ${why.name}';
+}
 
 class AccountController extends ChangeNotifier {
   AccountController(this.store);
@@ -142,6 +154,7 @@ class AccountController extends ChangeNotifier {
     String? invite,
   }) async {
     final api = _newApi();
+    await _checkServer(api);
     final r = await acct.signUp(
       api,
       email: email,
@@ -158,18 +171,22 @@ class AccountController extends ChangeNotifier {
   /// SY-A-2, SY-S-7: an existing account. When this device holds data, [askMerge] (given how many
   /// items) decides whether it merges into the account (true) or is discarded; without it the
   /// account's data replaces this device's. The account keeps its own settings either way.
+  /// SY-A-12b: [restore] cancels the scheduled deletion of the account as it signs in.
   Future<void> signIn({
     required String email,
     required String password,
     Future<bool> Function(int count)? askMerge,
+    bool restore = false,
   }) async {
     final api = _newApi();
+    await _checkServer(api);
     final s = await acct.signIn(
       api,
       email: email,
       password: password,
       deviceName: await deviceName(),
       installKey: await installKey(),
+      restore: restore,
     );
     await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
   }
@@ -182,6 +199,7 @@ class AccountController extends ChangeNotifier {
     final auth = passkeys;
     if (auth == null) throw const PasskeyUnavailable();
     final api = _newApi();
+    await _checkServer(api);
     final s = await acct.signInWithPasskey(
       api,
       auth,
@@ -251,6 +269,7 @@ class AccountController extends ChangeNotifier {
     final auth = passkeys;
     if (auth == null) throw const PasskeyUnavailable();
     final api = _newApi();
+    await _checkServer(api);
     final r = await acct.signUp(
       api,
       email: email,
@@ -273,6 +292,7 @@ class AccountController extends ChangeNotifier {
     Future<bool> Function(int count)? askMerge,
   }) async {
     final api = _newApi();
+    await _checkServer(api);
     final s = await acct.recoverAccount(
       api,
       email: email,
@@ -282,6 +302,39 @@ class AccountController extends ChangeNotifier {
       installKey: await installKey(),
     );
     await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
+  }
+
+  /// SY-A-14: refuses a server too old for this app or without it. One that cannot be asked
+  /// (offline, an error page) is left to the sign-in itself to report.
+  Future<void> _checkServer(AtlasApi api) async {
+    final ServerDiscovery d;
+    try {
+      d = await api.discovery();
+    } on NetworkError {
+      return;
+    } on ApiError {
+      return;
+    }
+    // A server without the route cannot say what it speaks: the sign-in itself reports that.
+    if (d.legacy) return;
+    final why = d.incompatibility();
+    if (why != null) throw ServerIncompatible(why);
+  }
+
+  final _discovered = <String, ServerDiscovery?>{};
+
+  /// SY-A-14: what the server at [url] offers, asked once per address; null when it cannot be
+  /// asked (offline, not an address).
+  Future<ServerDiscovery?> discover(String url) async {
+    final key = url.trim().replaceAll(RegExp(r'/+$'), '');
+    if (key.isEmpty) return null;
+    if (_discovered.containsKey(key)) return _discovered[key];
+    try {
+      final d = await AtlasApi(key).discovery();
+      return _discovered[key] = d;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// How many items this device holds (tasks, projects, habits and the like).
@@ -464,7 +517,7 @@ class AccountController extends ChangeNotifier {
       keyring: ring,
       state: state,
       save: _saveState,
-    )..addListener(notifyListeners);
+    )..addListener(_onEngine);
     // SH-1: project keys are fetched and opened in each round (and after membership changes).
     sharing = SharingService(api: _api!, engine: engine!, session: s);
     engine!.hydrateKeys = () async {
@@ -573,6 +626,70 @@ class AccountController extends ChangeNotifier {
 
   Future<void> syncNow() async => engine?.sync();
 
+  /// SY-U-1: whether the device has a network, checked each time the server does not answer.
+  bool networkUp = false;
+
+  void _onEngine() {
+    notifyListeners();
+    if (engine?.phase != SyncPhase.offline) return;
+    unawaited(
+      deviceHasNetwork().then((up) {
+        if (up == networkUp) return;
+        networkUp = up;
+        notifyListeners();
+      }),
+    );
+  }
+
+  /// SY-U-1: what the sync badge says.
+  SyncStatus get syncStatus {
+    final e = engine;
+    if (!signedIn || e == null) return SyncStatus.local;
+    final err = e.lastError;
+    return switch (e.phase) {
+      SyncPhase.syncing => SyncStatus.syncing,
+      SyncPhase.idle => SyncStatus.synced,
+      SyncPhase.offline =>
+        networkUp ? SyncStatus.unreachable : SyncStatus.offline,
+      SyncPhase.error =>
+        err is ApiError && (err.status == 429 || err.status == 503)
+            ? SyncStatus.slow
+            : SyncStatus.error,
+    };
+  }
+
+  /// SY-A-4: the changes on this device the server does not have yet: the queue, and edits made
+  /// since the last round.
+  int unsyncedChanges() {
+    final e = engine;
+    if (e == null) return 0;
+    e.diffLocal();
+    return e.pending;
+  }
+
+  /// SY-U-7, SY-S-15: a fresh copy from the server, the queue kept and sent first.
+  Future<void> resync() async {
+    final e = engine;
+    if (e == null) return;
+    await e.resync();
+  }
+
+  /// SY-U-5: the shared projects whose key has not reached this device: (id, name or null).
+  List<(String, String?)> keylessProjects() {
+    final e = engine;
+    if (e == null) return const [];
+    return [
+      for (final id in e.keylessProjects())
+        (id, store.projects.where((p) => p.id == id).firstOrNull?.name),
+    ];
+  }
+
+  /// SY-U-5: leaves [projectId], dropping the changes held back for it.
+  Future<void> leaveKeylessProject(String projectId) async {
+    await engine?.leaveProject(projectId);
+    unawaited(syncNow());
+  }
+
   Future<void> _connectRealtime() async {
     final api = _api, e = engine;
     if (api == null || e == null || _disposed || _socket != null) return;
@@ -624,7 +741,7 @@ class AccountController extends ChangeNotifier {
     _socket?.sink.close();
     _socket = null;
     store.removeListener(_onStoreChanged);
-    engine?.removeListener(notifyListeners);
+    engine?.removeListener(_onEngine);
     engine = null;
     sharing = null;
   }

@@ -3,8 +3,9 @@
 // secret the server never sees, under which this device wraps a copy of the account's keys. It is
 // shown once. Revoking it ends its sessions and drops the wrapped keys.
 
+import '../secret_clipboard.dart';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/strings.dart';
 import '../../sync/account_controller.dart';
@@ -114,7 +115,7 @@ class _ApiTokensSectionState extends State<ApiTokensSection> {
             icon: const Icon(Icons.copy, size: 16),
             label: Text(tr('Copy token')),
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: token));
+              await copySecret(token);
               if (ctx.mounted) toast(ctx, tr('Token copied'));
             },
           ),

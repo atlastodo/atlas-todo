@@ -9,8 +9,50 @@ import 'package:atlas/ui/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:atlas/sync/todo_sync.dart';
+import 'package:atlas/ui/screens/account.dart' show AccountScope;
+import 'package:atlas/ui/screens/sharing.dart' show showShareDialog;
+import 'package:atlas/ui/shell.dart';
+import 'package:atlas_client/crypto/keys.dart' show generateKey;
+import 'package:atlas_client/engine.dart';
+import 'package:atlas_client/sharing.dart';
+import 'package:atlas_client/wire.dart' show Keyring;
+
+import 'sidebar_polish_test.dart' show fakeSession;
 import 'support/app.dart';
-import 'sync_engine_test.dart' show emptyStore;
+import 'sync_engine_test.dart' show emptyStore, FakeApi, FakeServer;
+
+/// SH-10: members as the server lists them; the owner's account scheduled for deletion until
+/// someone claims the project.
+class _OwnerLeavingApi extends FakeApi {
+  _OwnerLeavingApi() : super(FakeServer());
+  String owner = 'ana';
+  final claimed = <String>[];
+
+  @override
+  Future<List<Map>> listMembers(String projectId) async => [
+    for (final (id, email) in [
+      ('ana', 'ana@example.test'),
+      ('u1', 'me@example.com'),
+    ])
+      {
+        'user_id': id,
+        'email': email,
+        'display_name': '',
+        'role': id == owner ? 'owner' : 'editor',
+        'state': 'active',
+        'deletion_scheduled': id == 'ana',
+        'has_key': true,
+      },
+  ];
+
+  @override
+  Future<Map> claimOwnership(String projectId) async {
+    claimed.add(projectId);
+    owner = 'u1';
+    return {};
+  }
+}
 
 void share(AppStore store, Project p, {String myRole = 'owner'}) {
   store.actorId = 'me';
@@ -99,6 +141,57 @@ void main() {
       await settle(tester);
       expect(find.text(t.title), findsWidgets);
       await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'SH-10: when the owner is leaving, a member is told and can become owner',
+    (tester) async {
+      final store = await pumpApp(tester);
+      final p = store.activeProjects.first;
+      final account = AccountScope.maybeOf(
+        tester.element(find.byType(Sidebar)),
+      )!;
+      final api = _OwnerLeavingApi();
+      final engine = SyncEngine(
+        host: TodoSyncHost(store),
+        api: api,
+        keyring: Keyring(dek: generateKey()),
+        state: SyncState(userId: 'u1', node: 'd1'),
+      );
+      account
+        ..session = fakeSession()
+        ..engine = engine
+        ..sharing = SharingService(
+          api: api,
+          engine: engine,
+          session: fakeSession(),
+        );
+      showShareDialog(tester.element(find.byType(Sidebar)), p);
+      await settle(tester);
+      expect(
+        find.text('The project owner’s account is scheduled for deletion.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('share-claim')));
+      await settle(tester);
+      expect(
+        find.text(
+          'Are you sure you want to take over ownership of this project?',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Become owner'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await settle(tester);
+      expect(api.claimed, [p.id]);
+      expect(
+        find.text('You are now the owner of this project'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('share-claim')), findsNothing);
     },
   );
 

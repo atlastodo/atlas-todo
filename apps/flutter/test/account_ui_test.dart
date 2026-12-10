@@ -1,8 +1,17 @@
 // Settings → Account & sync (spec/sync.md SY-A-*): the form's checks, switching to sign-up, the
 // recovery phrase dialog, and the sidebar's status line.
 
+import 'dart:convert';
+
+import 'package:atlas/sync/todo_sync.dart';
 import 'package:atlas/ui/widgets/sync_badge.dart';
-import 'package:atlas_client/api.dart' show ApiError;
+import 'package:atlas_client/account.dart' show AccountScheduledForDeletion;
+import 'package:atlas_client/api.dart' show ApiError, ServerIncompatibility;
+import 'package:atlas_client/crypto/keys.dart' show generateKey;
+import 'package:atlas_client/engine.dart';
+import 'package:atlas_client/wire.dart' show Keyring;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:atlas/sync/account_controller.dart';
 import 'package:atlas/ui/screens/account.dart';
 import 'package:atlas/ui/shell.dart';
@@ -11,6 +20,52 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'sidebar_polish_test.dart' show fakeSession;
 import 'support/app.dart';
+import 'sync_engine_test.dart' show FakeApi, FakeServer;
+
+/// A server answering [discovery] at `/discovery`, and [login] (status, body) at `/auth/login`
+/// and `/auth/account/cancel-deletion`; every request is kept in [seen].
+http.Client fakeHttp(
+  List<http.Request> seen, {
+  Map<String, Object?>? discovery,
+  (int, Map<String, Object?>)? login,
+}) => MockClient((r) async {
+  seen.add(r);
+  http.Response json(int status, Object body) => http.Response(
+    jsonEncode(body),
+    status,
+    headers: {'content-type': 'application/json'},
+  );
+  return switch (r.url.path) {
+    '/discovery' =>
+      discovery == null
+          ? http.Response('<html></html>', 404)
+          : json(200, discovery),
+    '/auth/salt' => json(200, {
+      'salt': '00112233445566778899aabbccddeeff',
+      'is_e2ee': true,
+    }),
+    '/auth/login' || '/auth/account/cancel-deletion' => json(
+      login?.$1 ?? 403,
+      login?.$2 ??
+          {'error': 'invalid credentials', 'code': 'invalid_credentials'},
+    ),
+    _ => json(404, {'error': 'not found'}),
+  };
+});
+
+Map<String, Object?> discoveryOf({
+  int protocol = 7,
+  List<String> apps = const ['todo'],
+}) => {
+  'service': 'atlas-server',
+  'version': '0.2.0',
+  'protocol_version': protocol,
+  'min_protocol_version': 7,
+  'capabilities': <String>[],
+  'apps': [
+    for (final a in apps) {'id': a, 'name': a, 'version': 1},
+  ],
+};
 
 Future<void> openAccount(WidgetTester tester) async {
   await openSidebar(tester, 'Settings');
@@ -118,6 +173,159 @@ void main() {
     );
   }
 
+  testWidgets(
+    'SY-A-4: signing out with changes the server lacks says so, and that removing loses them',
+    (tester) async {
+      final store = await pumpApp(tester);
+      final account = AccountScope.maybeOf(
+        tester.element(find.byType(Sidebar)),
+      )!;
+      account
+        ..session = fakeSession()
+        ..engine = SyncEngine(
+          host: TodoSyncHost(store),
+          api: FakeApi(FakeServer()),
+          keyring: Keyring(dek: generateKey()),
+          state: SyncState(userId: 'u1', node: 'd1'),
+        );
+      account.notifyListeners();
+      await settle(tester);
+      await openAccount(tester);
+      await tester.ensureVisible(
+        find.widgetWithText(OutlinedButton, 'Sign out'),
+      );
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Sign out'));
+      await settle(tester);
+      expect(
+        find.textContaining('have not reached the server yet'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('they are lost'), findsOneWidget);
+      expect(find.textContaining('They stay in your account'), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Sign out anyway'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('sign-out-remove')));
+      await tester.pump();
+      expect(find.textContaining('on this device only'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Sign out'), findsOneWidget);
+    },
+  );
+
+  Future<void> signInWith(
+    WidgetTester tester,
+    http.Client client, {
+    required bool Function() until,
+    Finder? button,
+  }) async {
+    await tester.runAsync(
+      () => http.runWithClient(() async {
+        await tester.tap(
+          button ?? find.widgetWithText(FilledButton, 'Sign in'),
+        );
+        for (var i = 0; i < 400 && !until(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }, () => client),
+    );
+    await settle(tester);
+  }
+
+  Future<void> fillSignIn(WidgetTester tester) async {
+    await pumpApp(tester);
+    await openAccount(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Server'),
+      'https://atlas.example.test',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email'),
+      'me@example.test',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Password'),
+      'correct horse battery staple',
+    );
+  }
+
+  testWidgets(
+    'SY-A-12b: an account scheduled for deletion says so and can be restored',
+    (tester) async {
+      await fillSignIn(tester);
+      final seen = <http.Request>[];
+      final client = fakeHttp(
+        seen,
+        discovery: discoveryOf(),
+        login: (
+          403,
+          {'error': 'account_scheduled_deletion', 'days_remaining': 12},
+        ),
+      );
+      await signInWith(
+        tester,
+        client,
+        until: () => seen.any((r) => r.url.path == '/auth/login'),
+      );
+      expect(
+        find.text(
+          'This account is scheduled to be permanently deleted in 12 days.',
+        ),
+        findsOneWidget,
+      );
+
+      await signInWith(
+        tester,
+        client,
+        button: find.byKey(const ValueKey('restore-account')),
+        until: () =>
+            seen.any((r) => r.url.path == '/auth/account/cancel-deletion'),
+      );
+      final cancel = seen.lastWhere(
+        (r) => r.url.path == '/auth/account/cancel-deletion',
+      );
+      expect((jsonDecode(cancel.body) as Map)['email'], 'me@example.test');
+    },
+  );
+
+  for (final (name, d, says) in [
+    ('older', discoveryOf(protocol: 6), 'older Atlas than this app needs'),
+    (
+      'without todo',
+      discoveryOf(apps: ['journal']),
+      'does not offer Atlas Todo',
+    ),
+  ]) {
+    testWidgets('SY-A-14: a server $name is refused before signing in', (
+      tester,
+    ) async {
+      await fillSignIn(tester);
+      final seen = <http.Request>[];
+      await signInWith(
+        tester,
+        fakeHttp(seen, discovery: d),
+        until: () => seen.any((r) => r.url.path == '/discovery'),
+      );
+      expect(find.textContaining(says), findsOneWidget);
+      expect(seen.any((r) => r.url.path == '/auth/salt'), isFalse);
+    });
+  }
+
+  testWidgets('SY-A-14: a server without /discovery still signs in', (
+    tester,
+  ) async {
+    await fillSignIn(tester);
+    final seen = <http.Request>[];
+    await signInWith(
+      tester,
+      fakeHttp(seen),
+      until: () => seen.any((r) => r.url.path == '/auth/login'),
+    );
+    expect(find.text('Wrong email or password.'), findsOneWidget);
+  });
+
   testWidgets('SY-A-4: signed out, the sidebar says the data is local', (
     tester,
   ) async {
@@ -166,5 +374,15 @@ void main() {
       'Wrong email or password.',
     );
     expect(suggestedServer(), isA<String>());
+    expect(
+      describeAccountError(const AccountScheduledForDeletion(1)),
+      'This account is scheduled to be permanently deleted in 1 day.',
+    );
+    expect(
+      describeAccountError(
+        const ServerIncompatible(ServerIncompatibility.tooOld),
+      ),
+      contains('older Atlas'),
+    );
   });
 }

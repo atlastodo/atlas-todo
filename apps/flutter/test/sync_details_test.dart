@@ -1,0 +1,201 @@
+// SY-U-1, SY-U-3…7: what the sync badge and Sync details say about a slow or unreachable server,
+// a fast clock, rejected changes, projects without a key, changes dropped for a left project, and
+// Resync; signed in to an in-memory server.
+
+import 'package:atlas/sync/account_controller.dart';
+import 'package:atlas/sync/todo_sync.dart';
+import 'package:atlas/ui/screens/account.dart';
+import 'package:atlas/ui/shell.dart';
+import 'package:atlas/ui/widgets/sync_badge.dart';
+import 'package:atlas_client/api.dart';
+import 'package:atlas_client/wire.dart' show Keyring;
+import 'package:atlas_client/crypto/keys.dart' show generateKey;
+import 'package:atlas_client/engine.dart';
+import 'package:atlas_client/hlc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'sidebar_polish_test.dart' show fakeSession;
+import 'support/app.dart';
+import 'sync_engine_test.dart' show FakeApi, FakeServer;
+
+void main() {
+  /// The app, signed in to an in-memory server.
+  Future<(AccountController, SyncEngine, FakeApi)> signedIn(
+    WidgetTester tester,
+  ) async {
+    final store = await pumpApp(tester);
+    final account = AccountScope.maybeOf(tester.element(find.byType(Sidebar)))!;
+    final api = FakeApi(FakeServer());
+    final engine = SyncEngine(
+      host: TodoSyncHost(store),
+      api: api,
+      keyring: Keyring(dek: generateKey()),
+      state: SyncState(userId: 'u1', node: 'd1'),
+    );
+    account
+      ..session = fakeSession()
+      ..engine = engine;
+    engine.addListener(account.notifyListeners);
+    account.notifyListeners();
+    await settle(tester);
+    return (account, engine, api);
+  }
+
+  String badgeWord(WidgetTester tester) => tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byType(SyncBadge),
+          matching: find.byType(Text),
+        ),
+      )
+      .first
+      .data!;
+
+  Future<void> openDetails(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('sync-badge')));
+    await settle(tester);
+  }
+
+  testWidgets(
+    'SY-U-1: a busy server reads Slow; no answer with a network reads Unreachable',
+    (tester) async {
+      final (account, engine, _) = await signedIn(tester);
+      engine
+        ..phase = SyncPhase.error
+        ..lastError = ApiError(429, 'too many requests');
+      account.notifyListeners();
+      await settle(tester);
+      expect(badgeWord(tester), 'Slow');
+
+      engine
+        ..phase = SyncPhase.offline
+        ..lastError = NetworkError('connection refused');
+      account.networkUp = false;
+      account.notifyListeners();
+      await settle(tester);
+      expect(badgeWord(tester), 'Offline');
+
+      account.networkUp = true;
+      account.notifyListeners();
+      await settle(tester);
+      expect(badgeWord(tester), 'Unreachable');
+      await openDetails(tester);
+      expect(find.textContaining('can’t reach the server'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SY-U-3/4/6: a fast clock, rejected changes and dropped changes, each dismissible',
+    (tester) async {
+      final (account, engine, _) = await signedIn(tester);
+      final t = account.store.liveTasks.first;
+      engine.clockSkewMs = 3 * 60000;
+      engine.state.rejected.addAll([
+        RejectedChange(
+          opId: 'op1',
+          kind: 'task',
+          entityId: t.id,
+          field: 'title',
+          status: 403,
+          message: 'forbidden: commenters cannot edit tasks',
+          atMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+        RejectedChange(
+          opId: 'op2',
+          kind: 'comment',
+          entityId: 'c1',
+          status: 413,
+          message: 'payload too large',
+          atMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      ]);
+      engine.state.leftDiscarded = 2;
+      await openDetails(tester);
+
+      expect(find.text('This device’s clock is 3 min fast'), findsOneWidget);
+      expect(find.text('2 rejected changes'), findsOneWidget);
+      expect(find.text('Task · ${t.title}'), findsOneWidget);
+      expect(
+        find.textContaining('forbidden: commenters cannot edit tasks'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Too large to sync'), findsOneWidget);
+      expect(
+        find.text('2 queued changes to projects you left were discarded'),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byTooltip('Remove this rejected change from the list').first,
+      );
+      await settle(tester);
+      expect(find.text('1 rejected change'), findsOneWidget);
+      expect(engine.state.rejected.single.opId, 'op2');
+      await tester.tap(find.text('Clear all'));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('sync-rejected')), findsNothing);
+
+      await tester.tap(find.byTooltip('Dismiss'));
+      await settle(tester);
+      expect(find.textContaining('projects you left'), findsNothing);
+      expect(engine.state.leftDiscarded, 0);
+    },
+  );
+
+  testWidgets('SY-U-5: a project without its key is listed and can be left', (
+    tester,
+  ) async {
+    final (account, engine, api) = await signedIn(tester);
+    final p = account.store.activeProjects.first;
+    final m = engine.state.entities['member'] = SyncedEntity('project_member');
+    for (final f in {
+      'project_id': p.id,
+      'user_id': 'u1',
+      'state': 'active',
+      'role': 'editor',
+    }.entries) {
+      m.lww.set(f.key, f.value, const Hlc(1, 0, 'server'));
+    }
+    await openDetails(tester);
+    expect(find.text('Projects without a key'), findsOneWidget);
+    expect(find.text(p.name), findsWidgets);
+
+    await tester.tap(find.byKey(ValueKey('keyless-leave-${p.id}')));
+    await settle(tester);
+    expect(
+      find.textContaining('You will no longer be a member of ${p.name}'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('keyless-leave-go')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+    expect(api.removed, [(p.id, 'u1')]);
+  });
+
+  testWidgets('SY-U-7: Resync asks first, then says it is done', (
+    tester,
+  ) async {
+    final (account, engine, api) = await signedIn(tester);
+    await openDetails(tester);
+    await tester.tap(find.byKey(const ValueKey('sync-resync')));
+    await settle(tester);
+    expect(find.text('Resync this device?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('resync-go')));
+    await tester.runAsync(() async {
+      while (engine.phase == SyncPhase.syncing || engine.lastSynced == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await settle(tester);
+    expect(
+      find.text(
+        'Resync complete. This device now has a fresh copy from the server.',
+      ),
+      findsOneWidget,
+    );
+    expect(api.server.log, isNotEmpty, reason: 'the queue went out');
+  });
+}

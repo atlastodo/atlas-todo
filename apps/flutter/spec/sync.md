@@ -91,6 +91,11 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   habits and the rest are cleared from this device once syncing has stopped, so nothing is deleted
   on the server or on other devices. Off, the data stays on the device and stops syncing. Test:
   `account_ui_test`.
+  - Changes not yet on the server (the queue, and edits since the last round) change what it says:
+    "n changes on this device have not reached the server yet." With removal on, they are lost:
+    the dialog says so, no longer says the tasks stay in the account, and the button reads **Sign
+    out anyway**. With removal off, they stay on this device only, and it says that. Test:
+    `account_ui_test`.
 - **SY-A-5** The server is configurable (Settings → Account): a self-hosted server's URL.
 - **SY-A-6** Forgot password: the recovery phrase opens the account's recovery-wrapped keys, answers
   the server's challenge, and re-wraps the keys under a new password; the root key comes back from
@@ -123,8 +128,28 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   shown once as at sign-up; the old one stops working.
 - **SY-A-12** Delete account (the password confirms): the server schedules the account and its data
   for deletion (signing back in within 30 days cancels); this device signs out and clears its copy.
+- **SY-A-12b** Signing in with the password to an account scheduled for deletion (the server's 403
+  `account_scheduled_deletion` with `days_remaining`) does not fail with a bare error: the form says
+  "This account is scheduled to be permanently deleted in n days." and offers **Cancel deletion and
+  restore account**, which signs in through `POST /auth/account/cancel-deletion` with the same
+  credentials and goes on as a sign-in (SY-S-9 included). Past the grace period it reads "This
+  account has been deleted." A passkey sign-in to such an account shows the same notice; restoring
+  takes the password (the server's cancel route checks it). Test:
+  `account_ui_test`.
+- **SY-A-14** Before signing in or up, the app asks the server what it is (`GET /discovery`): one
+  that speaks an older sync protocol than this app's (7) is refused with "This server runs an older
+  Atlas than this app needs. Ask its operator to update it.", one that does not offer the todo app
+  with "This server does not offer Atlas Todo. Ask its operator to enable it." A server without
+  the route (a 404 or a page that is not its JSON) cannot say what it speaks, so it is not refused
+  here; the sign-in itself reports what goes wrong. The passkey buttons show only when the server lists
+  the `passkeys` capability (while unknown, offline or still loading, they show). Test:
+  `account_ui_test`.
+- **SY-A-15** A copied secret (the recovery phrase, a new API token) is marked sensitive on Android
+  (`ClipDescription.EXTRA_IS_SENSITIVE`), so the system's copy preview and keyboards that honour it
+  keep it out of view and history; on every platform it is cleared after a minute unless something
+  else was copied since (best effort: the app must be running). Manual on Android.
 
-Checklist: ✅ SY-A-1…12, SY-A-1b (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
+Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14 (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
 
 - **SY-A-13** The sign-in and sign-up forms work with the browser's password manager (and Android's
   autofill): email and password form one autofill group (email as the username, the password as
@@ -140,8 +165,10 @@ Checklist: ✅ SY-A-1…12, SY-A-1b (`sync_server_test`, `account_ui_test`, `acc
 
 - **SY-U-1** The sidebar's footer shows the sync state as a coloured dot and one short word, never a
   sentence that has to be cut off: **Local** (grey, no account), **Synced** (green), **Syncing…**
-  (a spinning icon), **Offline** (red), **Sync error** (amber); changes waiting to go out add a small
-  count. Collapsed, the dot alone, with the word as its tooltip. The dot sits in the menu's icon
+  (a spinning icon), **Offline** (red: the device has no network), **Unreachable** (red: it has a
+  network, the server does not answer), **Slow** (amber: the server asked to wait, 429 or 503),
+  **Sync error** (amber); changes waiting to go out add a small count. Whether the device has a
+  network: the browser's `navigator.onLine` on the web, any network interface up elsewhere. Collapsed, the dot alone, with the word as its tooltip. The dot sits in the menu's icon
   column, centred under the icons above it, and the word lines up with their labels, collapsed or
   not. On phones the same badge heads the Menu sheet.
   Its hover (HV-3) is a rounded highlight hugging the dot and the word, with even space around
@@ -149,9 +176,35 @@ Checklist: ✅ SY-A-1…12, SY-A-1b (`sync_server_test`, `account_ui_test`, `acc
 - **SY-U-2** Tapping it opens **Sync details** (a dialog; a sheet on phones): the status, the account
   and server, when it last synced (or "Never"), how many changes are waiting, and the last error in
   plain words, with **Sync now**. Without an account it explains that the data stays on this device
-  and offers **Sign in or create an account** (Settings → Account).
+  and offers **Sign in or create an account** (Settings → Account). Server unreachable reads "The
+  app can't reach the server. Check your connection or the server address; it will keep retrying
+  automatically." instead of the raw error.
+- **SY-U-3** A clock measured a minute or more fast (SY-S-11) shows "This device's clock is n min
+  fast" with "Changes made here wait to sync until the real time catches up. Set the clock to update
+  automatically to fix this."
+- **SY-U-4** Rejected changes (SY-S-13) are listed under "n rejected changes", newest first, one
+  per item and reason (an edit is several ops, refused alike): what
+  it was (the item's kind and, when the item still exists, its title), why (the server's message;
+  for a 413 "Too large to sync: the server accepts less in one request. The change was undone on
+  this device."), and when. Each has a ✕ to remove it from the list, and **Clear all** removes
+  them all. The list is kept across restarts, on this device only, per account, at most 50.
+- **SY-U-5** **Projects without a key**: the shared projects this account is an active member (not
+  owner) of whose key has not reached this device, by name, or "Project 1a2b3c4d…" when the name is
+  sealed too, with "Their owner has not sent this device the project's key, so your changes to them
+  are held back and their names can't be shown. Only the owner can send the key; leaving a project
+  discards your held-back changes to it." Each has **Leave** (confirmed: "You will no longer be a
+  member of …. Your changes to it that are waiting for its key are discarded. This can't be
+  undone."), which leaves the project on the server and drops those changes.
+- **SY-U-6** Changes dropped because their project was left (SY-S-14) show "n queued changes to
+  projects you left were discarded" with "You're no longer a member of those projects, so the
+  server can't take them." and a ✕ that clears the notice.
+- **SY-U-7** **Resync** (confirmed: "This replaces this device's copy of your data with a fresh one
+  from the server. Changes that have not synced yet are kept and sent first. Use it when this
+  device shows something your other devices don't. With a lot of data it can take a while.")
+  runs SY-S-15 and then says "Resync complete. This device now has a fresh copy from the server.",
+  or why not: offline, unreachable, or "Resync failed: …". It is off while a resync runs.
 
-Checklist: ✅ SY-U-1…2 (`sidebar_polish_test`)
+Checklist: ✅ SY-U-1…7 (`sidebar_polish_test`, `sync_details_test`)
 
 ## Sync (SY-S)
 
@@ -191,7 +244,25 @@ Checklist: ✅ SY-U-1…2 (`sidebar_polish_test`)
   of device nodes (the older form still reads), in its own file on phones and desktops (written
   whole, then swapped in; moved over from shared_preferences once), in browser storage on the web.
 
-Checklist: ✅ SY-S-1…5, 5b, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7 (`AccountController`; untested beyond the engine) · ✅ SY-S-9 (`account_security_test`)
+- **SY-S-13** A change the server refuses for good never blocks the ones behind it. A push refused
+  with 413 (too large), 422, a 400 other than `clock_skew`, or a 403 that names no account-wide
+  reason (no `code`, and not `account_scheduled_deletion` or `account_disabled`) is split in halves
+  and each half pushed again, until the refused op stands alone. That op leaves the queue and is
+  recorded as a rejected change (its op id, kind, entity, field, the HTTP status, the server's
+  message and when), and it is undone on this device: the merged state is rebuilt from a snapshot
+  with the rest of the queue on top (as SY-S-8), so the value the server holds shows again. Anything
+  else (offline, 401, 429, 5xx, an account-wide 403) leaves the queue as it is for the next round.
+  Ops whose project key has not arrived wait in the queue without holding back the others. Core's
+  `SyncEngine`; test `sync_engine_test`.
+- **SY-S-14** After each round, queued changes to a project this account is no longer an active
+  member of (left or removed, on any device) are dropped, since the server takes no writes from a
+  non-member, and counted (SY-U-6). A refused change (SY-S-13) to such a project counts there
+  instead of as rejected.
+- **SY-S-15** Resync: the merged state and the pull cursor are dropped, the queue is kept, and the
+  next round takes a fresh snapshot with the queue on top and sends it (as SY-S-8). It needs the
+  server: offline it is not started.
+
+Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-6…7 (`AccountController`; untested beyond the engine) · ✅ SY-S-9 (`account_security_test`)
 
 ## Mapping (SY-M)
 
@@ -337,7 +408,14 @@ After client-core's `projectKeys.ts`, `trust.ts`, `rotation.ts` and atlas-todo's
   show by the member's display name or email ("You" for this account, "Someone" for an unknown
   id).
 
-Checklist: ✅ SH-1…9 (`sharing_test`: a live two-account share, accept, edits both ways,
+- **SH-10** When every active owner of a shared project has an account scheduled for deletion (the
+  member list's `deletion_scheduled`), the Members sheet says "The project owner's account is
+  scheduled for deletion." and an active member who is not an owner gets **Become owner**
+  (confirmed: "Are you sure you want to take over ownership of this project?"). It calls `POST
+  /projects/<id>/claim-ownership`; the member becomes the owner ("You are now the owner of this
+  project") and the old owners editors. Test: `sharing_ui_test`.
+
+Checklist: ✅ SH-10 (`sharing_ui_test`) · ✅ SH-1…9 (`sharing_test`: a live two-account share, accept, edits both ways,
 assignment, comments, role change, safety numbers, removal with rotation, a second device of the
 owner, and refusal of a key for an invite not accepted; locked values reopening and rescoping
 against the fake server. `sharing_ui_test`: membership, the assignee picker, Assigned to me, the

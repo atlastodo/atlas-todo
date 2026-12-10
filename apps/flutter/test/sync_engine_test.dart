@@ -55,9 +55,29 @@ class FakeApi extends AtlasApi {
   /// refused with `clock_skew`, as atlas-server does.
   int? serverNow;
 
+  /// SY-S-13: refuses a push holding an op this answers for, with the error it returns, as
+  /// atlas-server refuses a whole batch for one op at fault.
+  ApiError? Function(Map<String, Object?> op)? refuse;
+
+  /// Members removed through the API: (project, user).
+  final removed = <(String, String)>[];
+
+  @override
+  Future<void> removeMember(String projectId, String userId) async {
+    if (offline) throw NetworkError('offline');
+    removed.add((projectId, userId));
+  }
+
   @override
   Future<Map> push(List<Map<String, Object?>> operations) async {
     if (offline) throw NetworkError('offline');
+    final refuse = this.refuse;
+    if (refuse != null) {
+      for (final o in operations) {
+        final e = refuse(o);
+        if (e != null) throw e;
+      }
+    }
     final now = serverNow;
     if (now != null &&
         operations.any(
@@ -439,6 +459,172 @@ void main() async {
         jsonEncode([j['entities'], j['nodes']]).length,
         lessThan(jsonEncode(v1['entities']).length * 0.6),
       );
+    });
+  });
+
+  group('refused, left and keyless changes', () {
+    late FakeServer srv;
+    late FakeApi apiA, apiB;
+    late Keyring ring;
+    late AppStore a, b;
+    late SyncEngine ea, eb;
+    setUp(() {
+      srv = FakeServer();
+      ring = Keyring(dek: generateKey());
+      apiA = FakeApi(srv);
+      apiB = FakeApi(srv);
+      a = emptyStore();
+      b = emptyStore();
+      ea = device(a, apiA, ring);
+      eb = device(b, apiB, ring);
+    });
+
+    /// This account's membership of [projectId], as the server writes it.
+    void member(SyncEngine e, String projectId, String state, {int at = 1}) {
+      final m = e.state.entities['member-$projectId'] ??= SyncedEntity(
+        'project_member',
+      );
+      for (final f in {
+        'project_id': projectId,
+        'user_id': 'u',
+        'state': state,
+        'role': 'editor',
+      }.entries) {
+        m.lww.set(f.key, f.value, Hlc(at, 0, 'server'));
+      }
+    }
+
+    test('SY-S-13: a change refused for good is undone and listed; the rest still sync', () async {
+      final p = a.addProject('Home');
+      final t = a.addTask(title: 'Buy milk', projectId: p.id);
+      await ea.sync();
+
+      a.updateTask(a.task(t.id)!, (x) => x.title = 'Buy oat milk');
+      final other = a.addTask(title: 'Call mum', projectId: p.id);
+      apiA.refuse = (o) => o['entity_id'] == t.id
+          ? ApiError(403, 'forbidden: commenters cannot edit tasks')
+          : null;
+      await ea.sync();
+
+      expect(ea.phase, SyncPhase.idle);
+      expect(ea.pending, 0);
+      expect(a.task(t.id)?.title, 'Buy milk', reason: 'undone on this device');
+      expect(ea.state.rejected.single.entityId, t.id);
+      expect(ea.state.rejected.single.status, 403);
+      expect(
+        ea.state.rejected.single.message,
+        'forbidden: commenters cannot edit tasks',
+      );
+
+      await eb.sync();
+      expect(b.task(other.id)?.title, 'Call mum');
+      expect(b.task(t.id)?.title, 'Buy milk');
+
+      // Kept across a restart, until dismissed.
+      final restored = SyncState.fromJson(
+        jsonDecode(jsonEncode(ea.state.toJson())) as Map,
+      );
+      expect(restored.rejected.single.opId, ea.state.rejected.single.opId);
+      await ea.dismissRejected(ea.state.rejected.single.opId);
+      expect(ea.state.rejected, isEmpty);
+    });
+
+    test('SY-S-13: a 413 is rejected too; an account-wide 403 and a busy server keep the queue', () async {
+      final p = a.addProject('Home');
+      final big = a.addTask(title: 'x' * 50, projectId: p.id);
+      apiA.refuse = (o) =>
+          o['entity_id'] == big.id ? ApiError(413, 'payload too large') : null;
+      await ea.sync();
+      expect(ea.state.rejected.single.status, 413);
+      expect(
+        a.task(big.id),
+        isNull,
+        reason: 'never on the server, so gone here',
+      );
+      apiA.refuse = null;
+
+      a.addTask(title: 'Waits', projectId: p.id);
+      for (final e in [
+        ApiError(403, 'account_scheduled_deletion', {
+          'error': 'account_scheduled_deletion',
+          'days_remaining': 20,
+        }),
+        ApiError(403, 'app not enabled', {
+          'error': 'app not enabled',
+          'code': 'app_not_enabled',
+        }),
+        ApiError(429, 'too many requests'),
+        ApiError(503, 'busy'),
+      ]) {
+        apiA.refuse = (_) => e;
+        await ea.sync();
+        expect(ea.phase, SyncPhase.error, reason: e.message);
+        expect(ea.pending, greaterThan(0), reason: e.message);
+        expect(ea.state.rejected, hasLength(1), reason: e.message);
+      }
+      apiA.refuse = null;
+      await ea.sync();
+      expect(ea.pending, 0);
+      expect(a.tasks.any((t) => t.title == 'Waits'), isTrue);
+    });
+
+    test('SY-S-13/14, SY-U-5: a project without its key holds back only its own changes; leaving drops them', () async {
+      final p = a.addProject('Shared');
+      await ea.sync();
+      member(ea, p.id, 'active');
+      expect(ea.keylessProjects(), [p.id]);
+
+      a.addTask(title: 'In the shared project', projectId: p.id);
+      final inbox = a.addTask(title: 'In the inbox');
+      await ea.sync();
+      expect(ea.pending, greaterThan(0), reason: 'waits for the key');
+      await eb.sync();
+      expect(
+        b.task(inbox.id)?.title,
+        'In the inbox',
+        reason: 'not held back by the keyless ones',
+      );
+
+      await ea.leaveProject(p.id);
+      expect(apiA.removed, [(p.id, 'u')]);
+      expect(ea.pending, 0);
+    });
+
+    test('SY-S-14: queued changes to a project left elsewhere are dropped and counted', () async {
+      final p = a.addProject('Shared');
+      await ea.sync();
+      member(ea, p.id, 'active');
+      a.addTask(title: 'Never sent', projectId: p.id);
+      await ea.sync();
+      expect(ea.pending, greaterThan(0));
+
+      member(ea, p.id, 'removed', at: 2);
+      await ea.sync();
+      expect(ea.pending, 0);
+      expect(ea.state.leftDiscarded, greaterThan(0));
+      expect(ea.state.rejected, isEmpty);
+      await ea.dismissLeftDiscarded();
+      expect(ea.state.leftDiscarded, 0);
+    });
+
+    test('SY-S-15: resync takes a fresh copy and keeps the queue', () async {
+      final p = a.addProject('Home');
+      final ghost = a.addTask(title: 'Gone from the server', projectId: p.id);
+      await ea.sync();
+      await eb.sync();
+      expect(b.task(ghost.id), isNotNull);
+      srv.log.removeWhere((o) => o['entity_id'] == ghost.id);
+
+      apiB.offline = true;
+      final queued = b.addTask(title: 'Made offline', projectId: p.id);
+      await expectLater(eb.resync(), throwsA(isA<NetworkError>()));
+      apiB.offline = false;
+
+      await eb.resync();
+      expect(b.task(ghost.id), isNull);
+      expect(b.task(queued.id)?.title, 'Made offline');
+      await ea.sync();
+      expect(a.task(queued.id)?.title, 'Made offline');
     });
   });
 

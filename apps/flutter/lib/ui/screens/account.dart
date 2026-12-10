@@ -1,6 +1,10 @@
 // Settings → Account (spec/sync.md SY-A-*): sign up or in to an Atlas server, the sync status,
 // signing out; the recovery phrase shown once after signing up.
 
+import '../secret_clipboard.dart';
+
+import 'dart:async';
+
 import '../widgets/sheet.dart' show openOnce;
 
 import 'package:material_ui/material_ui.dart';
@@ -45,6 +49,17 @@ String describeAccountError(Object e) => switch (e) {
     'That recovery phrase doesn’t match this account.',
   ),
   LegacyAccount() => e.toString(),
+  AccountScheduledForDeletion(:final daysRemaining) => trn(
+    'This account is scheduled to be permanently deleted in {{count}} day.',
+    'This account is scheduled to be permanently deleted in {{count}} days.',
+    daysRemaining,
+  ),
+  ServerIncompatible(why: ServerIncompatibility.tooOld) => tr(
+    'This server runs an older Atlas than this app needs. Ask its operator to update it.',
+  ),
+  ServerIncompatible(why: ServerIncompatibility.appMissing) => tr(
+    'This server does not offer Atlas Todo. Ask its operator to enable it.',
+  ),
   UpgradeRequired() => tr('This server needs a newer version of the app.'),
   ApiError(message: 'signup_disabled') => tr(
     'This server does not allow new sign-ups.',
@@ -92,7 +107,34 @@ class _SignInFormState extends State<_SignInForm> {
   bool get _creating => _mode == _Mode.create;
   bool _busy = false;
   String? _error;
+
+  /// SY-A-12b: the account signed in to is scheduled for deletion (its days left).
+  int? _scheduled;
+
+  /// SY-A-14: whether the server offers passkeys; null while unknown (the buttons show).
+  bool? _passkeysOffered;
+  Timer? _probe;
   late final _server = TextEditingController(text: widget.account.server);
+
+  @override
+  void initState() {
+    super.initState();
+    _probeServer();
+  }
+
+  /// SY-A-14: asks the typed server what it offers, a moment after typing stops.
+  void _probeServer() {
+    _probe?.cancel();
+    _probe = Timer(const Duration(milliseconds: 500), () async {
+      final url = _server.text;
+      final d = await widget.account.discover(url);
+      if (!mounted || _server.text != url) return;
+      setState(() => _passkeysOffered = d?.offers('passkeys'));
+    });
+  }
+
+  bool get _showPasskeys =>
+      widget.account.passkeys != null && _passkeysOffered != false;
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _name = TextEditingController();
@@ -100,13 +142,14 @@ class _SignInFormState extends State<_SignInForm> {
 
   @override
   void dispose() {
+    _probe?.cancel();
     for (final c in [_server, _email, _password, _name, _phrase, _invite]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool restore = false}) async {
     final a = widget.account;
     final email = _email.text.trim(), password = _password.text;
     if (_server.text.trim().isEmpty) {
@@ -130,6 +173,7 @@ class _SignInFormState extends State<_SignInForm> {
     setState(() {
       _busy = true;
       _error = null;
+      _scheduled = null;
     });
     try {
       await a.setServer(_server.text);
@@ -152,12 +196,20 @@ class _SignInFormState extends State<_SignInForm> {
           email: email,
           password: password,
           askMerge: (n) => askMergeLocal(context, n, email),
+          restore: restore,
         );
       }
       // SY-A-13: signed in; the browser or the autofill service may offer to save the login.
       TextInput.finishAutofillContext();
       if (mounted && a.recoveryPhrase != null) {
         await showRecoveryPhrase(context, a);
+      }
+    } on AccountScheduledForDeletion catch (e) {
+      if (mounted) {
+        setState(() {
+          _scheduled = e.daysRemaining;
+          _error = describeAccountError(e);
+        });
       }
     } catch (e) {
       if (mounted) setState(() => _error = describeAccountError(e));
@@ -267,6 +319,7 @@ class _SignInFormState extends State<_SignInForm> {
               // SY-A-13: not part of the login a password manager saves.
               autofillHints: null,
               enabled: !_busy,
+              onChanged: (_) => _probeServer(),
             ),
             const SizedBox(height: 12),
             if (_creating) ...[
@@ -346,7 +399,20 @@ class _SignInFormState extends State<_SignInForm> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   _error!,
+                  key: const ValueKey('account-error'),
                   style: TextStyle(color: c.danger, fontSize: 13),
+                ),
+              ),
+            if (_scheduled != null && _mode == _Mode.signIn)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton(
+                    key: const ValueKey('restore-account'),
+                    onPressed: _busy ? null : () => _submit(restore: true),
+                    child: Text(tr('Cancel deletion and restore account')),
+                  ),
                 ),
               ),
             const SizedBox(height: 16),
@@ -369,14 +435,14 @@ class _SignInFormState extends State<_SignInForm> {
                           _Mode.recover => tr('Recover'),
                         }),
                 ),
-                if (_mode == _Mode.create && widget.account.passkeys != null)
+                if (_mode == _Mode.create && _showPasskeys)
                   OutlinedButton.icon(
                     key: const ValueKey('passkey-sign-up'),
                     onPressed: _busy ? null : _passkeySignUp,
                     icon: const Icon(Icons.fingerprint, size: 18),
                     label: Text(tr('Create account with a passkey')),
                   ),
-                if (_mode == _Mode.signIn && widget.account.passkeys != null)
+                if (_mode == _Mode.signIn && _showPasskeys)
                   OutlinedButton.icon(
                     key: const ValueKey('passkey-sign-in'),
                     onPressed: _busy ? null : _passkey,
@@ -395,6 +461,7 @@ class _SignInFormState extends State<_SignInForm> {
                           : () => setState(() {
                               _mode = mode;
                               _error = null;
+                              _scheduled = null;
                             }),
                       child: Text(label),
                     ),
@@ -509,9 +576,10 @@ class _SignedIn extends StatelessWidget {
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: c.danger),
               onPressed: () async {
+                final unsynced = account.unsyncedChanges();
                 final remove = await showDialog<bool>(
                   context: context,
-                  builder: (_) => const _SignOutDialog(),
+                  builder: (_) => _SignOutDialog(unsynced),
                 );
                 if (remove == null) return;
                 // SY-A-4: syncing stops first, so clearing deletes nothing elsewhere.
@@ -686,7 +754,7 @@ Future<void> showRecoveryPhrase(
           TextButton.icon(
             icon: const Icon(Icons.copy, size: 16),
             label: Text(tr('Copy')),
-            onPressed: () => Clipboard.setData(ClipboardData(text: phrase)),
+            onPressed: () => copySecret(phrase),
           ),
           FilledButton(
             onPressed: () {
@@ -783,7 +851,10 @@ Future<void> _changePassword(
 /// SY-A-4: sign out, removing this account's data from the device unless unticked. Pops whether
 /// to remove it, or null when cancelled.
 class _SignOutDialog extends StatefulWidget {
-  const _SignOutDialog();
+  const _SignOutDialog(this.unsynced);
+
+  /// SY-A-4: changes the server does not have yet.
+  final int unsynced;
 
   @override
   State<_SignOutDialog> createState() => _SignOutDialogState();
@@ -802,13 +873,35 @@ class _SignOutDialogState extends State<_SignOutDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _remove
-                ? tr(
-                    'Syncing stops and your tasks are removed from this device. They stay in your account and on your other devices.',
-                  )
-                : tr('Syncing stops; your tasks stay on this device.'),
-          ),
+          if (widget.unsynced > 0) ...[
+            Text(
+              key: const ValueKey('sign-out-unsynced'),
+              trn(
+                '{{count}} change on this device has not reached the server yet.',
+                '{{count}} changes on this device have not reached the server yet.',
+                widget.unsynced,
+              ),
+              style: TextStyle(
+                color: context.c.danger,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+          Text(switch ((_remove, widget.unsynced > 0)) {
+            (true, false) => tr(
+              'Syncing stops and your tasks are removed from this device. They stay in your account and on your other devices.',
+            ),
+            (true, true) => tr(
+              'Syncing stops and this device’s copy of your data is deleted, with those changes: they are lost. The rest stays in your account and on your other devices.',
+            ),
+            (false, false) => tr(
+              'Syncing stops; your tasks stay on this device.',
+            ),
+            (false, true) => tr(
+              'Syncing stops; your tasks stay on this device, and those changes on this device only.',
+            ),
+          }),
           const SizedBox(height: 8),
           CheckboxListTile(
             key: const ValueKey('sign-out-remove'),
@@ -830,7 +923,11 @@ class _SignOutDialogState extends State<_SignOutDialog> {
         key: const ValueKey('sign-out-go'),
         style: FilledButton.styleFrom(backgroundColor: context.c.danger),
         onPressed: () => Navigator.pop(context, _remove),
-        child: Text(tr('Sign out')),
+        child: Text(
+          _remove && widget.unsynced > 0
+              ? tr('Sign out anyway')
+              : tr('Sign out'),
+        ),
       ),
     ],
   );

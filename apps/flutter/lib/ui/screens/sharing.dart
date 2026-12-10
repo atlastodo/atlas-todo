@@ -309,6 +309,26 @@ class _ShareDialogState extends State<_ShareDialog> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// SH-10: takes over the project, confirmed.
+  Future<void> _claim() async {
+    final ok = await confirm(
+      context,
+      title: tr('Become owner'),
+      message: tr(
+        'Are you sure you want to take over ownership of this project?',
+      ),
+      action: tr('Become owner'),
+    );
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    await _run(() => _s.claimOwnership(_pid));
+    if (_error == null) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(tr('You are now the owner of this project'))),
+      );
+    }
+  }
+
   Future<void> _invite() async {
     final email = _email.text.trim();
     if (!email.contains('@')) return;
@@ -337,6 +357,16 @@ class _ShareDialogState extends State<_ShareDialog> {
     final myRole =
         members?.where((m) => m.userId == me).firstOrNull?.role ?? 'owner';
     final owner = myRole == 'owner';
+    // SH-10: every active owner's account is scheduled for deletion.
+    final owners = (members ?? const <Member>[]).where(
+      (m) => m.role == 'owner' && m.state == 'active',
+    );
+    final orphaned =
+        owners.isNotEmpty && owners.every((m) => m.deletionScheduled);
+    final canClaim =
+        orphaned &&
+        !owner &&
+        members!.any((m) => m.userId == me && m.state == 'active');
     return AlertDialog(
       title: Text(tr('Share “{{name}}”', {'name': widget.project.name})),
       content: SizedBox(
@@ -394,6 +424,36 @@ class _ShareDialogState extends State<_ShareDialog> {
                     _error!,
                     key: const Key('share-error'),
                     style: TextStyle(color: c.danger),
+                  ),
+                ),
+              if (orphaned)
+                Container(
+                  key: const Key('share-owner-deletion'),
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: c.border),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline, size: 18, color: c.danger),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr(
+                            'The project owner’s account is scheduled for deletion.',
+                          ),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      if (canClaim)
+                        TextButton(
+                          key: const Key('share-claim'),
+                          onPressed: _busy ? null : _claim,
+                          child: Text(tr('Become owner')),
+                        ),
+                    ],
                   ),
                 ),
               const SizedBox(height: 14),
