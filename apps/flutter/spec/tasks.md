@@ -118,6 +118,13 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   kind filters (Completions, Dates, Edits, Moves, Created & deleted, Projects & sections, Comments);
   a row opens its task. A project's ⋯ → Activity shows the same, scoped to that project.
   Tests `activity_test`.
+- **AC-4** Settings → Tasks → **Delete my activity after**: Never, 30, 90 or 365 days (synced
+  `activity_retention_days`; default Never). A server limit (`GET /instance/policy`,
+  `activity_retention_days`) caps it: only stricter choices are offered, the server's own among
+  them, and the description adds "This server deletes activity after N days." Signed in, the app
+  deletes the user's own activity entries older than the stricter of the two, on every device (the
+  deletes sync): after the session's first sync, when the setting changes, and every 6 hours while
+  it runs. Other members' entries are theirs to prune. Tests `activity_test`.
 
 ## Reminders
 

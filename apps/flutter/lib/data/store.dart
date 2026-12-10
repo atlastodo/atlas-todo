@@ -150,6 +150,9 @@ class Preferences {
   /// How long an undo toast stays, in seconds.
   int toastSeconds = 4;
 
+  /// AC-4: the user's own activity older than this many days is deleted (0: never).
+  int activityRetentionDays = 0;
+
   /// Tactile feedback on phones (ST-H-1).
   bool hapticsEnabled = true;
 
@@ -194,6 +197,7 @@ class Preferences {
     'default_countdowns': countdownPresets,
     'smart_dates': smartDates,
     'toast_seconds': toastSeconds,
+    'activity_retention_days': activityRetentionDays,
     'haptics_enabled': hapticsEnabled,
     'habits_tip_seen_hold': habitsHoldTipSeen,
     'select_drag_tip_seen': selectDragTipSeen,
@@ -257,6 +261,8 @@ class Preferences {
     ];
     smartDates = j['smart_dates'] as bool? ?? true;
     toastSeconds = (j['toast_seconds'] as num?)?.toInt() ?? 4;
+    final keep = (j['activity_retention_days'] as num?)?.toInt() ?? 0;
+    activityRetentionDays = keep > 0 && keep <= 3650 ? keep : 0;
     hapticsEnabled = j['haptics_enabled'] as bool? ?? true;
     habitsHoldTipSeen = j['habits_tip_seen_hold'] as bool? ?? false;
     selectDragTipSeen = j['select_drag_tip_seen'] as bool? ?? false;
@@ -1685,6 +1691,18 @@ class AppStore extends ChangeNotifier {
       (x) => x.id == t.id || (x.deletedAt != null && _isDescendant(x, t.id)),
     );
     changed();
+  }
+
+  /// AC-4: deletes [actor]'s activity entries older than [days] days (others' are theirs);
+  /// how many went. Not a step for Undo.
+  int pruneOwnActivity(String actor, int days) {
+    if (days <= 0) return 0;
+    final cutoff = now - days * Duration.millisecondsPerDay;
+    final before = activities.length;
+    activities.removeWhere((a) => a.actorId == actor && a.createdAt < cutoff);
+    final gone = before - activities.length;
+    if (gone > 0) changedQuietly();
+    return gone;
   }
 
   void emptyTrash() {

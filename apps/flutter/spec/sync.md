@@ -205,7 +205,7 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…12 (`sync_engine_test`) · ✅ SY-S-6…7
   atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`, …): the
   theme, accent, week start, formats, region and language (an empty one keeps the device's),
   default view, features on or off, time zones, focus timings, swipe actions and which projects
-  show done tasks. Device-local settings (last view, sidebar, hidden navigation) stay here. Each
+  show done tasks, activity retention (AC-4). Device-local settings (last view, sidebar, hidden navigation) stay here. Each
   setting is its own field, so different settings changed on two devices both survive; a synced
   language change loads its strings.
 

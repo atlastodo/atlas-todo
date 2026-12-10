@@ -293,4 +293,57 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  test('AC-4: the stricter of mine and the server\'s applies; a server limit caps the choices', () {
+    expect(effectiveActivityRetention(0, 0), 0);
+    expect(effectiveActivityRetention(30, 0), 30);
+    expect(effectiveActivityRetention(0, 45), 45);
+    expect(effectiveActivityRetention(90, 45), 45);
+    expect(effectiveActivityRetention(30, 45), 30);
+    expect(activityRetentionOptions(0), [0, 30, 90, 365]);
+    expect(activityRetentionOptions(45), [30, 45]);
+    expect(activityRetentionOptions(365), [30, 90, 365]);
+  });
+
+  testWidgets('AC-4: only my own entries older than the limit are deleted', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const day = 86400000;
+    Activity at(String id, String actor, int daysAgo) => Activity(
+      id: id,
+      taskId: 't',
+      actorId: actor,
+      kind: 'created',
+      createdAt: now - daysAgo * day,
+    );
+    store.activities.addAll([
+      at('mine-old', me, 40),
+      at('mine-new', me, 10),
+      at('theirs-old', bo, 40),
+    ]);
+    expect(store.pruneOwnActivity(me, 30), 1);
+    expect(store.activities.map((a) => a.id), ['mine-new', 'theirs-old']);
+    expect(store.pruneOwnActivity(me, 0), 0, reason: 'Never keeps everything');
+    await tester.pump(const Duration(seconds: 15));
+  });
+
+  testWidgets('AC-4: Settings → Tasks sets how long my activity is kept', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    Nav.of(tester.element(find.byType(PageHeader).first))
+        .go(const Destination(DestKind.settings, 'tasks'));
+    await settle(tester);
+    final row = find.text('Delete my activity after');
+    await tester.ensureVisible(row);
+    expect(find.text('Never'), findsOneWidget);
+    await tester.tap(find.text('Never'));
+    await settle(tester);
+    await tester.tap(find.text('90 days').last);
+    await settle(tester);
+    expect(store.prefs.activityRetentionDays, 90);
+    await tester.pump(const Duration(seconds: 15));
+  });
 }

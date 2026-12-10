@@ -373,3 +373,22 @@ class FeedItem {
   final n = limit ?? items.length;
   return (items: items.take(n).toList(), hasMore: items.length > n);
 }
+
+/// AC-4: the "delete my activity after" choices, in days; 0 keeps activity forever.
+const activityRetentionChoices = [0, 30, 90, 365];
+
+/// AC-4: the retention that applies: the stricter of the user's and the server's (0 = none).
+int effectiveActivityRetention(int mine, int server) {
+  if (mine <= 0) return server > 0 ? server : 0;
+  if (server <= 0) return mine;
+  return mine < server ? mine : server;
+}
+
+/// AC-4: the choices offered under a server limit: only stricter ones, and the server's own.
+List<int> activityRetentionOptions(int server) => server <= 0
+    ? activityRetentionChoices
+    : [
+        for (final d in activityRetentionChoices)
+          if (d > 0 && d < server) d,
+        server,
+      ];

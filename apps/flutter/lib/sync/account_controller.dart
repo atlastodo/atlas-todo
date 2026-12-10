@@ -28,6 +28,7 @@ import 'state_store.dart';
 import 'mapping.dart';
 import 'device_identity.dart';
 import 'todo_sync.dart';
+import '../core/activity.dart' show effectiveActivityRetention;
 import '../core/attachments.dart' show defaultMaxBlobBytes;
 
 /// A server named at build time (`--dart-define=ATLAS_SERVER=…`).
@@ -490,12 +491,61 @@ class AccountController extends ChangeNotifier {
     }
     store.addListener(_onStoreChanged);
     _periodic = Timer.periodic(const Duration(minutes: 1), (_) => syncNow());
-    unawaited(syncNow().then((_) => _connectRealtime()));
+    unawaited(_fetchPolicy(_api!));
+    unawaited(
+      syncNow().then((_) {
+        _firstSyncDone = true;
+        pruneActivity();
+        _connectRealtime();
+      }),
+    );
+    _prune = Timer.periodic(const Duration(hours: 6), (_) => pruneActivity());
+  }
+
+  /// AC-4: the server's activity limit in days (`GET /instance/policy`); 0 when it sets none or
+  /// is not known (offline, an older server).
+  int serverActivityRetentionDays = 0;
+
+  bool _firstSyncDone = false;
+  Timer? _prune;
+  int _prunedAt = 0;
+
+  Future<void> _fetchPolicy(AtlasApi api) async {
+    try {
+      final p = await api.request<Object?>('GET', '/instance/policy');
+      final d = p is Map
+          ? (p['activity_retention_days'] as num?)?.toInt()
+          : null;
+      serverActivityRetentionDays = d != null && d > 0 ? d : 0;
+      notifyListeners();
+      pruneActivity();
+    } catch (_) {
+      // Unknown imposes nothing.
+    }
+  }
+
+  /// AC-4: deletes this user's activity older than the retention that applies, once the session's
+  /// first sync has brought in what other devices wrote.
+  void pruneActivity() {
+    final me = session?.userId;
+    if (!_firstSyncDone || me == null) return;
+    final days = effectiveActivityRetention(
+      store.prefs.activityRetentionDays,
+      serverActivityRetentionDays,
+    );
+    _prunedAt = days;
+    store.pruneOwnActivity(me, days);
   }
 
   /// SY-S-6: a change syncs shortly after (edits close together go in one round).
   void _onStoreChanged() {
     if (engine == null) return;
+    // AC-4: a changed setting applies at once.
+    final days = effectiveActivityRetention(
+      store.prefs.activityRetentionDays,
+      serverActivityRetentionDays,
+    );
+    if (_firstSyncDone && days != _prunedAt) pruneActivity();
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 1500), syncNow);
   }
@@ -544,6 +594,9 @@ class AccountController extends ChangeNotifier {
   void _stop() {
     _debounce?.cancel();
     _periodic?.cancel();
+    _prune?.cancel();
+    _firstSyncDone = false;
+    serverActivityRetentionDays = 0;
     _reconnect?.cancel();
     _socketSub?.cancel();
     _socket?.sink.close();

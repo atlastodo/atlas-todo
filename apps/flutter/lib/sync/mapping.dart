@@ -58,6 +58,7 @@ const syncedPrefKeys = [
   'swipe_left',
   'smart_dates',
   'toast_seconds',
+  'activity_retention_days',
 ];
 
 /// Where the port's name differs from atlas-todo's field.

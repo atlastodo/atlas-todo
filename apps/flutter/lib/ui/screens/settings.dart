@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/activity.dart'
+    show activityRetentionOptions, effectiveActivityRetention;
 import '../../core/swipe.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
@@ -359,6 +361,14 @@ class _SectionBody extends StatelessWidget {
       ),
     );
 
+    // AC-4: a server limit caps the activity retention; the picker shows what applies.
+    final serverKeep =
+        AccountScope.maybeOf(context)?.serverActivityRetentionDays ?? 0;
+    final keep = effectiveActivityRetention(
+      p.activityRetentionDays,
+      serverKeep,
+    );
+
     switch (section) {
       case SettingsSection.account:
         return const Column(
@@ -513,6 +523,22 @@ class _SectionBody extends StatelessWidget {
             description: tr(
               'Play a subtle vibration on taps, swipes and drags. Phone only.',
             ),
+          ),
+          _Row(
+            tr('Delete my activity after'),
+            dropdown(keep, {
+              for (final d in activityRetentionOptions(serverKeep))
+                d: d == 0 ? tr('Never') : tr('{{days}} days', {'days': d}),
+            }, (v) => store.setPrefs((x) => x.activityRetentionDays = v)),
+            description: [
+              tr(
+                'Your own activity entries older than this are deleted on every device. Other members\' entries are theirs to keep.',
+              ),
+              if (serverKeep > 0)
+                tr('This server deletes activity after {{days}} days.', {
+                  'days': serverKeep,
+                }),
+            ].join(' '),
           ),
         ]);
       case SettingsSection.calendar:
