@@ -1184,6 +1184,9 @@ class _TaskRow extends StatelessWidget {
                                     ? Icons.expand_less
                                     : Icons.expand_more,
                                 size: 18,
+                                tooltip: expanded
+                                    ? tr('Hide subtasks')
+                                    : tr('Show subtasks'),
                                 onTap: onToggleExpanded,
                               ),
                             )

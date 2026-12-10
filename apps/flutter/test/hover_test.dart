@@ -1,6 +1,9 @@
 // HV-1: what a hover or press lights up is the thing itself; menus open from it.
 
+import 'package:flutter/rendering.dart' show SemanticsNode;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/app.dart';
 
@@ -47,6 +50,58 @@ void main() {
       await tester.tap(item);
       await settle(tester);
       expect(store.tasks.single.priority, 1);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'N-22: an icon button is a named button, reached with Tab and pressed with Enter',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final store = await pumpApp(tester, empty: true);
+      store.addTask(title: 'Pack bags');
+      await openSidebar(tester, 'Inbox');
+      await tester.tap(find.text('Select'));
+      await settle(tester);
+      SemanticsNode button() => find.semantics
+          .byPredicate((n) => n.tooltip == 'Priority')
+          .evaluate()
+          .single;
+      expect(
+        button(),
+        isSemantics(tooltip: 'Priority', isButton: true, isEnabled: false),
+      );
+      await tester.tap(find.text('Pack bags').first);
+      await settle(tester);
+      expect(
+        button(),
+        isSemantics(tooltip: 'Priority', isButton: true, isEnabled: true),
+      );
+
+      // Tab until the keyboard focus is on it, then Enter opens its menu.
+      bool focused() {
+        final f = FocusManager.instance.primaryFocus?.context;
+        return f != null &&
+            find
+                .descendant(
+                  of: find.byTooltip('Priority'),
+                  matching: find.byWidgetPredicate(
+                    (w) => identical(w, f.widget),
+                  ),
+                )
+                .evaluate()
+                .isNotEmpty;
+      }
+
+      for (var i = 0; i < 80 && !focused(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focused(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(find.text('Priority 1'), findsOneWidget);
+      handle.dispose();
       await tester.pump(const Duration(seconds: 15));
     },
   );

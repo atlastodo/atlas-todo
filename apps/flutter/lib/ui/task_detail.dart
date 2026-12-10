@@ -156,6 +156,7 @@ class _TaskDetailState extends State<TaskDetail> {
           if (!widget.wide)
             IconBtn(
               icon: Icons.arrow_back,
+              tooltip: tr('Back'),
               onTap: () => Navigator.pop(context),
             ),
           Pill(

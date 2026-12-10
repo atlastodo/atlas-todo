@@ -39,14 +39,16 @@ class IconBtn extends StatelessWidget {
     super.key,
     required this.icon,
     required this.onTap,
-    this.tooltip,
+    required this.tooltip,
     this.size = 20,
     this.color,
     this.active = false,
   });
   final IconData icon;
   final VoidCallback? onTap;
-  final String? tooltip;
+
+  /// N-22: the button's name, shown on hover and read by screen readers.
+  final String tooltip;
   final double size;
   final Color? color;
   final bool active;
@@ -58,14 +60,14 @@ class IconBtn extends StatelessWidget {
     final on = onTap != null;
     final btn = Hover(
       cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      builder: (_, h) => GestureDetector(
+      builder: (_, hovered) => _Focusable(
         onTap: onTap,
-        child: AnimatedContainer(
+        builder: (focused) => AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.all(7),
           decoration: BoxDecoration(
             // HV-2: fades from a clear grey, never through transparent black.
-            color: (h && on) || active
+            color: ((hovered || focused) && on) || active
                 ? c.selected
                 : c.selected.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(8),
@@ -80,7 +82,52 @@ class IconBtn extends StatelessWidget {
         ),
       ),
     );
-    return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+    // N-22: a button to assistive technology, named by its tooltip.
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        enabled: on,
+        onTap: onTap,
+        child: ExcludeSemantics(child: btn),
+      ),
+    );
+  }
+}
+
+/// N-22: Tab reaches the button and Enter or Space presses it; [builder] gets whether it shows
+/// the keyboard focus. Not focusable while [onTap] is null.
+class _Focusable extends StatefulWidget {
+  const _Focusable({required this.onTap, required this.builder});
+  final VoidCallback? onTap;
+  final Widget Function(bool focused) builder;
+
+  @override
+  State<_Focusable> createState() => _FocusableState();
+}
+
+class _FocusableState extends State<_Focusable> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = widget.onTap;
+    return FocusableActionDetector(
+      enabled: onTap != null,
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            onTap?.call();
+            return null;
+          },
+        ),
+      },
+      child: GestureDetector(
+        onTap: onTap,
+        child: widget.builder(_focused && onTap != null),
+      ),
+    );
   }
 }
 
@@ -114,7 +161,7 @@ class MenuBtn<T> extends StatelessWidget {
     required this.icon,
     required this.itemBuilder,
     required this.onSelected,
-    this.tooltip,
+    required this.tooltip,
     this.size = 20,
     this.color,
     this.enabled = true,
@@ -122,7 +169,9 @@ class MenuBtn<T> extends StatelessWidget {
   final IconData icon;
   final List<PopupMenuEntry<T>> Function(BuildContext) itemBuilder;
   final ValueChanged<T> onSelected;
-  final String? tooltip;
+
+  /// N-22: the button's name.
+  final String tooltip;
   final double size;
   final Color? color;
   final bool enabled;
