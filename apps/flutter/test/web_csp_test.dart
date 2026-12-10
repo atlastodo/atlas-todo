@@ -23,6 +23,19 @@ void main() {
     }
   });
 
+  test('N-14b: the loading page takes the system theme\'s background', () {
+    final html = File('web/index.html').readAsStringSync();
+    expect(html, contains('<meta name="color-scheme" content="light dark">'));
+    final style = RegExp(r'<style>([\s\S]*?)</style>').firstMatch(html)![1]!;
+    expect(style, contains('background: #ffffff'));
+    expect(
+      RegExp(
+        r'prefers-color-scheme: dark\)\s*\{\s*html, body \{ background: #0a0a0a; \}',
+      ).hasMatch(style),
+      isTrue,
+    );
+  });
+
   test('every web build serves CanvasKit itself', () {
     expect(
       File('web/flutter_bootstrap.js').readAsStringSync(),

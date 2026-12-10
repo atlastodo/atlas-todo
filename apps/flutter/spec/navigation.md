@@ -101,6 +101,10 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   scripts) are served with the app under `fonts/fallback/` (`fontFallbackBaseUrl`), fetched at
   build time by `tool/fallback_fonts.sh` from the list in the Flutter SDK, so a user's text never
   reaches a third party.
+- **N-14b** While the web app loads, the page has the system theme's background (white, or the
+  dark theme's `#0a0a0a` when the system is dark), not a white flash: a `color-scheme` meta and an
+  inline style in `web/index.html` (the CSP allows inline styles). Once the app draws, its own
+  theme setting applies. Test `web_csp_test`.
 
 - **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
   rotates freely. Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024,
@@ -152,4 +156,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14 (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
