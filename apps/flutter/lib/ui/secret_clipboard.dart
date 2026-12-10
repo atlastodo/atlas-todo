@@ -1,7 +1,8 @@
 // SY-A-15: copying a secret (the recovery phrase, a new API token). On Android it is marked
 // sensitive, so the system's copy preview and keyboards that honour the flag keep it out of view
-// and history (`atlas/clipboard`, MainActivity.kt); everywhere it is cleared after a minute unless
-// something else was copied since. Best effort: the app must still be running.
+// and history (`atlas/clipboard`, MainActivity.kt); on Android and the desktop it is cleared after a
+// minute unless something else was copied since. Best effort: the app must still be running. The
+// web leaves it: reading the clipboard there to check it asks for permission out of the blue.
 
 import 'dart:async';
 
@@ -26,6 +27,7 @@ Future<void> copySecret(String text) async {
     }
   }
   if (!done) await Clipboard.setData(ClipboardData(text: text));
+  if (kIsWeb) return;
   Timer(secretClipboardTime, () async {
     try {
       final now = await Clipboard.getData(Clipboard.kTextPlain);

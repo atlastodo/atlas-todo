@@ -570,5 +570,7 @@
  "Connect over http anyway": "Conectar por http de todos modos",
  "Source code": "Código fuente",
  "Link copied": "Enlace copiado",
- "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Esta cuenta usa un esquema de contraseña antiguo. Inicia sesión una vez con Atlas Todo 0.1 para actualizarla y vuelve a intentarlo."
+ "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Esta cuenta usa un esquema de contraseña antiguo. Inicia sesión una vez con Atlas Todo 0.1 para actualizarla y vuelve a intentarlo.",
+ "You were signed out": "Se cerró tu sesión",
+ "Sign in again to keep syncing. Your changes on this device are kept.": "Inicia sesión de nuevo para seguir sincronizando. Tus cambios en este dispositivo se conservan."
 }

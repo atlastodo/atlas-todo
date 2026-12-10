@@ -36,6 +36,7 @@ import 'notifications.dart';
 import '../core/strings.dart';
 import '../core/attachments.dart';
 import 'attachments.dart';
+import '../sync/state_store.dart';
 
 const projectColors = [
   '#6366f1', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', //
@@ -309,6 +310,17 @@ class AppStore extends ChangeNotifier {
 
   static const _key = 'atlas.v1';
 
+  /// SY-S-12: where the data is kept: its own file, written whole and swapped in (the web, and
+  /// tests, keep it in shared_preferences under [_key]).
+  SyncStateStore dataFile = SyncStateStore.platform(
+    file: 'data.json',
+    key: _key,
+  );
+
+  /// SY-S-16: no data was found at start, or what was found did not read: the sync state, if any,
+  /// is ahead of it.
+  bool dataMissing = false;
+
   final QuickAddLexicons lexicons;
   final prefs = Preferences();
   List<Task> tasks = [];
@@ -411,7 +423,13 @@ class AppStore extends ChangeNotifier {
   /// sample data instead of empty.
   Future<void> load({bool demo = false}) async {
     final sp = await SharedPreferences.getInstance();
-    final raw = sp.getString(_key);
+    String? raw;
+    try {
+      raw = await dataFile.read();
+    } on Object catch (e) {
+      debugPrint('could not read the data: $e');
+    }
+    dataMissing = raw == null;
     if (raw == null && demo) {
       seedDemo(this);
       _sortBin();
@@ -420,7 +438,14 @@ class AppStore extends ChangeNotifier {
       // SE-7b: a new install starts empty; the samples load only on request (resetDemo).
       firstRun = true;
     } else {
-      _read(jsonDecode(raw) as Map<String, dynamic>);
+      try {
+        _read(jsonDecode(raw) as Map<String, dynamic>);
+      } on Object catch (e) {
+        // SY-S-16: a damaged file starts empty, and sync brings the account's data back.
+        debugPrint('could not read the data: $e');
+        _read(const {'version': 1});
+        dataMissing = true;
+      }
     }
     _applyPrefs();
     await _keepLoadTheme(sp);
@@ -943,11 +968,31 @@ class AppStore extends ChangeNotifier {
   /// DT-6: the last save on this device failed (its storage is full).
   bool saveFailed = false;
 
-  Future<void> _save() async {
+  Future<void>? _saving;
+
+  /// SY-S-12: writes what a pending save would, and waits for it (and for one under way): before
+  /// the sync state that matches it is saved, and when the app goes to the background.
+  Future<void> saveNow() async {
+    if (_saveTimer?.isActive ?? false) {
+      _saveTimer!.cancel();
+      await _save();
+    } else {
+      await _saving;
+    }
+  }
+
+  Future<void> _save() {
+    late final Future<void> f;
+    f = _write().whenComplete(() {
+      if (identical(_saving, f)) _saving = null;
+    });
+    return _saving = f;
+  }
+
+  Future<void> _write() async {
     try {
+      await dataFile.write(jsonEncode(toJson()));
       final sp = await SharedPreferences.getInstance();
-      final ok = await sp.setString(_key, jsonEncode(toJson()));
-      if (!ok) throw StateError('not saved');
       await _keepLoadTheme(sp);
       if (saveFailed) {
         saveFailed = false;

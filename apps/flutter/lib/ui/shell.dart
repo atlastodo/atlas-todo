@@ -53,9 +53,12 @@ class _AppShellState extends State<AppShell> {
   bool _narrowOpen = false;
   Destination? _current;
 
-  /// TZ-2: the device zone is re-read when the app comes back to the foreground.
+  /// TZ-2: the device zone is re-read when the app comes back to the foreground. SY-S-12: the
+  /// data is saved at once when it goes to the background or closes.
   late final _life = AppLifecycleListener(
     onResume: () => context.readStore.refreshDeviceZone(),
+    onHide: () => unawaited(context.readStore.saveNow()),
+    onDetach: () => unawaited(context.readStore.saveNow()),
   );
   bool _tzPrompt = false;
   bool _remindersHooked = false;
@@ -695,6 +698,7 @@ class _AppShellState extends State<AppShell> {
                                   const UpdateBanner(),
                                   // DT-6: a save on this device failed.
                                   const StorageFullBanner(),
+                                  const SignedOutBanner(),
                                   Expanded(
                                     child: Stack(
                                       children: [

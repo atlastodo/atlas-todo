@@ -38,16 +38,16 @@ const _buildServer = String.fromEnvironment('ATLAS_SERVER');
 
 /// The server the sign-in screen suggests: one named at build time; on the web, the page's own
 /// origin (a server serving the web app answers the API there too, as for the React Native web
-/// build); in a debug build, the local `devenv up` server (the Android emulator reaches the host
-/// as 10.0.2.2). Other release builds suggest none, as atlas-todo ships no server address.
+/// build); in a debug build, core's local `dev` server on :8080 (the Android emulator reaches the
+/// host as 10.0.2.2). Other release builds suggest none, as atlas-todo ships no server address.
 String suggestedServer() {
   if (_buildServer.isNotEmpty) return _buildServer;
   if (kIsWeb && !kDebugMode) return Uri.base.origin;
   if (!kDebugMode) return '';
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    return 'http://10.0.2.2:8787';
+    return 'http://10.0.2.2:8080';
   }
-  return 'http://localhost:8787';
+  return 'http://localhost:8080';
 }
 
 /// SY-A-1b: the invite code an admin's invite link (web, `/signup?invite=<code>`) carries, or ''.
@@ -127,6 +127,10 @@ class AccountController extends ChangeNotifier {
   /// Whether the last sign-in was to an account that already existed (OB-2 closes the wizard).
   bool joinedExisting = false;
 
+  /// SY-A-4b: the server ended the session (a refused refresh); shown until the next sign-in.
+  bool signedOutByServer = false;
+  static const _signedOutKey = 'atlas.signedOutByServer';
+
   Timer? _debounce;
   Timer? _periodic;
   WebSocketChannel? _socket;
@@ -139,6 +143,7 @@ class AccountController extends ChangeNotifier {
   Future<void> load() async {
     final sp = await SharedPreferences.getInstance();
     server = sp.getString(_serverKey) ?? suggestedServer();
+    signedOutByServer = sp.getBool(_signedOutKey) ?? false;
     String? raw;
     try {
       raw = await _kept(_sessionKey);
@@ -148,16 +153,18 @@ class AccountController extends ChangeNotifier {
     if (raw != null) {
       try {
         final s = AccountSession.fromJson(jsonDecode(raw) as Map);
-        final stateRaw = await stateStore.read();
-        final state = stateRaw == null
-            ? SyncState(userId: s.userId, node: s.deviceId)
-            : SyncState.fromJson(jsonDecode(stateRaw) as Map);
-        _start(
-          s,
-          state.userId == s.userId
-              ? state
-              : SyncState(userId: s.userId, node: s.deviceId),
-        );
+        final state =
+            await _keptState(s) ??
+            SyncState(userId: s.userId, node: s.deviceId);
+        // SY-S-16: the data is gone but the sync state is not; rebuild it from the server instead
+        // of reading its absence as deletes.
+        final lost = store.dataMissing && state.baseline.isNotEmpty;
+        if (lost) {
+          state.baseline = {};
+          store.applySynced({'version': 1});
+        }
+        _start(s, state);
+        if (lost) engine!.resetPending = true;
       } catch (e) {
         debugPrint('could not restore the session: $e');
         await vault.delete(_sessionKey);
@@ -184,7 +191,7 @@ class AccountController extends ChangeNotifier {
         h == '::1' ||
         h == '[::1]' ||
         h == '10.0.2.2' ||
-        h.startsWith('127.')) {
+        RegExp(r'^127(\.\d{1,3}){3}$').hasMatch(h)) {
       return true;
     }
     return allowed.contains(u.origin);
@@ -222,7 +229,7 @@ class AccountController extends ChangeNotifier {
         ..refreshToken = t.refresh;
       unawaited(_saveSession());
     },
-    onAuthExpired: () => unawaited(signOut(serverToo: false)),
+    onAuthExpired: () => unawaited(_endedByServer()),
   );
 
   /// SY-A-1, SY-S-7: a new account; the data on this device becomes the account's.
@@ -267,7 +274,12 @@ class AccountController extends ChangeNotifier {
       installKey: await installKey(),
       restore: restore,
     );
-    await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
+    await _begin(
+      api,
+      s,
+      keepLocal: await _resumes(s) || await _merge(askMerge),
+      newAccount: false,
+    );
   }
 
   /// SY-PK-2: signs in with a passkey (any of this device's, or one of [email]'s), as [signIn].
@@ -286,7 +298,12 @@ class AccountController extends ChangeNotifier {
       deviceName: await deviceName(),
       installKey: await installKey(),
     );
-    await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
+    await _begin(
+      api,
+      s,
+      keepLocal: await _resumes(s) || await _merge(askMerge),
+      newAccount: false,
+    );
   }
 
   /// SY-PK-3: the account's passkeys.
@@ -380,7 +397,12 @@ class AccountController extends ChangeNotifier {
       deviceName: await deviceName(),
       installKey: await installKey(),
     );
-    await _begin(api, s, keepLocal: await _merge(askMerge), newAccount: false);
+    await _begin(
+      api,
+      s,
+      keepLocal: await _resumes(s) || await _merge(askMerge),
+      newAccount: false,
+    );
   }
 
   /// SY-A-14: refuses a server too old for this app or without it. One that cannot be asked
@@ -418,6 +440,23 @@ class AccountController extends ChangeNotifier {
 
   /// How many items this device holds (tasks, projects, habits and the like).
   int get localItemCount => entitiesOfData(store.dataJson()).length;
+
+  /// SY-A-4b: the sync state this device kept for [s]'s account, now under [s]'s device.
+  Future<SyncState?> _keptState(AccountSession s) async {
+    try {
+      final raw = await stateStore.read();
+      if (raw == null) return null;
+      final j = (jsonDecode(raw) as Map).cast<String, Object?>();
+      if (j['userId'] != s.userId) return null;
+      return SyncState.fromJson({...j, 'node': s.deviceId});
+    } on Object catch (e) {
+      debugPrint('could not read the sync state: $e');
+      return null;
+    }
+  }
+
+  /// SY-A-4b: signing back in to the account whose sync state this device kept goes on from it.
+  Future<bool> _resumes(AccountSession s) async => await _keptState(s) != null;
 
   Future<bool> _merge(Future<bool> Function(int count)? ask) async {
     final n = localItemCount;
@@ -554,17 +593,22 @@ class AccountController extends ChangeNotifier {
     bool newAccount = true,
   }) async {
     _api = api;
-    final state = SyncState(userId: s.userId, node: s.deviceId);
+    final kept = keepLocal ? await _keptState(s) : null;
+    final state = kept ?? SyncState(userId: s.userId, node: s.deviceId);
     // The account's data replaces the device's unless it merges in.
     if (!keepLocal) store.applySynced({'version': 1});
     // An existing account keeps its settings: this device's count as already known (SY-M-6).
-    if (!newAccount) {
+    if (!newAccount && kept == null) {
       state.baseline[preferencesId] = MappedEntity(
         'preference',
         prefsToWire(store.prefs.toJson()),
       );
     }
     joinedExisting = !newAccount;
+    if (signedOutByServer) {
+      signedOutByServer = false;
+      await (await SharedPreferences.getInstance()).remove(_signedOutKey);
+    }
     session = s;
     store.actorId = s.userId;
     await _saveSession();
@@ -833,11 +877,25 @@ class AccountController extends ChangeNotifier {
     sharing = null;
   }
 
+  /// SY-A-4b: the server refused the refresh: signed out, the data and its sync state kept.
+  Future<void> _endedByServer() async {
+    if (session == null) return;
+    signedOutByServer = true;
+    await (await SharedPreferences.getInstance()).setBool(_signedOutKey, true);
+    await signOut(serverToo: false, keepState: true);
+  }
+
   /// SY-A-4: ends the session (on the server too, unless it already refused us) and forgets the
-  /// keys and the synced state. The data stays on the device.
-  Future<void> signOut({bool serverToo = true}) async {
+  /// keys. With [keepState] (the data stays, SY-A-4b) the sync state stays with it; otherwise it
+  /// goes.
+  Future<void> signOut({bool serverToo = true, bool keepState = false}) async {
     final api = _api;
+    final state = engine?.state;
     _stop();
+    if (keepState && state != null) {
+      await store.saveNow();
+      await stateStore.write(jsonEncode(state.toJson()));
+    }
     if (serverToo && api != null) {
       try {
         await api.logout();
@@ -855,7 +913,7 @@ class AccountController extends ChangeNotifier {
     await sp.remove(_passwordCheckKey);
     await vault.delete(_sessionKey);
     await vault.delete(_passwordCheckKey);
-    await stateStore.clear();
+    if (!keepState) await stateStore.clear();
     notifyListeners();
   }
 
@@ -867,6 +925,8 @@ class AccountController extends ChangeNotifier {
 
   Future<void> _saveState(SyncState state) async {
     if (session == null) return;
+    // SY-S-12: the data first, so the state is never ahead of it.
+    await store.saveNow();
     await stateStore.write(jsonEncode(state.toJson()));
   }
 

@@ -103,7 +103,8 @@ class _ApiTokensSectionState extends State<ApiTokensSection> {
               ),
             ),
             const SizedBox(height: 12),
-            SelectableText(
+            // SY-A-15: copied only through Copy, which marks it sensitive and clears it.
+            Text(
               token,
               key: const ValueKey('api-token-value'),
               style: const TextStyle(fontFamily: 'monospace', fontSize: 13),

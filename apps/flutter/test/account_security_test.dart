@@ -9,6 +9,7 @@ import 'package:atlas_client/api.dart';
 import 'package:atlas_client/crypto/bytes.dart';
 import 'package:atlas_client/crypto/password.dart';
 import 'package:atlas/sync/account_controller.dart';
+import 'package:atlas/sync/state_store.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -211,9 +212,12 @@ void main() async {
           // Another install: its own storage, so its own install key (SY-A-10b).
           SharedPreferences.setMockInitialValues({});
           FlutterSecureStorage.setMockInitialValues({});
-          final store = emptyStore()..addTask(title: 'Made here');
+          final store = emptyStore()
+            ..dataFile = const PrefsStateStore('second.data')
+            ..addTask(title: 'Made here');
           store.setPrefs((p) => p.accent = 'rose');
-          final second = AccountController(store);
+          final second = AccountController(store)
+            ..stateStore = const PrefsStateStore('second.sync');
           await second.setServer(server);
           int? asked;
           await second.signIn(
@@ -244,6 +248,56 @@ void main() async {
         timeout: const Timeout(Duration(minutes: 3)),
       );
     }
+
+    test(
+      'SY-A-4b: signing back in after keeping the data goes on from it, asking nothing',
+      () async {
+        final (first, e) = await account('resume');
+        SharedPreferences.setMockInitialValues({});
+        FlutterSecureStorage.setMockInitialValues({});
+        final second = AccountController(
+          emptyStore()..dataFile = const PrefsStateStore('second.data'),
+        )..stateStore = const PrefsStateStore('second.sync');
+        await second.setServer(server);
+        await second.signIn(email: e, password: pw);
+        await second.syncNow();
+        expect(
+          {for (final t in second.store.tasks) t.title},
+          {'From the account'},
+        );
+
+        await second.signOut(keepState: true);
+        second.store.addTask(title: 'Made while signed out');
+        final shared = first.store.tasks.single;
+        first.store.updateTask(shared, (t) => t.title = 'Renamed elsewhere');
+        await first.syncNow();
+
+        var asked = false;
+        await second.signIn(
+          email: e,
+          password: pw,
+          askMerge: (n) async {
+            asked = true;
+            return true;
+          },
+        );
+        await second.syncNow();
+        expect(asked, isFalse);
+        expect(
+          {for (final t in second.store.tasks) t.title},
+          {'Renamed elsewhere', 'Made while signed out'},
+        );
+        await first.syncNow();
+        expect(
+          {for (final t in first.store.tasks) t.title},
+          {'Renamed elsewhere', 'Made while signed out'},
+        );
+        await first.signOut();
+        await second.signOut();
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
   });
 
   test(

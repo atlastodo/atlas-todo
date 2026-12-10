@@ -570,5 +570,7 @@
  "Connect over http anyway": "Forbind over http alligevel",
  "Source code": "Kildekode",
  "Link copied": "Link kopieret",
- "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Denne konto bruger en ældre adgangskodeordning. Log ind én gang med Atlas Todo 0.1 for at opdatere den, og prøv så igen."
+ "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Denne konto bruger en ældre adgangskodeordning. Log ind én gang med Atlas Todo 0.1 for at opdatere den, og prøv så igen.",
+ "You were signed out": "Du blev logget ud",
+ "Sign in again to keep syncing. Your changes on this device are kept.": "Log ind igen for at fortsætte synkroniseringen. Dine ændringer på denne enhed bevares."
 }

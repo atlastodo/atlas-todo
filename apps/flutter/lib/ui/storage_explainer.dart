@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/strings.dart';
 import '../data/storage_persist.dart';
 import '../data/store.dart';
+import 'screens/account.dart' show AccountScope;
 import 'theme.dart';
 
 const _askedKey = 'atlas.storageExplained';
@@ -161,6 +162,52 @@ class StorageFullBanner extends StatelessWidget {
                 Text(
                   tr(
                     'The storage for Atlas on this device is full. Changes made now are lost when the app closes, unless they sync first. Free up space, or remove large attachments.',
+                  ),
+                  style: TextStyle(fontSize: 13, color: c.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// SY-A-4b: the server ended the session; over the content until the next sign-in.
+class SignedOutBanner extends StatelessWidget {
+  const SignedOutBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final account = AccountScope.maybeOf(context);
+    if (account == null || !account.signedOutByServer) {
+      return const SizedBox.shrink();
+    }
+    final c = context.c;
+    return Container(
+      key: const Key('signed-out-banner'),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.border)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 20, color: c.muted),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  tr('You were signed out'),
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tr(
+                    'Sign in again to keep syncing. Your changes on this device are kept.',
                   ),
                   style: TextStyle(fontSize: 13, color: c.muted),
                 ),

@@ -91,7 +91,7 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
 - **SY-A-3** Requests carry `x-atlas-sync-protocol: 7`; a 426 means the app is too old. An expired
   access token is rotated once with the refresh token; a refused refresh ends the session.
 - **SY-A-4** The session (tokens and opened keys) persists on the device, so the app opens unlocked.
-  Signing out ends it on the server and forgets the keys and the synced state. The sign-out dialog
+  Signing out ends it on the server and forgets the keys. The sign-out dialog
   has "Remove this account's data from this device", on by default: then the tasks, projects,
   habits and the rest are cleared from this device once syncing has stopped, so nothing is deleted
   on the server or on other devices. Everything of the account goes: tasks, projects, sections,
@@ -104,6 +104,14 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
     the dialog says so, no longer says the tasks stay in the account, and the button reads **Sign
     out anyway**. With removal off, they stay on this device only, and it says that. Test:
     `account_ui_test`.
+  - **SY-A-4b** Off, the sync state (the queue and what was last synced) is kept with the data, so
+    signing back in to the same account goes on from it: no "Bring your local data?" (SY-S-9), the
+    changes made meanwhile go up as they were made, and nothing newer from other devices is
+    overwritten or anything deleted there brought back. Another account's sign-in starts afresh
+    (SY-S-9 asks). With removal on, the sync state goes with the data. A session the server ends
+    (its refresh refused: signed out from another device, or expired) is a sign-out with removal
+    off, and the app says so until the next sign-in: "You were signed out" with "Sign in again to
+    keep syncing. Your changes on this device are kept." Test: `account_security_test`.
 - **SY-A-5** The server is configurable (Settings → Account): a self-hosted server's URL.
 - **SY-A-6** Forgot password: the recovery phrase opens the account's recovery-wrapped keys, answers
   the server's challenge, and re-wraps the keys under a new password; the root key comes back from
@@ -153,8 +161,11 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   `account_ui_test`.
 - **SY-A-15** A copied secret (the recovery phrase, a new API token) is marked sensitive on Android
   (`ClipDescription.EXTRA_IS_SENSITIVE`), so the system's copy preview and keyboards that honour it
-  keep it out of view and history; on every platform it is cleared after a minute unless something
-  else was copied since (best effort: the app must be running). Manual on Android.
+  keep it out of view and history; on Android and the desktop it is cleared after a minute unless
+  something else was copied since (best effort: the app must be running). A browser cannot be asked
+  what the clipboard holds without a permission prompt, so the web leaves it as it is. A new API
+  token is shown as plain text, not selectable, so it reaches the clipboard only through Copy.
+  Manual on Android.
 - **SY-A-16** Signing in, signing up and recovering (password or passkey) need an `https://`
   server, except on this device or the emulator's host (`localhost`, `127.x`, `::1`, `10.0.2.2`).
   Over `http://` anywhere else the form says "This server address uses
@@ -277,6 +288,14 @@ Checklist: ✅ SY-U-1…8 (`sidebar_polish_test`, `sync_details_test`)
 - **SY-S-12** The sync state is kept compactly: stamps as `[wall, counter, node#]` against one table
   of device nodes (the older form still reads), in its own file on phones and desktops (written
   whole, then swapped in; moved over from shared_preferences once), in browser storage on the web.
+  The app's data is kept the same way, in its own file. It is saved before the sync state that
+  matches it, and at once when the app goes to the background or closes, so a crash between the
+  two never leaves a sync state ahead of the data (which would read the data's absence as local
+  deletes). Test: `sync_details_test`.
+- **SY-S-16** Data that is gone or unreadable while the sync state is not (a lost or damaged file)
+  is never taken for deleting everything: the sync state's baseline is dropped and the next round
+  rebuilds the data from a snapshot with the queue on top (as SY-S-15), so nothing is deleted on
+  the server or on other devices. Test: `sync_details_test`.
 
 - **SY-S-13** A change the server refuses for good never blocks the ones behind it. A push refused
   with 413 (too large), 422, a 400 other than `clock_skew`, or a 403 that names no account-wide
@@ -296,7 +315,7 @@ Checklist: ✅ SY-U-1…8 (`sidebar_polish_test`, `sync_details_test`)
   next round takes a fresh snapshot with the queue on top and sends it (as SY-S-8). It needs the
   server: offline it is not started.
 
-Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-6…7 (`AccountController`; untested beyond the engine) · ✅ SY-S-9 (`account_security_test`)
+Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-12 (data), 16 (`sync_details_test`) · ✅ SY-S-6…7 (`AccountController`; untested beyond the engine) · ✅ SY-S-9 (`account_security_test`)
 
 ## Mapping (SY-M)
 

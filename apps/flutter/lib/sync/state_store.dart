@@ -1,7 +1,8 @@
 // SY-S-12: where a signed-in device keeps its sync state (the merged entities, the outbox, the
-// cursor): its own file in the app's support folder, written whole and swapped in, so a crash mid-
-// write leaves the last good copy. The web, and anywhere that folder is not to be had, keeps it in
-// shared_preferences, where it always was (and from where a native device moves it once).
+// cursor), and every device its data: each in its own file in the app's support folder, written
+// whole and swapped in, so a crash mid-write leaves the last good copy. The web, and anywhere that
+// folder is not to be had, keeps it in shared_preferences, where it always was (and from where a
+// native device moves it once).
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,22 +13,31 @@ abstract class SyncStateStore {
   Future<void> write(String json);
   Future<void> clear();
 
-  /// This platform's store.
-  factory SyncStateStore.platform() => createPlatformStateStore();
+  /// This platform's store: the sync state's, or with [file] and [key] another document's.
+  factory SyncStateStore.platform({
+    String file = 'sync-state.json',
+    String key = PrefsStateStore.stateKey,
+  }) => createPlatformStateStore(file, key);
 }
 
-/// The state under one shared_preferences key.
+/// The document under one shared_preferences key.
 class PrefsStateStore implements SyncStateStore {
-  const PrefsStateStore();
-  static const key = 'atlas.sync.v1';
+  const PrefsStateStore([this.key = stateKey]);
+  static const stateKey = 'atlas.sync.v1';
+  final String key;
 
   @override
   Future<String?> read() async =>
       (await SharedPreferences.getInstance()).getString(key);
 
   @override
-  Future<void> write(String json) async =>
-      (await SharedPreferences.getInstance()).setString(key, json);
+  Future<void> write(String json) async {
+    final ok = await (await SharedPreferences.getInstance()).setString(
+      key,
+      json,
+    );
+    if (!ok) throw StateError('not saved');
+  }
 
   @override
   Future<void> clear() async =>

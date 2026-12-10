@@ -570,5 +570,7 @@
  "Connect over http anyway": "Trotzdem über http verbinden",
  "Source code": "Quellcode",
  "Link copied": "Link kopiert",
- "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Dieses Konto verwendet ein älteres Passwortverfahren. Melde dich einmal mit Atlas Todo 0.1 an, um es zu aktualisieren, und versuche es dann erneut."
+ "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Dieses Konto verwendet ein älteres Passwortverfahren. Melde dich einmal mit Atlas Todo 0.1 an, um es zu aktualisieren, und versuche es dann erneut.",
+ "You were signed out": "Du wurdest abgemeldet",
+ "Sign in again to keep syncing. Your changes on this device are kept.": "Melde dich erneut an, um weiter zu synchronisieren. Deine Änderungen auf diesem Gerät bleiben erhalten."
 }

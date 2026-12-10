@@ -570,5 +570,7 @@
  "Connect over http anyway": "Toch via http verbinden",
  "Source code": "Broncode",
  "Link copied": "Link gekopieerd",
- "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Dit account gebruikt een ouder wachtwoordschema. Meld je één keer aan met Atlas Todo 0.1 om het bij te werken en probeer het dan opnieuw."
+ "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Dit account gebruikt een ouder wachtwoordschema. Meld je één keer aan met Atlas Todo 0.1 om het bij te werken en probeer het dan opnieuw.",
+ "You were signed out": "Je bent afgemeld",
+ "Sign in again to keep syncing. Your changes on this device are kept.": "Meld je opnieuw aan om te blijven synchroniseren. Je wijzigingen op dit apparaat blijven bewaard."
 }

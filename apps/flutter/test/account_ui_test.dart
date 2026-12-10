@@ -292,7 +292,8 @@ void main() {
       await fillSignIn(tester);
       await tester.enterText(
         find.widgetWithText(TextField, 'Server'),
-        'http://atlas.example.test',
+        // A name, not the loopback address it starts like.
+        'http://127.0.0.1.example.test',
       );
       final seen = <http.Request>[];
       final client = fakeHttp(seen, discovery: discoveryOf());

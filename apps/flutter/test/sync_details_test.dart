@@ -1,6 +1,7 @@
 // SY-U-1, SY-U-3…8: what the sync badge and Sync details say about a slow or unreachable server,
 // a fast clock, rejected changes, projects without a key, changes dropped for a left project,
-// Resync, and a server that needs a newer app; signed in to an in-memory server.
+// Resync, and a server that needs a newer app; signed in to an in-memory server. SY-S-12, SY-S-16:
+// the data is saved before its sync state, and lost data is rebuilt, never pushed as deletes.
 
 import 'dart:convert';
 
@@ -14,6 +15,7 @@ import 'package:atlas_client/api.dart';
 import 'package:atlas_client/wire.dart' show Keyring;
 import 'package:atlas_client/crypto/keys.dart' show generateKey;
 import 'package:atlas_client/engine.dart';
+import 'package:atlas_client/entity.dart' show MappedEntity;
 import 'package:atlas_client/hlc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -284,4 +286,107 @@ void main() {
       );
     },
   );
+
+  /// A server that answers every sync call with nothing new, recording the paths asked and the ops
+  /// pushed.
+  MockClient quietServer(List<String> paths, [List<Map>? pushed]) =>
+      MockClient((r) async {
+        paths.add(r.url.path);
+        if (r.url.path == '/sync/push') {
+          pushed?.addAll(
+            ((jsonDecode(r.body) as Map)['operations'] as List).cast<Map>(),
+          );
+        }
+        final body = switch (r.url.path) {
+          '/sync/snapshot' || '/sync/pull' => {'operations': [], 'cursor': 0},
+          _ => <String, Object?>{},
+        };
+        return http.Response(
+          jsonEncode(body),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+  Future<void> until(bool Function() done) async {
+    for (var i = 0; i < 250 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+
+  test(
+    'SY-S-12: the data is saved before the sync state that matches it',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({
+        'atlas.account.v1': jsonEncode(fakeSession().toJson()),
+      });
+      final writes = <(String, String)>[];
+      final paths = <String>[];
+      await http.runWithClient(() async {
+        final store = emptyStore()..dataFile = _Recorded('data', writes);
+        final account = AccountController(store)
+          ..stateStore = _Recorded('state', writes);
+        await account.load();
+        store.addTask(title: 'Saved first');
+        await account.syncNow();
+        final stateIndex = writes.indexWhere(
+          (w) => w.$1 == 'state' && w.$2.contains('Saved first'),
+        );
+        expect(stateIndex, isNot(-1));
+        expect(
+          writes
+              .take(stateIndex)
+              .any((w) => w.$1 == 'data' && w.$2.contains('Saved first')),
+          isTrue,
+        );
+        account.dispose();
+      }, () => quietServer(paths));
+    },
+  );
+
+  test('SY-S-16: data gone while its sync state is not is rebuilt from the server, never deleted there', () async {
+    final state = SyncState(userId: 'u1', node: 'd1');
+    state.entities['t1'] = SyncedEntity('task')
+      ..lww.set('title', 'Kept', const Hlc(1, 0, 'd1'));
+    state.baseline['t1'] = const MappedEntity('task', {'title': 'Kept'});
+    SharedPreferences.setMockInitialValues({
+      PrefsStateStore.stateKey: jsonEncode(state.toJson()),
+    });
+    FlutterSecureStorage.setMockInitialValues({
+      'atlas.account.v1': jsonEncode(fakeSession().toJson()),
+    });
+    final paths = <String>[];
+    final pushed = <Map>[];
+    await http.runWithClient(() async {
+      final store = emptyStore();
+      await store.load(); // as at launch: no data found
+      final account = AccountController(store)
+        ..stateStore = const PrefsStateStore();
+      await account.load();
+      await until(() => paths.contains('/sync/snapshot'));
+      expect(paths, contains('/sync/snapshot'));
+      expect(pushed.where((o) => o['op'] == 'delete'), isEmpty);
+      account.dispose();
+    }, () => quietServer(paths, pushed));
+  });
+}
+
+class _Recorded implements SyncStateStore {
+  _Recorded(this.name, this.log);
+  final String name;
+  final List<(String, String)> log;
+  String? _doc;
+
+  @override
+  Future<String?> read() async => _doc;
+
+  @override
+  Future<void> write(String json) async {
+    _doc = json;
+    log.add((name, json));
+  }
+
+  @override
+  Future<void> clear() async => _doc = null;
 }

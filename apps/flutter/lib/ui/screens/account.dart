@@ -635,7 +635,7 @@ class _SignedIn extends StatelessWidget {
                 );
                 if (remove == null) return;
                 // SY-A-4: syncing stops first, so clearing deletes nothing elsewhere.
-                await account.signOut();
+                await account.signOut(keepState: !remove);
                 if (remove) await account.store.forgetAccountData();
               },
               child: Text(tr('Sign out')),

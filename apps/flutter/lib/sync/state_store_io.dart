@@ -4,10 +4,13 @@ import 'package:path_provider/path_provider.dart';
 
 import 'state_store.dart';
 
-SyncStateStore createPlatformStateStore() => _FileStateStore();
+SyncStateStore createPlatformStateStore(String file, String key) =>
+    _FileStateStore(file, PrefsStateStore(key));
 
 class _FileStateStore implements SyncStateStore {
-  static const _prefs = PrefsStateStore();
+  _FileStateStore(this._name, this._prefs);
+  final String _name;
+  final PrefsStateStore _prefs;
   Future<File?>? _file;
 
   /// The state's file; null where there is no support folder (tests): shared_preferences then.
@@ -15,7 +18,7 @@ class _FileStateStore implements SyncStateStore {
     try {
       final dir = await getApplicationSupportDirectory();
       await dir.create(recursive: true);
-      return File('${dir.path}/sync-state.json');
+      return File('${dir.path}/$_name');
     } on Object {
       return null;
     }
