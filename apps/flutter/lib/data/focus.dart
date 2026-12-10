@@ -139,7 +139,7 @@ class FocusController extends ChangeNotifier {
     final res = rehydrateRun(r, _lastTick, now, config);
     _lastTick = now;
     res.sessions.forEach(_log);
-    final ranOut = res.run?.phase != r.phase || res.run?.running != true;
+    final ranOut = res.run.phase != r.phase || !res.run.running;
     _set(res.run, ticking: true);
     // FO-4: a clock that ran out while running here (not a skip, a stop or a closed app).
     if (ranOut && store.prefs.focusSound) chime();
