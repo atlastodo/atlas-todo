@@ -22,10 +22,13 @@ class _IdbBlobCache implements BlobCache {
 
   Future<JSObject?>? _db;
 
-  Future<JSObject?> _database() => _db ??= _open().then((db) async {
-    if (db != null) await _moveOld(db);
-    return db;
-  });
+  /// A browser whose IndexedDB does not answer within seconds caches nothing.
+  Future<JSObject?> _database() => _db ??= _open()
+      .timeout(const Duration(seconds: 3), onTimeout: () => null)
+      .then((db) async {
+        if (db != null) await _moveOld(db);
+        return db;
+      });
 
   Future<JSObject?> _open() {
     final idb = globalContext.getProperty<JSObject?>('indexedDB'.toJS);

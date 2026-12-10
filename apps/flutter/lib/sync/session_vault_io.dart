@@ -27,6 +27,9 @@ class _SecureVault implements SessionVault {
   static const _storage = FlutterSecureStorage();
   bool _keyringFailed = false;
 
+  @override
+  Future<bool> get durable async => true;
+
   Future<File> _file(String name) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);

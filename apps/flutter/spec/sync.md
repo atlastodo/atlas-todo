@@ -162,8 +162,10 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   - Linux: the desktop's keyring (Secret Service, through libsecret); where the desktop runs
     none, a file in the app's folder that only this user can read;
   - web: sealed with AES-GCM under a WebCrypto key the page cannot export, kept in IndexedDB; the
-    sealed session sits in localStorage. Without IndexedDB or WebCrypto (some private windows) the
-    session lasts only while the page is open.
+    sealed session sits in localStorage. Without IndexedDB or WebCrypto (some private windows),
+    or when IndexedDB does not answer within 3 seconds, the app still starts and the session
+    lasts only while the page is open; a plain session from an earlier build then stays where it
+    was. Attachment files are not cached in that case (DT-6).
   On Linux the app's data folder is readable only by this user. A session kept in plain storage
   by an earlier build is moved into the vault at launch and the plain copy deleted. Tests:
   `session_vault_test` (the move, the fallback); the platform stores are checked on each platform

@@ -64,8 +64,18 @@ class _WebCryptoVault implements SessionVault {
       .callMethod<JSObject>('transaction'.toJS, _storeName.toJS, mode.toJS)
       .callMethod<JSObject>('objectStore'.toJS, _storeName.toJS);
 
-  /// The vault's key: read from IndexedDB, or made (not extractable) and kept there.
-  Future<JSObject?> _cryptoKey() => _key ??= () async {
+  /// Whether values outlive the page (the key could be read or made in time).
+  @override
+  Future<bool> get durable async => await _cryptoKey() != null;
+
+  /// The vault's key: read from IndexedDB, or made (not extractable) and kept there. A browser
+  /// whose IndexedDB does not answer within seconds gets none, so the app still starts.
+  Future<JSObject?> _cryptoKey() => _key ??= _makeKey().timeout(
+    const Duration(seconds: 3),
+    onTimeout: () => null,
+  );
+
+  Future<JSObject?> _makeKey() async {
     try {
       final subtle = _subtle, db = await _db();
       if (subtle == null || db == null) return null;
@@ -94,7 +104,7 @@ class _WebCryptoVault implements SessionVault {
     } catch (_) {
       return null;
     }
-  }();
+  }
 
   JSObject _gcm(Uint8List iv) => JSObject()
     ..setProperty('name'.toJS, 'AES-GCM'.toJS)

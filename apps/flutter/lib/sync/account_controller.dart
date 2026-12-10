@@ -106,6 +106,8 @@ class AccountController extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     final old = sp.getString(key);
     if (old == null) return null;
+    // Where the vault keeps nothing past the page, the plain copy stays for next time.
+    if (!await vault.durable) return old;
     await vault.write(key, old);
     await sp.remove(key);
     return old;
