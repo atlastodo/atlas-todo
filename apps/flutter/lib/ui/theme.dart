@@ -131,12 +131,14 @@ class AtlasColors extends ThemeExtension<AtlasColors> {
         border: hex('#2e2e2e'),
         divider: hex('#232323'),
         text: hex('#f5f5f5'),
-        muted: hex('#a3a3a3'),
-        faint: hex('#737373'),
+        // SE-1b: secondary and faint text read at 4.5:1 or more on the surface.
+        muted: hex('#b3b3b3'),
+        faint: hex('#8f8f8f'),
         hover: hex('#1c1c1c'),
         selected: hex('#262626'),
-        accent: hex(a[500]!),
-        accentText: hex(a[400]!),
+        // SE-1b: dark enough for white on it; text in the accent is the light shade.
+        accent: hex(a[600]!),
+        accentText: hex(a[300]!),
         accentSoft: hex(a[950]!),
         danger: hex('#f87171'),
         success: hex('#34d399'),
@@ -150,15 +152,15 @@ class AtlasColors extends ThemeExtension<AtlasColors> {
       border: hex('#e5e5e5'),
       divider: hex('#f0f0f0'),
       text: hex('#171717'),
-      muted: hex('#737373'),
-      faint: hex('#a3a3a3'),
+      muted: hex('#525252'),
+      faint: hex('#737373'),
       hover: hex('#fafafa'),
       selected: hex('#f5f5f5'),
       accent: hex(a[600]!),
       accentText: hex(a[700]!),
       accentSoft: hex(a[50]!),
       danger: hex('#dc2626'),
-      success: hex('#059669'),
+      success: hex('#047857'),
       dark: false,
     );
   }
@@ -207,6 +209,11 @@ ThemeData buildTheme(String accent, bool dark) {
       seedColor: c.accent,
       brightness: dark ? Brightness.dark : Brightness.light,
       primary: c.accent,
+      // SE-1b: white on every accent fill, and a chosen option (chips, the tab bar's indicator)
+      // is the accent itself, never the generated palette's dim containers.
+      onPrimary: Colors.white,
+      secondaryContainer: c.accent,
+      onSecondaryContainer: Colors.white,
       surface: c.surface,
     ),
     scaffoldBackgroundColor: c.bg,
@@ -280,6 +287,40 @@ ThemeData buildTheme(String accent, bool dark) {
         borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide(color: c.accent, width: 1.5),
       ),
+    ),
+    // SE-1b: text in the accent uses its readable shade; fills take white.
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: c.accentText),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(foregroundColor: c.accentText),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: c.accent,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: c.selected,
+        disabledForegroundColor: c.faint,
+      ),
+    ),
+    // SE-1b: a chosen chip is a solid accent fill with white text; the rest are outlined.
+    chipTheme: ChipThemeData(
+      selectedColor: c.accent,
+      checkmarkColor: Colors.white,
+      backgroundColor: Colors.transparent,
+      side: WidgetStateBorderSide.resolveWith(
+        (s) => BorderSide(
+          color: s.contains(WidgetState.selected)
+              ? c.accent
+              : (dark ? hex('#404040') : hex('#d4d4d4')),
+        ),
+      ),
+      labelStyle: TextStyle(
+        color: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? Colors.white : c.muted,
+        ),
+      ),
+      secondaryLabelStyle: const TextStyle(color: Colors.white),
     ),
     checkboxTheme: CheckboxThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),

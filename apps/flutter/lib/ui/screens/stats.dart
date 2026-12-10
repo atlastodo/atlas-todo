@@ -198,7 +198,7 @@ class _StatsScreenState extends State<StatsScreen> {
                                     'count': _days,
                                   }),
                                   icon: Icons.timer_outlined,
-                                  color: c.accent,
+                                  color: c.accentText,
                                 ),
                               ),
                           ],

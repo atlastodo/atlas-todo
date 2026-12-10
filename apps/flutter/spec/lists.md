@@ -38,6 +38,8 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 - **L-PD-1** "Plan day" opens a sheet listing overdue tasks then today's (`planDayItems`).
 - **L-PD-2** For each: **Keep** (stays today; for an overdue task the date is unchanged), **Postpone** to one of the
   next 7 days (`planDayPostponeOptions`), or **Later** (decide another time; no change).
+- **L-PD-2b** A decided change shows under the task in the accent text colour ("Moves to Saturday",
+  "Added from upcoming"), so what Apply will do stands out; an undecided overdue date stays red.
 - **L-PD-3** A section "Pull in from upcoming" offers the next 7 days' tasks (`planDayUpcoming`); keeping one
   moves it to today.
 - **L-PD-4** Done writes only the changed dates (`planDayWrites`) as one undoable step.

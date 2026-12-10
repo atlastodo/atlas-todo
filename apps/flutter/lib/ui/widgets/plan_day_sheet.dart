@@ -215,6 +215,9 @@ class _PlanRow extends StatelessWidget {
     final c = context.c;
     final t = item.task;
     final overdue = item.bucket == PlanDayBucket.overdue;
+    final changed =
+        decision is Postpone ||
+        (decision is Keep && item.bucket == PlanDayBucket.upcoming);
     final String status = switch (decision) {
       Postpone(:final dueAt) => tr('Moves to {{date}}', {
         'date': formatDueRelative(dueAt, now),
@@ -256,9 +259,12 @@ class _PlanRow extends StatelessWidget {
                 Text(t.title, style: const TextStyle(fontSize: 15)),
                 Text(
                   status,
+                  // L-PD-2b: a decided change stands out; an undecided overdue date stays red.
                   style: TextStyle(
                     fontSize: 12.5,
-                    color: overdue && decision is! Postpone
+                    color: changed
+                        ? c.accentText
+                        : overdue
                         ? c.danger
                         : c.faint,
                   ),

@@ -45,7 +45,7 @@ class RepeatEditor extends StatelessWidget {
     final rule = this.rule != null ? parseRule(this.rule!) : null;
     final preset = _preset(rule);
     Widget chip(String label, bool selected, VoidCallback onTap) =>
-        _Choice(label: label, selected: selected, onTap: onTap);
+        ChoicePill(label: label, selected: selected, onTap: onTap);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -208,49 +208,6 @@ class RepeatEditor extends StatelessWidget {
           ?footer,
         ],
       ],
-    );
-  }
-}
-
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return Hover(
-      cursor: SystemMouseCursors.click,
-      builder: (_, h) => GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? c.accentSoft : (h ? c.hover : c.surface),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: selected ? c.accent : c.border,
-              width: selected ? 1.4 : 1,
-            ),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              fontSize: 14,
-              color: selected ? c.accentText : c.text,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -11,6 +11,7 @@ import 'package:atlas/data/store.dart';
 import 'package:atlas/main.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:atlas/ui/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -220,6 +221,25 @@ void main() {
     await settle(tester);
     expect(store.today.length, before + 1);
   });
+
+  testWidgets(
+    'L-PD-2b, SE-1b: a postponed task says where it moves, in the accent colour',
+    (tester) async {
+      await pumpApp(tester, const Size(1440, 1000));
+      await tester.tap(find.text('Plan day'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Postpone').first);
+      await settle(tester);
+      await tester.tap(find.text('Tomorrow').last);
+      await settle(tester);
+      final moves = find.text('Moves to Tomorrow');
+      expect(moves, findsOneWidget);
+      final c = Theme.of(tester.element(moves)).extension<AtlasColors>()!;
+      final style = tester.widget<Text>(moves).style!;
+      expect(style.color, c.accentText);
+      expect(find.text('Apply changes (1)'), findsOneWidget);
+    },
+  );
 
   testWidgets('select mode completes several tasks at once (L-S-*)', (
     tester,

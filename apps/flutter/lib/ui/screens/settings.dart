@@ -131,18 +131,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
                       showCheckmark: false,
+                      // SE-1b: the theme's chip colours; the icon follows the label.
                       avatar: Icon(
                         _sectionInfo[s]!.$1,
                         size: 17,
-                        color: s == _section ? c.accentText : c.muted,
+                        color: s == _section ? Colors.white : c.muted,
                       ),
                       label: Text(_sectionInfo[s]!.$2),
                       selected: s == _section,
-                      selectedColor: c.selected,
-                      labelStyle: TextStyle(
-                        color: s == _section ? c.accentText : c.text,
-                        fontSize: 14,
-                      ),
                       shape: const StadiumBorder(),
                       onSelected: (_) => _show(s),
                     ),

@@ -560,47 +560,19 @@ class _Properties extends StatelessWidget {
       ),
     );
 
+    // SE-1b: the shared choice style.
     Widget chip(
       String label,
       bool selected,
       VoidCallback onTap, {
-      Widget? icon,
-    }) => Hover(
-      cursor: SystemMouseCursors.click,
-      builder: (_, h) => GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? c.accentSoft : (h ? c.hover : c.surface),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: selected ? c.accent : c.border,
-              width: selected ? 1.4 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[icon, const SizedBox(width: 6)],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: selected ? c.accentText : c.text,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      IconData? icon,
+      Color? iconColor,
+    }) => ChoicePill(
+      label: label,
+      selected: selected,
+      onTap: onTap,
+      icon: icon,
+      iconColor: iconColor,
     );
 
     final project = store.project(t.projectId);
@@ -867,13 +839,8 @@ class _Properties extends StatelessWidget {
                   p == 4 ? tr('None') : 'P$p',
                   t.priority == p,
                   () => editScoped(context, t, (x) => x.priority = p),
-                  icon: p == 4
-                      ? null
-                      : Icon(
-                          Icons.outlined_flag,
-                          size: 17,
-                          color: priorityColors[p],
-                        ),
+                  icon: p == 4 ? null : Icons.outlined_flag,
+                  iconColor: priorityColors[p],
                 ),
               ),
               if (p != 4) const SizedBox(width: 8),

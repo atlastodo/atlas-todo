@@ -114,7 +114,7 @@ class Segmented<T> extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
+                fontWeight: FontWeight.w500,
                 color: sel ? Colors.white : c.muted,
               ),
             ),
@@ -182,6 +182,74 @@ class Caps extends StatelessWidget {
 }
 
 /// A rounded tinted chip: labels, date chips on cards.
+/// SE-1b: one option in a row of choices. The chosen one is a solid accent fill with white text
+/// (and a white [icon]); the others are outlined, with [icon] in its own [iconColor].
+class ChoicePill extends StatelessWidget {
+  const ChoicePill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.iconColor,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Hover(
+        cursor: SystemMouseCursors.click,
+        builder: (_, h) => GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? c.accent : (h ? c.hover : c.surface),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: selected ? c.accent : c.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(
+                    icon,
+                    size: 17,
+                    color: selected ? Colors.white : (iconColor ?? c.muted),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: selected ? Colors.white : c.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class Pill extends StatelessWidget {
   const Pill({
     super.key,
