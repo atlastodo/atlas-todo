@@ -152,3 +152,27 @@ screens show the section list beside the section; phones push a page per section
 - **L10N-3** Every string the app passes to the catalogs has a translation in every language, and
   each translation keeps its English text's placeholders. Test `i18n_test` (it reads every
   `tr`/`trn` literal in `lib/`, so a new string without translations fails it).
+
+## Admin
+
+The instance's admin tools, as the original's admin panel, straight on the server's `/admin/*`
+routes. Tests `admin_test`.
+
+- **AD-1** Settings has an **Admin** section only for an account the server marks as an admin
+  (`is_admin` from `GET /auth/me`, asked once a session starts). Anyone else never sees it, and a
+  link to it opens Account instead. Its tabs: Error reports, Users, Instance.
+- **AD-2 Error reports**: Unresolved / Resolved / All, newest first, each with its kind, message,
+  platform, version, who reported it (or "Not signed in") and when. Opening one shows the stack,
+  the recent actions and the details, with Copy report, Mark resolved / Reopen and Delete incident
+  (confirmed). Clear all deletes what the current filter shows (confirmed, counting them).
+- **AD-3 Users**: newest first, searchable by email or name. Each shows its badges (Admin,
+  Disabled, Pending deletion with the days left) and when it joined and last signed in. Its
+  actions, each confirmed: Make admin / Remove admin, Disable / Enable account, Sign out devices,
+  Delete account (scheduled in 30 days). An account whose admin rights come from the server's
+  configuration says so and cannot be promoted or demoted here. What the server refuses (the last
+  admin, disabling yourself) shows "The change was refused".
+- **AD-4 Instance**: Allow new signups (off: only an invite signs someone up); Delete activity
+  after (Never / 30 / 90 / 365 days, for every account, AC-4). **Signup invites**: New invite makes
+  a single-use code valid 7 days and shows its link (`<this server>/signup?invite=CODE`, SY-A-1b)
+  once, with Copy link; pending invites are listed with when they were made and expire, each with
+  Revoke. **Admin activity** lists the audit log, newest first: who did what to whom, and when.

@@ -492,6 +492,7 @@ class AccountController extends ChangeNotifier {
     store.addListener(_onStoreChanged);
     _periodic = Timer.periodic(const Duration(minutes: 1), (_) => syncNow());
     unawaited(_fetchPolicy(_api!));
+    unawaited(_fetchMe(_api!));
     unawaited(
       syncNow().then((_) {
         _firstSyncDone = true;
@@ -509,6 +510,26 @@ class AccountController extends ChangeNotifier {
   bool _firstSyncDone = false;
   Timer? _prune;
   int _prunedAt = 0;
+
+  /// AD-1: whether the server lets this account reach `/admin/*` (`is_admin` of `GET /auth/me`).
+  bool isAdmin = false;
+
+  Future<void> _fetchMe(AtlasApi api) async {
+    try {
+      final me = await api.request<Object?>('GET', '/auth/me');
+      isAdmin = me is Map && me['is_admin'] == true;
+      notifyListeners();
+    } catch (_) {
+      // Unknown: no admin section until the next session.
+    }
+  }
+
+  /// AD-1…4: a call to the server's admin routes, as this account.
+  Future<Object?> adminRequest(String method, String path, [Object? body]) {
+    final api = _api;
+    if (api == null) throw StateError('signed out');
+    return api.request<Object?>(method, path, body);
+  }
 
   Future<void> _fetchPolicy(AtlasApi api) async {
     try {
@@ -597,6 +618,7 @@ class AccountController extends ChangeNotifier {
     _prune?.cancel();
     _firstSyncDone = false;
     serverActivityRetentionDays = 0;
+    isAdmin = false;
     _reconnect?.cancel();
     _socketSub?.cancel();
     _socket?.sink.close();

@@ -535,5 +535,6 @@
  "“{{name}}” and its tasks will be deleted.": "‘{{name}}’ en de bijbehorende taken worden verwijderd.",
  "“{{name}}” will be deleted.": "‘{{name}}’ wordt verwijderd.",
  "“{{name}}”, the {{count}} item in it and all their tasks will be deleted.": "‘{{name}}’, het {{count}} item erin en al hun taken worden verwijderd.",
- "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.": "‘{{name}}’, de {{count}} items erin en al hun taken worden verwijderd."
+ "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.": "‘{{name}}’, de {{count}} items erin en al hun taken worden verwijderd.",
+ "Details": "Details"
 }

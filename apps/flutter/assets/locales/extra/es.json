@@ -535,5 +535,6 @@
  "“{{name}}” and its tasks will be deleted.": "«{{name}}» y sus tareas se eliminarán.",
  "“{{name}}” will be deleted.": "«{{name}}» se eliminará.",
  "“{{name}}”, the {{count}} item in it and all their tasks will be deleted.": "«{{name}}», el {{count}} elemento que contiene y todas sus tareas se eliminarán.",
- "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.": "«{{name}}», los {{count}} elementos que contiene y todas sus tareas se eliminarán."
+ "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.": "«{{name}}», los {{count}} elementos que contiene y todas sus tareas se eliminarán.",
+ "Details": "Detalles"
 }

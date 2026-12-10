@@ -535,5 +535,6 @@
  "“{{name}}” and its tasks will be deleted.": "“{{name}}” og dens opgaver bliver slettet.",
  "“{{name}}” will be deleted.": "“{{name}}” bliver slettet.",
  "“{{name}}”, the {{count}} item in it and all their tasks will be deleted.": "“{{name}}”, det {{count}} element i den og alle deres opgaver bliver slettet.",
- "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.": "“{{name}}”, de {{count}} elementer i den og alle deres opgaver bliver slettet."
+ "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.": "“{{name}}”, de {{count}} elementer i den og alle deres opgaver bliver slettet.",
+ "Details": "Detaljer"
 }

@@ -25,6 +25,7 @@ import '../../data/transfer.dart';
 import '../file_io.dart';
 import '../../sync/account_controller.dart';
 import '../widgets/import_other.dart';
+import 'admin.dart';
 import '../widgets/reminders.dart' show showPermissionsSheet;
 import '../onboarding.dart';
 import '../../core/strings.dart';
@@ -40,6 +41,7 @@ enum SettingsSection {
   labels,
   data,
   about,
+  admin,
 }
 
 Map<SettingsSection, (IconData, String)> get _sectionInfo => {
@@ -56,6 +58,7 @@ Map<SettingsSection, (IconData, String)> get _sectionInfo => {
   SettingsSection.labels: (Icons.label_outline, tr('Labels')),
   SettingsSection.data: (Icons.storage_outlined, tr('Data')),
   SettingsSection.about: (Icons.info_outline, tr('About')),
+  SettingsSection.admin: (Icons.admin_panel_settings_outlined, tr('Admin')),
 };
 
 /// A fixed sample moment for the format previews: 8 Oct 2026, 14:30.
@@ -70,9 +73,19 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   /// N-20: the section is part of the view (`Destination(settings, 'appearance')`), so the URL
   /// keeps it and a reload comes back to it.
-  SettingsSection get _section =>
-      SettingsSection.values.asNameMap()[Nav.maybeOf(context)?.current.id] ??
-      SettingsSection.account;
+  SettingsSection get _section {
+    final s = SettingsSection.values
+        .asNameMap()[Nav.maybeOf(context)?.current.id];
+    return s != null && _sections.contains(s) ? s : SettingsSection.account;
+  }
+
+  /// AD-1: Admin only for an account the server marks as one.
+  List<SettingsSection> get _sections => [
+    for (final s in SettingsSection.values)
+      if (s != SettingsSection.admin ||
+          (AccountScope.maybeOf(context)?.isAdmin ?? false))
+        s,
+  ];
 
   void _show(SettingsSection s) =>
       Nav.maybeOf(context)?.go(Destination(DestKind.settings, s.name));
@@ -113,7 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               children: [
-                for (final s in SettingsSection.values)
+                for (final s in _sections)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
@@ -168,7 +181,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         key: const ValueKey('settings-sections'),
                         padding: const EdgeInsets.fromLTRB(16, 8, 8, 24),
                         children: [
-                          for (final s in SettingsSection.values)
+                          for (final s in _sections)
                             sectionTile(
                               s,
                               selected: s == _section,
@@ -903,6 +916,10 @@ class _SectionBody extends StatelessWidget {
             ),
           ),
         ]);
+      case SettingsSection.admin:
+        final a = AccountScope.maybeOf(context);
+        if (a == null || !a.isAdmin) return const SizedBox.shrink();
+        return AdminPanel(request: a.adminRequest, server: a.server);
       case SettingsSection.about:
         return _Card([
           _Row(

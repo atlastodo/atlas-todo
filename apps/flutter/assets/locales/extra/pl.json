@@ -583,5 +583,6 @@
  "“{{name}}”, the {{count}} item in it and all their tasks will be deleted.": "„{{name}}”, {{count}} element w nim i wszystkie ich zadania zostaną usunięte.",
  "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.": "„{{name}}”, {{count}} elementów w nim i wszystkie ich zadania zostaną usunięte.",
  "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.#few": "„{{name}}”, {{count}} elementy w nim i wszystkie ich zadania zostaną usunięte.",
- "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.#many": "„{{name}}”, {{count}} elementów w nim i wszystkie ich zadania zostaną usunięte."
+ "“{{name}}”, the {{count}} items in it and all their tasks will be deleted.#many": "„{{name}}”, {{count}} elementów w nim i wszystkie ich zadania zostaną usunięte.",
+ "Details": "Szczegóły"
 }

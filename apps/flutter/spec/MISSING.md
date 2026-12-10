@@ -78,6 +78,11 @@ Settings, data, navigation
   duplicates (N-5).
 - ✅ A/Q focuses the inline quick add on desktop (N-7).
 - ✅ Command palette: fuzzy ranking with aliases (`fuzzy.ts`); habits and routines as targets (PA-2/3).
+- ✅ (FO-4) A chime when a focus phase runs out.
+- ✅ (SE-2) Choose which projects and folders the sidebar shows.
+- ✅ (P-7, F-5) Favourites are the user's own (the synced `favorites` preference), as in the original.
+- ✅ (L-6) Everything deleted waits 30 days in Recently deleted, then is removed for good.
+- ✅ (L10N-4, PA-4) Sorting and search in the app language's alphabet; search ranked.
 
 Phone
 - ✅ Menu opens an 85%-height bottom sheet (N-3; folders come with nested projects) with large rows grouped (Smart lists, Favorites, Views &
@@ -185,6 +190,9 @@ The client engine is a Dart port of `@atlastodo/client-core` (TypeScript), held 
   password, confirming with a passkey (SY-P-4, SY-P-5); on the web and Android.
 - ✅ Server URL (typed at sign-in; debug builds suggest the local server).
 - ✅ (SY-T-1) API tokens: create and revoke end-to-end encrypted tokens for the CLI and automations.
+- ✅ (SY-A-1b) Sign up with an invite code, typed or from an invite link.
+- ✅ (AC-4) Delete my activity after a chosen time, capped by the server's limit.
+- ✅ (AD-1…4) The admin panel: error reports, users, instance settings, invites and the audit log.
 
 ## 3. Sharing (needs 2)
 
@@ -221,6 +229,6 @@ The client engine is a Dart port of `@atlastodo/client-core` (TypeScript), held 
 
 ## Decided against (for now)
 
-- ➖ Admin panel, crash reporting, desktop tray and auto-update: server-operator and Electron
-  features, not part of the todo experience.
+- ➖ Crash reporting, desktop tray and auto-update: Electron features, not part of the todo
+  experience.
 - ➖ The Journal and Vault apps of the Atlas suite (`journal.sealed`, `vault.sealed`): other apps.
