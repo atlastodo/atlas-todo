@@ -201,7 +201,7 @@ ThemeData buildTheme(String accent, bool dark) {
   final c = AtlasColors.of(accent, dark);
   final base = ThemeData(
     useMaterial3: true,
-    // TO-1: every text style starts from Inter, also those the theme builds itself (toasts,
+    // N-21, TO-1: every text style starts from Inter, also those the theme builds itself (toasts,
     // tooltips, chips), so on the web none falls back to per-glyph fonts.
     fontFamily: 'Inter',
     brightness: dark ? Brightness.dark : Brightness.light,
@@ -225,6 +225,9 @@ ThemeData buildTheme(String accent, bool dark) {
     bodyColor: c.text,
     displayColor: c.text,
   );
+  final chipLabel = Typography.englishLike2021.labelLarge!.merge(
+    text.labelLarge,
+  );
   return base.copyWith(
     textTheme: text,
     extensions: [c],
@@ -235,7 +238,11 @@ ThemeData buildTheme(String accent, bool dark) {
         color: dark ? c.selected : c.text,
         borderRadius: BorderRadius.circular(6),
       ),
-      textStyle: TextStyle(color: dark ? c.text : Colors.white, fontSize: 12),
+      textStyle: TextStyle(
+        fontFamily: 'Inter',
+        color: dark ? c.text : Colors.white,
+        fontSize: 12,
+      ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: c.surface,
@@ -249,7 +256,7 @@ ThemeData buildTheme(String accent, bool dark) {
         side: BorderSide(color: c.border),
       ),
       elevation: 6,
-      textStyle: TextStyle(color: c.text, fontSize: 14),
+      textStyle: TextStyle(fontFamily: 'Inter', color: c.text, fontSize: 14),
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
@@ -266,7 +273,11 @@ ThemeData buildTheme(String accent, bool dark) {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: dark ? c.selected : c.text,
-      contentTextStyle: TextStyle(color: dark ? c.text : Colors.white),
+      contentTextStyle: TextStyle(
+        fontFamily: 'Inter',
+        fontSize: 14,
+        color: dark ? c.text : Colors.white,
+      ),
       actionTextColor: dark ? c.accentText : hex(accents[accent]![300]!),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       width: 420,
@@ -323,12 +334,14 @@ ThemeData buildTheme(String accent, bool dark) {
               : (dark ? hex('#404040') : hex('#d4d4d4')),
         ),
       ),
-      labelStyle: TextStyle(
+      // N-21: a chip theme's label style replaces Material's own, so it starts from the theme's
+      // label style with the sizes Material adds to it at run time.
+      labelStyle: chipLabel.copyWith(
         color: WidgetStateColor.resolveWith(
           (s) => s.contains(WidgetState.selected) ? Colors.white : c.muted,
         ),
       ),
-      secondaryLabelStyle: const TextStyle(color: Colors.white),
+      secondaryLabelStyle: chipLabel.copyWith(color: Colors.white),
     ),
     checkboxTheme: CheckboxThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),

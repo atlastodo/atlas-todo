@@ -122,6 +122,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   flashes dark on the way. Checked by hand on the desktop (a hover's colours are not a test's).
 - **HV-3** Everything clickable shows it on hover, like the sidebar's rows: the sync status in
   the sidebar lights up and shows a pointer. Checked by hand on the desktop.
+- **N-21** All of the app's text is set in Inter (bundled, N-14) at the theme's sizes, also the
+  text of Material's own controls (chips, buttons, fields, menus, tooltips): none falls back to
+  the browser's default font, which on the web draws glyph by glyph, faint and clipped.
 - **N-14b** While the web app loads, the page has the background of the app's Theme setting
   (white, or the dark theme's `#0a0a0a`), not a white flash. System, and a first visit, follow the
   device. The app keeps its Theme choice in its own small key (`atlas.loadTheme`, beside the data;
@@ -181,4 +184,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-21 (`theme_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12 (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

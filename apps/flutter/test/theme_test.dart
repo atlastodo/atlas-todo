@@ -2,6 +2,7 @@
 // solid accent, in both themes and with every accent.
 
 import 'package:atlas/ui/theme.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,4 +60,67 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    "N-21: Material's own controls set their text in Inter at a size of the theme's",
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(accents.keys.first, false),
+          home: Scaffold(
+            body: Column(
+              children: [
+                ChoiceChip(
+                  label: const Text('1 week before'),
+                  selected: false,
+                  onSelected: (_) {},
+                ),
+                ChoiceChip(
+                  label: const Text('1 day before'),
+                  selected: true,
+                  onSelected: (_) {},
+                ),
+                const Tooltip(message: 'Tip', child: Text('Hover me')),
+                const TextField(decoration: InputDecoration(hintText: 'Hint')),
+                PopupMenuButton<int>(
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 1, child: Text('Menu item')),
+                  ],
+                  child: const Text('Open menu'),
+                ),
+                Builder(
+                  builder: (ctx) => TextButton(
+                    onPressed: () => ScaffoldMessenger.of(ctx)
+                        .showSnackBar(const SnackBar(content: Text('Snack'))),
+                    child: const Text('Show snack'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      void inInter(String label) {
+        final style = tester
+            .renderObject<RenderParagraph>(find.text(label).last)
+            .text
+            .style;
+        expect(style?.fontFamily, 'Inter', reason: label);
+        expect(style?.fontSize, isNotNull, reason: label);
+      }
+
+      for (final label in ['1 week before', '1 day before', 'Hint']) {
+        inInter(label);
+      }
+      await tester.longPress(find.text('Hover me'));
+      await tester.pump(const Duration(milliseconds: 300));
+      inInter('Tip');
+      await tester.tap(find.text('Show snack'));
+      await tester.pump(const Duration(milliseconds: 300));
+      inInter('Snack');
+      await tester.tap(find.text('Open menu'));
+      await tester.pumpAndSettle();
+      inInter('Menu item');
+    },
+  );
 }
