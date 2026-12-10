@@ -69,6 +69,11 @@ case "$target" in
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
     cp -r build/web "$stage/atlas-todo-web-$version"
+    # What a local tool left in web/ (git-ignored: an Android SDK's local.properties, an
+    # emulator's .android/) is not the app's: it stays out. The client core (web/core/) ships.
+    while IFS= read -r p; do
+      [ "$p" = core ] || rm -rf "${stage:?}/atlas-todo-web-$version/$p"
+    done < <(cd web && git ls-files --others --ignored --exclude-standard --directory . | sed 's#/$##')
     cp "$repo/LICENSE" "$stage/atlas-todo-web-$version/"
     pack "atlas-todo-web-$version.tar.gz" "$stage" "atlas-todo-web-$version"
     (cd "$out" && sha256sum "atlas-todo-web-$version.tar.gz" >"atlas-todo-web-$version.tar.gz.sha256")
