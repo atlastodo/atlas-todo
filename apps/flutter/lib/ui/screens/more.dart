@@ -56,8 +56,8 @@ class _SearchScreenState extends State<SearchScreen> {
             )
           : results.isEmpty
           ? EmptyState(icon: Icons.search_off, title: tr('No matches'))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          // PERF-1: results are built as they scroll into view.
+          : LazyRows(
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 12, bottom: 4),

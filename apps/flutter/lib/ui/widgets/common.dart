@@ -648,6 +648,27 @@ class PageHeader extends StatelessWidget {
 }
 
 /// Centred column with the original's reading width.
+/// PERF-1: rows a [ListPage] builds as they scroll into view (elsewhere, a column of them).
+class LazyRows extends StatelessWidget {
+  const LazyRows({super.key, required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
+}
+
+/// PERF-1: one row of a lazy list, at the content's width (as a stretched [Column] child would be).
+class ContentRow extends StatelessWidget {
+  const ContentRow({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => ContentWidth(
+    child: SizedBox(width: double.infinity, child: child),
+  );
+}
+
 class ContentWidth extends StatelessWidget {
   const ContentWidth({super.key, required this.child, this.maxWidth = 880});
   final Widget child;

@@ -323,83 +323,77 @@ class _ProjectScreenState extends State<ProjectScreen> {
                       : null,
                 )
               : TaskDragScope(
+                  // PERF-1: rows are built as they scroll into view.
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 80),
                     children: [
-                      ContentWidth(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final t in tasksIn(null))
-                              TaskTile(key: ValueKey(t.id), task: t),
-                            if (sections.isEmpty || tasksIn(null).isNotEmpty)
-                              _SectionDropTarget(
-                                projectId: p.id,
-                                sectionId: null,
-                                child: InlineAddTask(projectId: p.id),
+                      for (final row in <Widget>[
+                        for (final t in tasksIn(null))
+                          TaskTile(key: ValueKey(t.id), task: t),
+                        if (sections.isEmpty || tasksIn(null).isNotEmpty)
+                          _SectionDropTarget(
+                            projectId: p.id,
+                            sectionId: null,
+                            child: InlineAddTask(projectId: p.id),
+                          ),
+                        for (final s in sections) ...[
+                          _SectionDropTarget(
+                            projectId: p.id,
+                            sectionId: s.id,
+                            before: tasksIn(s.id).firstOrNull,
+                            child: GroupHeader(
+                              title: s.name,
+                              count: tasksIn(s.id).length,
+                              collapsed: _collapsed.contains(s.id),
+                              onToggle: () => setState(
+                                () => _collapsed.contains(s.id)
+                                    ? _collapsed.remove(s.id)
+                                    : _collapsed.add(s.id),
                               ),
-                            for (final s in sections) ...[
-                              _SectionDropTarget(
+                              actions: _sectionActions(context, s),
+                              leading: SectionSelectMark(
+                                sectionId: s.id,
+                                taskIds: idsIn(s.id),
+                              ),
+                            ),
+                          ),
+                          if (!_collapsed.contains(s.id)) ...[
+                            for (final t in tasksIn(s.id))
+                              TaskTile(key: ValueKey(t.id), task: t),
+                            _SectionDropTarget(
+                              projectId: p.id,
+                              sectionId: s.id,
+                              child: InlineAddTask(
                                 projectId: p.id,
                                 sectionId: s.id,
-                                before: tasksIn(s.id).firstOrNull,
-                                child: GroupHeader(
-                                  title: s.name,
-                                  count: tasksIn(s.id).length,
-                                  collapsed: _collapsed.contains(s.id),
-                                  onToggle: () => setState(
-                                    () => _collapsed.contains(s.id)
-                                        ? _collapsed.remove(s.id)
-                                        : _collapsed.add(s.id),
-                                  ),
-                                  actions: _sectionActions(context, s),
-                                  leading: SectionSelectMark(
-                                    sectionId: s.id,
-                                    taskIds: idsIn(s.id),
-                                  ),
-                                ),
-                              ),
-                              if (!_collapsed.contains(s.id)) ...[
-                                for (final t in tasksIn(s.id))
-                                  TaskTile(key: ValueKey(t.id), task: t),
-                                _SectionDropTarget(
-                                  projectId: p.id,
-                                  sectionId: s.id,
-                                  child: InlineAddTask(
-                                    projectId: p.id,
-                                    sectionId: s.id,
-                                  ),
-                                ),
-                              ],
-                            ],
-                            const SizedBox(height: 16),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton.icon(
-                                icon: Icon(Icons.add, size: 18, color: c.muted),
-                                label: Text(
-                                  tr('Add section'),
-                                  style: TextStyle(
-                                    color: c.muted,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                onPressed: () async {
-                                  final name = await promptText(
-                                    context,
-                                    title: tr('New section'),
-                                    hint: tr('Section name'),
-                                    action: tr('Add'),
-                                  );
-                                  if (name != null && name.isNotEmpty) {
-                                    store.addSection(p.id, name);
-                                  }
-                                },
                               ),
                             ),
                           ],
+                        ],
+                        const SizedBox(height: 16),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            icon: Icon(Icons.add, size: 18, color: c.muted),
+                            label: Text(
+                              tr('Add section'),
+                              style: TextStyle(color: c.muted, fontSize: 15),
+                            ),
+                            onPressed: () async {
+                              final name = await promptText(
+                                context,
+                                title: tr('New section'),
+                                hint: tr('Section name'),
+                                action: tr('Add'),
+                              );
+                              if (name != null && name.isNotEmpty) {
+                                store.addSection(p.id, name);
+                              }
+                            },
+                          ),
                         ),
-                      ),
+                      ])
+                        ContentRow(key: row.key, child: row),
                     ],
                   ),
                 ),

@@ -1900,7 +1900,23 @@ class GroupedTaskList extends StatefulWidget {
     this.addTo,
     this.initialCollapsed = const {},
     this.reorderable = false,
+    this.sliver = false,
   });
+
+  /// PERF-1: as a lazy sliver that builds only the rows in view, each in [ContentWidth] (what
+  /// [ListPage] shows); else a column of every row.
+  final bool sliver;
+
+  /// This list as a sliver (PERF-1).
+  GroupedTaskList asSliver() => GroupedTaskList(
+    key: key,
+    groups: groups,
+    showProject: showProject,
+    addTo: addTo,
+    initialCollapsed: initialCollapsed,
+    reorderable: reorderable,
+    sliver: true,
+  );
   final List<TaskGroup> groups;
   final bool showProject;
 
@@ -1929,32 +1945,58 @@ class _GroupedTaskListState extends State<GroupedTaskList> {
   }
 
   Widget _build(BuildContext context) {
+    // The rows as cheap entries: a group's header, or a top-level task with its subtasks.
+    final entries = <Object>[
+      for (final g in widget.groups) ...[
+        if (g.title.isNotEmpty) g,
+        if (!_collapsed.contains(g.key))
+          for (final t in roots(g.tasks)) (g.key, t),
+      ],
+    ];
+    Widget entry(Object e) => switch (e) {
+      TaskGroup g => GroupHeader(
+        key: ValueKey('group/${g.key}'),
+        title: g.title,
+        count: g.tasks.length,
+        collapsed: _collapsed.contains(g.key),
+        danger: g.danger,
+        color: g.color != null ? hex(g.color!) : null,
+        onToggle: () => setState(
+          () => _collapsed.contains(g.key)
+              ? _collapsed.remove(g.key)
+              : _collapsed.add(g.key),
+        ),
+      ),
+      (String key, Task t) => TaskTile(
+        key: ValueKey('$key/${t.id}'),
+        task: t,
+        showProject: widget.showProject,
+      ),
+      _ => const SizedBox.shrink(),
+    };
+    if (widget.sliver) {
+      return SliverList.builder(
+        itemCount: entries.length,
+        findChildIndexCallback: (key) {
+          if (key is! ValueKey<String>) return null;
+          final i = entries.indexWhere(
+            (e) => switch (e) {
+              TaskGroup g => key.value == 'group/${g.key}',
+              (String k, Task t) => key.value == '$k/${t.id}',
+              _ => false,
+            },
+          );
+          return i < 0 ? null : i;
+        },
+        itemBuilder: (context, i) {
+          final w = entry(entries[i]);
+          return ContentRow(key: w.key, child: w);
+        },
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final g in widget.groups) ...[
-          if (g.title.isNotEmpty)
-            GroupHeader(
-              title: g.title,
-              count: g.tasks.length,
-              collapsed: _collapsed.contains(g.key),
-              danger: g.danger,
-              color: g.color != null ? hex(g.color!) : null,
-              onToggle: () => setState(
-                () => _collapsed.contains(g.key)
-                    ? _collapsed.remove(g.key)
-                    : _collapsed.add(g.key),
-              ),
-            ),
-          if (!_collapsed.contains(g.key))
-            for (final t in roots(g.tasks))
-              TaskTile(
-                key: ValueKey('${g.key}/${t.id}'),
-                task: t,
-                showProject: widget.showProject,
-              ),
-        ],
-      ],
+      children: [for (final e in entries) entry(e)],
     );
   }
 }

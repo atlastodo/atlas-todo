@@ -245,19 +245,37 @@ class ListPage extends StatelessWidget {
           subtitle: subtitle,
         ),
         Expanded(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(wide ? 24 : 12, 8, wide ? 24 : 12, 96),
-            children: [
-              ContentWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+          // PERF-1: a task list builds only the rows in view.
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  wide ? 24 : 12,
+                  8,
+                  wide ? 24 : 12,
+                  96,
+                ),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
                     if (showField)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 8),
-                        child: quickAdd!,
+                      SliverToBoxAdapter(
+                        child: ContentWidth(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 8, bottom: 8),
+                            child: quickAdd!,
+                          ),
+                        ),
                       ),
-                    body,
+                    switch (body) {
+                      final GroupedTaskList list => list.asSliver(),
+                      final LazyRows rows => SliverList.list(
+                        children: [
+                          for (final w in rows.children)
+                            ContentRow(key: w.key, child: w),
+                        ],
+                      ),
+                      _ => SliverToBoxAdapter(child: ContentWidth(child: body)),
+                    },
                   ],
                 ),
               ),

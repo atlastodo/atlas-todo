@@ -467,6 +467,7 @@ class AppStore extends ChangeNotifier {
 
   /// The data part of a document: everything but the preferences.
   void _readData(Map<String, dynamic> j) {
+    _indexRev++;
     List<Map<String, dynamic>> list(String k) =>
         ((j[k] as List?) ?? const []).cast<Map<String, dynamic>>();
     tasks = list('tasks').map(Task.fromJson).toList();
@@ -544,9 +545,66 @@ class AppStore extends ChangeNotifier {
   Duration historyCoalesce = const Duration(milliseconds: 500);
 
   /// Snapshots of the data before each step, oldest first, and of the undone steps' results.
-  final List<String> _undo = [];
-  final List<String> _redo = [];
-  String _current = '';
+  /// PERF-2: each record is encoded on its own, and a record a step left alone shares its string
+  /// with the step before, so a step costs what it changed, not the whole data.
+  final List<_Snapshot> _undo = [];
+  final List<_Snapshot> _redo = [];
+  _Snapshot _current = const {};
+
+  /// Per kind, each record's JSON and its encoding at the last snapshot, by id.
+  final Map<String, Map<String, (Map<String, dynamic>, String)>> _encoded = {};
+
+  /// PERF-2: the data as a snapshot; [taskMaps] are the tasks' JSON when the caller has it.
+  _Snapshot _snapshot([Map<String, Map<String, dynamic>>? taskMaps]) {
+    final out = <String, List<String>>{};
+    void kind(String k, Iterable<Map<String, dynamic>> maps) {
+      final old = _encoded[k] ?? const {};
+      final next = <String, (Map<String, dynamic>, String)>{};
+      final list = <String>[];
+      var i = 0;
+      for (final m in maps) {
+        final id = '${m['id'] ?? '#${i++}'}';
+        final o = old[id];
+        final e = o != null && jsonEquals(o.$1, m) ? o : (m, jsonEncode(m));
+        next[id] = e;
+        list.add(e.$2);
+      }
+      _encoded[k] = next;
+      out[k] = list;
+    }
+
+    kind('tasks', taskMaps?.values ?? tasks.map((e) => e.toJson()));
+    kind('projects', [...projects, ..._binProjects].map((e) => e.toJson()));
+    kind('sections', [...sections, ..._binSections].map((e) => e.toJson()));
+    kind('labels', [...labels, ..._binLabels].map((e) => e.toJson()));
+    kind('filters', [...filters, ..._binFilters].map((e) => e.toJson()));
+    kind('habits', [...habits, ..._binHabits].map((e) => e.toJson()));
+    kind('checkins', checkins.map((e) => e.toJson()));
+    kind('focus_sessions', focusSessions.map((e) => e.toJson()));
+    kind('activities', activities.map((e) => e.toJson()));
+    kind('comments', comments.map((e) => e.toJson()));
+    if (members.isNotEmpty) kind('members', members.map((e) => e.toJson()));
+    kind('reminders', reminders.map((e) => e.toJson()));
+    kind('attachments', attachments.map((e) => e.toJson()));
+    return out;
+  }
+
+  static bool _sameSnapshot(_Snapshot a, _Snapshot b) {
+    if (a.length != b.length) return false;
+    for (final e in a.entries) {
+      final o = b[e.key];
+      if (o == null || o.length != e.value.length) return false;
+      for (var i = 0; i < o.length; i++) {
+        if (!identical(o[i], e.value[i]) && o[i] != e.value[i]) return false;
+      }
+    }
+    return true;
+  }
+
+  void _restore(_Snapshot s) => _readData({
+    'version': 1,
+    for (final e in s.entries) e.key: [for (final x in e.value) jsonDecode(x)],
+  });
   final _sinceStep = Stopwatch();
 
   bool get canUndo => _undo.isNotEmpty;
@@ -555,19 +613,21 @@ class AppStore extends ChangeNotifier {
   void _resetHistory() {
     _snapActivity();
     _activityOn = true;
-    _printTasks();
     _undo.clear();
     _redo.clear();
-    _current = jsonEncode(dataJson());
+    _current = _snapshot();
     _sinceStep
       ..reset()
       ..stop();
   }
 
   /// Records a step when the data changed (HI-1); changes close together join one step (HI-2).
-  void _record({bool newStep = false}) {
-    final now = jsonEncode(dataJson());
-    if (now == _current) return;
+  void _record({
+    bool newStep = false,
+    Map<String, Map<String, dynamic>>? taskMaps,
+  }) {
+    final now = _snapshot(taskMaps);
+    if (_sameSnapshot(now, _current)) return;
     final joins =
         !newStep &&
         _sinceStep.isRunning &&
@@ -590,12 +650,11 @@ class AppStore extends ChangeNotifier {
   /// Re-applies the newest undone step (HI-3). False when there is none.
   bool redo() => _travel(_redo, _undo);
 
-  bool _travel(List<String> from, List<String> to) {
+  bool _travel(List<_Snapshot> from, List<_Snapshot> to) {
     if (from.isEmpty) return false;
     to.add(_current);
     _current = from.removeLast();
-    _readData(jsonDecode(_current) as Map<String, dynamic>);
-    _printTasks();
+    _restore(_current);
     _sinceStep
       ..reset()
       ..stop();
@@ -605,39 +664,37 @@ class AppStore extends ChangeNotifier {
 
   /// [newStep] keeps the change out of a step still coalescing (an import is undone alone).
   void changed({bool newStep = false}) {
-    _recordActivity();
-    _stampModified();
-    _record(newStep: newStep);
+    _indexRev++;
+    // PERF-2: one pass over the tasks feeds the activity, the Last modified stamp and the history.
+    final cur = {for (final t in tasks) t.id: t.toJson()};
+    _recordActivity(cur);
+    _stampModified(cur);
+    _snapTasks = cur;
+    _record(newStep: newStep, taskMaps: cur);
     _persist();
   }
 
   /// A change that is not a step of its own (a reminder's fired stamp): saved and synced, never
   /// offered to Undo.
   void changedQuietly() {
-    _current = jsonEncode(dataJson());
+    _indexRev++;
+    _current = _snapshot();
     _persist();
   }
 
-  /// Tasks as they were at the last change, without `updated_at`, to tell which ones changed.
-  Map<String, String> _taskPrints = {};
-
   /// A task that changed since the last change gets `updatedAt` now (sort by Last modified).
-  void _stampModified() {
+  /// [cur] is every task's JSON now; the last change's is [_snapTasks].
+  void _stampModified(Map<String, Map<String, dynamic>> cur) {
     final n = now;
-    final prints = <String, String>{};
     for (final t in tasks) {
-      final j = t.toJson()..remove('updated_at');
-      final p = jsonEncode(j);
-      prints[t.id] = p;
-      final old = _taskPrints[t.id];
-      if (old != null && old != p) t.updatedAt = n;
+      final was = _snapTasks[t.id];
+      final m = cur[t.id]!;
+      if (was != null && !jsonEquals(was, m, ignore: 'updated_at')) {
+        t.updatedAt = n;
+        m['updated_at'] = n;
+      }
     }
-    _taskPrints = prints;
   }
-
-  void _printTasks() => _taskPrints = {
-    for (final t in tasks) t.id: jsonEncode(t.toJson()..remove('updated_at')),
-  };
 
   // ─── Activity (AC-*) ─────────────────────────────────────────────────────
 
@@ -659,7 +716,7 @@ class AppStore extends ChangeNotifier {
 
   /// Records what changed since the last change as activity entries (taskOps' writeActivity
   /// calls, derived here from the data instead of at each operation).
-  void _recordActivity() {
+  void _recordActivity(Map<String, Map<String, dynamic>> cur) {
     if (!_activityOn) return;
     final at = now;
     void put(
@@ -688,45 +745,45 @@ class AppStore extends ChangeNotifier {
         if (t.deletedAt == null) put('created', taskId: t.id);
         continue;
       }
-      final cur = t.toJson();
-      if ((was['deleted_at'] == null) != (cur['deleted_at'] == null)) {
-        put(cur['deleted_at'] == null ? 'restored' : 'deleted', taskId: t.id);
+      final cj = cur[t.id]!;
+      if ((was['deleted_at'] == null) != (cj['deleted_at'] == null)) {
+        put(cj['deleted_at'] == null ? 'restored' : 'deleted', taskId: t.id);
       }
-      if (was['is_completed'] != cur['is_completed']) {
+      if (was['is_completed'] != cj['is_completed']) {
         put(
           'status',
           taskId: t.id,
           to: t.isCompleted ? 'completed' : 'reopened',
         );
       }
-      if (was['due_at'] != cur['due_at']) {
+      if (was['due_at'] != cj['due_at']) {
         put(
           'due',
           taskId: t.id,
           from: str(was['due_at']),
-          to: str(cur['due_at']),
+          to: str(cj['due_at']),
         );
       }
-      if (was['start_at'] != cur['start_at']) {
+      if (was['start_at'] != cj['start_at']) {
         put(
           'start',
           taskId: t.id,
           from: str(was['start_at']),
-          to: str(cur['start_at']),
+          to: str(cj['start_at']),
         );
       }
-      if (was['priority'] != cur['priority']) {
+      if (was['priority'] != cj['priority']) {
         put(
           'priority',
           taskId: t.id,
           from: str(was['priority']),
-          to: str(cur['priority']),
+          to: str(cj['priority']),
         );
       }
-      if (was['title'] != cur['title']) {
+      if (was['title'] != cj['title']) {
         put('title', taskId: t.id, from: '${was['title'] ?? ''}', to: t.title);
       }
-      if (was['notes'] != cur['notes']) {
+      if (was['notes'] != cj['notes']) {
         put(
           'description',
           taskId: t.id,
@@ -739,8 +796,8 @@ class AppStore extends ChangeNotifier {
           ]),
           lt = encodeLabels(t.labelIds);
       if (lf != lt) put('labels', taskId: t.id, from: lf, to: lt);
-      if (was['project_id'] != cur['project_id'] ||
-          was['section_id'] != cur['section_id']) {
+      if (was['project_id'] != cj['project_id'] ||
+          was['section_id'] != cj['section_id']) {
         put(
           'move',
           taskId: t.id,
@@ -819,7 +876,12 @@ class AppStore extends ChangeNotifier {
               );
       }
     }
-    _snapActivity();
+    _snapProjects = {
+      for (final p in [...projects, ..._binProjects]) p.id: p.toJson(),
+    };
+    _snapSections = {
+      for (final x in [...sections, ..._binSections]) x.id: x.toJson(),
+    };
   }
 
   // ─── Reminders (RM-*) ─────────────────────────────────────────────────────
@@ -1066,12 +1128,70 @@ class AppStore extends ChangeNotifier {
 
   // ─── Lookups ──────────────────────────────────────────────────────────────
 
-  Project? project(String? id) =>
-      id == null ? null : projects.where((p) => p.id == id).firstOrNull;
-  Section? section(String? id) =>
-      id == null ? null : sections.where((s) => s.id == id).firstOrNull;
-  Label? label(String id) => labels.where((l) => l.id == id).firstOrNull;
-  Task? task(String id) => tasks.where((t) => t.id == id).firstOrNull;
+  // PERF-3: lookups by id and the live tasks with their children, built once per change. A
+  // change ends in notifyListeners, which drops them; they also rebuild when a list is replaced
+  // or grows or shrinks, so a lookup in the middle of a change sees what it just added.
+  int _indexRev = 0;
+  (int, Object, int)? _indexKey;
+  Map<String, Task> _taskIndex = const {};
+  Map<String, Project> _projectIndex = const {};
+  Map<String, Section> _sectionIndex = const {};
+  Map<String, Label> _labelIndex = const {};
+  List<Task>? _live;
+  Map<String, List<Task>>? _children;
+
+  @override
+  void notifyListeners() {
+    _indexRev++;
+    super.notifyListeners();
+  }
+
+  void _index() {
+    final key = (
+      _indexRev,
+      Object.hash(
+        identityHashCode(tasks),
+        identityHashCode(projects),
+        identityHashCode(sections),
+        identityHashCode(labels),
+      ),
+      tasks.length +
+          projects.length * 7 +
+          sections.length * 31 +
+          labels.length * 127,
+    );
+    if (key == _indexKey) return;
+    _indexKey = key;
+    _taskIndex = {for (final t in tasks) t.id: t};
+    _projectIndex = {for (final p in projects) p.id: p};
+    _sectionIndex = {for (final x in sections) x.id: x};
+    _labelIndex = {for (final l in labels) l.id: l};
+    _live = null;
+    _children = null;
+  }
+
+  Project? project(String? id) {
+    if (id == null) return null;
+    _index();
+    return _projectIndex[id];
+  }
+
+  Section? section(String? id) {
+    if (id == null) return null;
+    _index();
+    return _sectionIndex[id];
+  }
+
+  Label? label(String id) {
+    _index();
+    return _labelIndex[id];
+  }
+
+  Task? task(String id) {
+    _index();
+    return _taskIndex[id];
+  }
+
   Label? labelByName(String name) => labels
       .where((l) => l.name.toLowerCase() == name.toLowerCase())
       .firstOrNull;
@@ -1167,6 +1287,11 @@ class AppStore extends ChangeNotifier {
 
   /// Not deleted, not archived, and not in an archived project or section (taskOps' read cascade).
   Iterable<Task> get liveTasks {
+    _index();
+    return _live ??= _liveTasks().toList();
+  }
+
+  Iterable<Task> _liveTasks() {
     final archived = hiddenProjectIds(projects);
     final archivedSections = sections
         .where((s) => s.archivedAt != null)
@@ -1204,8 +1329,20 @@ class AppStore extends ChangeNotifier {
     changed();
   }
 
-  List<Task> subtasks(String parentId) =>
-      liveTasks.where((t) => t.parentId == parentId).toList()..sort(_byManual);
+  List<Task> subtasks(String parentId) {
+    final live = liveTasks;
+    final children = _children ??= () {
+      final m = <String, List<Task>>{};
+      for (final t in live) {
+        if (t.parentId != null) (m[t.parentId!] ??= []).add(t);
+      }
+      for (final l in m.values) {
+        l.sort(_byManual);
+      }
+      return m;
+    }();
+    return [...?children[parentId]];
+  }
 
   static int _byManual(Task a, Task b) {
     final c = a.sortOrder.compareTo(b.sortOrder);
@@ -2648,4 +2785,31 @@ class ComposeDraft {
       labelIds.isEmpty &&
       !recurrenceSet &&
       notes.trim().isEmpty;
+}
+
+/// PERF-2: the data as each kind's records, encoded one by one.
+typedef _Snapshot = Map<String, List<String>>;
+
+/// Whether two JSON values are equal, maps and lists by content; [ignore] skips one map key at the
+/// top level.
+bool jsonEquals(Object? a, Object? b, {String? ignore}) {
+  if (identical(a, b)) return true;
+  if (a is Map && b is Map) {
+    var n = 0;
+    for (final e in a.entries) {
+      if (e.key == ignore) continue;
+      n++;
+      if (!b.containsKey(e.key) || !jsonEquals(e.value, b[e.key])) return false;
+    }
+    final m = b.keys.where((k) => k != ignore).length;
+    return n == m;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!jsonEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a == b;
 }
