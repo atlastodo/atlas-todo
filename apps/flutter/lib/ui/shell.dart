@@ -902,28 +902,21 @@ class Sidebar extends StatelessWidget {
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Tooltip(
-                        message: tr('Home'),
-                        // N-1b: the sidebar items' hover highlight and cursor.
-                        child: Hover(
-                          cursor: SystemMouseCursors.click,
-                          builder: (_, h) => GestureDetector(
-                            key: const ValueKey('app-home'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () =>
-                                nav.go(homeView(store.prefs.defaultView)),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: h ? c.hover : null,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const AppTitle(),
-                            ),
+                      // N-1b: the sidebar items' hover highlight and cursor; N-22: a button.
+                      child: TapTarget(
+                        key: const ValueKey('app-home'),
+                        tooltip: tr('Home'),
+                        onTap: () => nav.go(homeView(store.prefs.defaultView)),
+                        builder: (h, f) => Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
                           ),
+                          decoration: BoxDecoration(
+                            color: h || f ? c.hover : null,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const AppTitle(),
                         ),
                       ),
                     ),
@@ -1203,63 +1196,63 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final body = Hover(
-      cursor: SystemMouseCursors.click,
-      builder: (_, h) => GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          margin: const EdgeInsets.symmetric(vertical: 1),
-          padding: EdgeInsets.symmetric(
-            horizontal: collapsed ? 0 : 12,
-            vertical: 9,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? c.selected : (h ? c.hover : null),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            mainAxisAlignment: collapsed
-                ? MainAxisAlignment.center
-                : MainAxisAlignment.start,
-            children: [
-              Icon(
-                icon,
-                size: 21,
-                color: selected
-                    ? (iconColor ?? c.accent)
-                    : (iconColor ?? c.muted),
-              ),
-              if (!collapsed) ...[
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color: selected ? c.accentText : c.text,
-                    ),
+    // N-22: a button Tab reaches, named (with its count) and saying whether it is the view shown.
+    return TapTarget(
+      onTap: onTap,
+      label: count != null && count! > 0 ? '$label, $count' : label,
+      tooltip: collapsed ? label : null,
+      selected: selected,
+      builder: (h, f) => AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        margin: const EdgeInsets.symmetric(vertical: 1),
+        padding: EdgeInsets.symmetric(
+          horizontal: collapsed ? 0 : 12,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? c.selected : (h || f ? c.hover : null),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisAlignment: collapsed
+              ? MainAxisAlignment.center
+              : MainAxisAlignment.start,
+          children: [
+            Icon(
+              icon,
+              size: 21,
+              color: selected
+                  ? (iconColor ?? c.accent)
+                  : (iconColor ?? c.muted),
+            ),
+            if (!collapsed) ...[
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? c.accentText : c.text,
                   ),
                 ),
-                if (count != null && count! > 0)
-                  Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: danger ? c.danger : c.faint,
-                      fontWeight: danger ? FontWeight.w600 : null,
-                    ),
+              ),
+              if (count != null && count! > 0)
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: danger ? c.danger : c.faint,
+                    fontWeight: danger ? FontWeight.w600 : null,
                   ),
-              ],
+                ),
             ],
-          ),
+          ],
         ),
       ),
     );
-    return collapsed ? Tooltip(message: label, child: body) : body;
   }
 }
 

@@ -764,34 +764,34 @@ class TaskCheckbox extends StatelessWidget {
     return Tooltip(
       message: done ? tr('Reopen') : tr('Complete'),
       waitDuration: const Duration(seconds: 1),
-      child: Hover(
-        cursor: SystemMouseCursors.click,
-        builder: (_, h) => GestureDetector(
-          onTap: () => toggleWithUndo(context, task),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: done
-                  ? (task.priority == 4 ? c.faint : color)
-                  : (h || task.priority != 4
-                        ? color.withValues(alpha: 0.1)
-                        : color.withValues(alpha: 0)),
-              border: Border.all(
-                color: done ? color.withValues(alpha: 0) : color,
-                width: 1.6,
-              ),
+      // N-22: a button that says whether the task is done.
+      child: TapTarget(
+        label: done ? tr('Reopen') : tr('Complete'),
+        checked: done,
+        onTap: () => toggleWithUndo(context, task),
+        builder: (h, f) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done
+                ? (task.priority == 4 ? c.faint : color)
+                : (h || f || task.priority != 4
+                      ? color.withValues(alpha: 0.1)
+                      : color.withValues(alpha: 0)),
+            border: Border.all(
+              color: done ? color.withValues(alpha: 0) : color,
+              width: 1.6,
             ),
-            child: done || h
-                ? Icon(
-                    Icons.check,
-                    size: size * 0.62,
-                    color: done ? Colors.white : color,
-                  )
-                : null,
           ),
+          child: done || h || f
+              ? Icon(
+                  Icons.check,
+                  size: size * 0.62,
+                  color: done ? Colors.white : color,
+                )
+              : null,
         ),
       ),
     );

@@ -366,38 +366,35 @@ class _MonthGrid extends StatelessWidget {
       return Expanded(
         child: DragTarget<Task>(
           onAcceptWithDetails: (det) => onDrop(det.data, d.date),
-          builder: (context, candidates, _) => Semantics(
-            container: true,
-            button: true,
-            // The day number alone where chips name the tasks; on phones the count stands in for them.
+          // N-22: a button Tab reaches. The day number alone where chips name the tasks; on
+          // phones the count stands in for them.
+          builder: (context, candidates, _) => TapTarget(
             label: narrow && tasks.isNotEmpty ? '${d.day}, $count' : '${d.day}',
-            excludeSemantics: narrow,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onTapDay(d.date),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                height: cellHeight,
-                padding: EdgeInsets.all(narrow ? 3 : 5),
-                decoration: BoxDecoration(
-                  color: candidates.isNotEmpty || (moving != null && d.inMonth)
-                      ? c.accentSoft.withValues(
-                          alpha: candidates.isNotEmpty ? 1 : 0.35,
-                        )
-                      : isSelected
-                      ? c.selected
-                      : d.inMonth
-                      ? null
-                      : c.raised.withValues(alpha: 0.5),
-                  border: Border(
-                    right: BorderSide(color: c.divider),
-                    bottom: BorderSide(color: c.divider),
-                  ),
+            keepChildren: !narrow,
+            selected: isSelected,
+            onTap: () => onTapDay(d.date),
+            builder: (_, focused) => AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              height: cellHeight,
+              padding: EdgeInsets.all(narrow ? 3 : 5),
+              decoration: BoxDecoration(
+                color: candidates.isNotEmpty || (moving != null && d.inMonth)
+                    ? c.accentSoft.withValues(
+                        alpha: candidates.isNotEmpty ? 1 : 0.35,
+                      )
+                    : isSelected || focused
+                    ? c.selected
+                    : d.inMonth
+                    ? null
+                    : c.raised.withValues(alpha: 0.5),
+                border: Border(
+                  right: BorderSide(color: c.divider),
+                  bottom: BorderSide(color: c.divider),
                 ),
-                child: SingleChildScrollView(
-                  physics: const NeverScrollableScrollPhysics(),
-                  child: content,
-                ),
+              ),
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                child: content,
               ),
             ),
           ),

@@ -1295,23 +1295,11 @@ class _HabitEditorState extends State<HabitEditor> {
             runSpacing: 8,
             children: [
               for (final col in projectColors)
-                GestureDetector(
+                ColorSwatchButton(
+                  color: hex(col),
+                  name: colorName(col),
+                  selected: col == _color,
                   onTap: () => setState(() => _color = col),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: hex(col),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: col == _color ? c.text : Colors.transparent,
-                        width: 2,
-                      ),
-                    ),
-                    child: col == _color
-                        ? const Icon(Icons.check, size: 16, color: Colors.white)
-                        : null,
-                  ),
                 ),
             ],
           ),

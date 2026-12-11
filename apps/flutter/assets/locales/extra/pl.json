@@ -624,5 +624,19 @@
  "Link copied": "Link skopiowany",
  "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "To konto używa starszego schematu hasła. Zaloguj się raz w Atlas Todo 0.1, aby je zaktualizować, a potem spróbuj ponownie.",
  "You were signed out": "Wylogowano cię",
- "Sign in again to keep syncing. Your changes on this device are kept.": "Zaloguj się ponownie, aby dalej synchronizować. Zmiany na tym urządzeniu zostają zachowane."
+ "Sign in again to keep syncing. Your changes on this device are kept.": "Zaloguj się ponownie, aby dalej synchronizować. Zmiany na tym urządzeniu zostają zachowane.",
+ "Remove label {{name}}": "Usuń etykietę {{name}}",
+ "Indigo": "Indygo",
+ "Blue": "Niebieski",
+ "Cyan": "Cyjan",
+ "Emerald": "Szmaragdowy",
+ "Lime": "Limonkowy",
+ "Amber": "Bursztynowy",
+ "Orange": "Pomarańczowy",
+ "Red": "Czerwony",
+ "Pink": "Różowy",
+ "Violet": "Fioletowy",
+ "Teal": "Morski",
+ "Purple": "Purpurowy",
+ "Colour": "Kolor"
 }

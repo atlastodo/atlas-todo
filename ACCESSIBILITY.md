@@ -10,14 +10,18 @@ missing.
 ## What the app does
 
 - **Names and roles:** every icon-only button is announced as a button with its tooltip as its
-  name, and dimmed when it does nothing (spec N-22). Fields, switches, checkboxes and menus are
+  name, and dimmed when it does nothing; so are the other tapped controls (sidebar items, which
+  say which view is shown, calendar days, colour swatches named by colour), and a task's checkbox
+  and a habit's check say whether they are done (spec N-22). Fields, switches and menus are
   Flutter's own, with their standard roles.
 - **Keyboard (web and desktop):** Tab reaches every button and field, Enter or Space presses a
   button, and the focused one shows its highlight. Lists move with `j` and `k`, Enter opens and
   Escape closes. Ctrl/Cmd+K opens search and the command palette, and `?` lists every shortcut.
 - **Contrast:** text, secondary text, links and status colours are at least 4.5:1 against their
   backgrounds in light and dark mode, and so is white on every accent colour; a test checks them.
-- **Text size:** text follows the system's font size.
+- **Text size:** text follows the system's font size; every screen is checked at 130% and 200%
+  on a phone and at 200% on a desktop, and in the longer languages, for anything cut off or
+  overflowing (spec N-15).
 
 ## Known gaps
 

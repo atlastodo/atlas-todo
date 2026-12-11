@@ -105,4 +105,57 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  testWidgets(
+    'N-22: a collapsed sidebar item is a named button that says it is shown, reached with Tab',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final store = await pumpApp(
+        tester,
+        size: const Size(1000, 800),
+        empty: true,
+      );
+      store.addTask(title: 'Pack bags');
+      await settle(tester);
+      SemanticsNode inbox() => find.semantics
+          .byPredicate(
+            (n) => n.tooltip == 'Inbox' && n.label.startsWith('Inbox'),
+          )
+          .evaluate()
+          .single;
+      expect(inbox(), isSemantics(isButton: true, isSelected: false));
+
+      bool focused() {
+        final f = FocusManager.instance.primaryFocus?.context;
+        return f != null &&
+            find
+                .descendant(
+                  of: find.byTooltip('Inbox'),
+                  matching: find.byWidgetPredicate(
+                    (w) => identical(w, f.widget),
+                  ),
+                )
+                .evaluate()
+                .isNotEmpty;
+      }
+
+      for (var i = 0; i < 80 && !focused(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focused(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(inbox(), isSemantics(isButton: true, isSelected: true));
+
+      // The task's checkbox says whether it is done.
+      final check = find.semantics.byPredicate((n) => n.label == 'Complete');
+      expect(
+        check.evaluate().first,
+        isSemantics(isButton: true, hasCheckedState: true, isChecked: false),
+      );
+      handle.dispose();
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

@@ -467,35 +467,11 @@ class _SectionBody extends StatelessWidget {
               spacing: 8,
               children: [
                 for (final a in accents.keys)
-                  Tooltip(
-                    message: a[0].toUpperCase() + a.substring(1),
-                    child: GestureDetector(
-                      onTap: () => store.setPrefs((x) => x.accent = a),
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: hex(accents[a]![500]!),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: a == p.accent
-                                  ? c.text
-                                  : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                          child: a == p.accent
-                              ? const Icon(
-                                  Icons.check,
-                                  size: 16,
-                                  color: Colors.white,
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
+                  ColorSwatchButton(
+                    color: hex(accents[a]![500]!),
+                    name: colorName(a),
+                    selected: a == p.accent,
+                    onTap: () => store.setPrefs((x) => x.accent = a),
                   ),
               ],
             ),
@@ -1182,35 +1158,42 @@ class _LabelRow extends StatelessWidget {
           Tooltip(
             message: tr('Colour'),
             child: Builder(
-              builder: (ctx) => InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () async {
-                  final col = await showMenuBelow<String>(ctx, [
-                    PopupMenuItem(
-                      enabled: false,
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final col in projectColors)
-                            GestureDetector(
-                              onTap: () => Navigator.of(
-                                ctx,
-                                rootNavigator: true,
-                              ).pop(col),
-                              child: Dot(hex(col), size: 22),
-                            ),
-                        ],
+              // N-22: named.
+              builder: (ctx) => Tooltip(
+                message: tr('Colour'),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () async {
+                    final col = await showMenuBelow<String>(ctx, [
+                      PopupMenuItem(
+                        enabled: false,
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final col in projectColors)
+                              ColorSwatchButton(
+                                color: hex(col),
+                                name: colorName(col),
+                                selected: col == label.color,
+                                size: 22,
+                                onTap: () => Navigator.of(
+                                  ctx,
+                                  rootNavigator: true,
+                                ).pop(col),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ]);
-                  if (col == null) return;
-                  label.color = col;
-                  store.changed();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Dot(hex(label.color), size: 12),
+                    ]);
+                    if (col == null) return;
+                    label.color = col;
+                    store.changed();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Dot(hex(label.color), size: 12),
+                  ),
                 ),
               ),
             ),

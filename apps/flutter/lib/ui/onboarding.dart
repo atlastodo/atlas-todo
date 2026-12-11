@@ -392,28 +392,13 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               runSpacing: 10,
               children: [
                 for (final a in accents.keys)
-                  GestureDetector(
+                  ColorSwatchButton(
                     key: ValueKey('onboarding-accent-$a'),
+                    color: hex(accents[a]![500]!),
+                    name: colorName(a),
+                    selected: a == p.accent,
+                    size: 32,
                     onTap: () => store.setPrefs((x) => x.accent = a),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: hex(accents[a]![500]!),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: a == p.accent ? c.text : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                      child: a == p.accent
-                          ? const Icon(
-                              Icons.check,
-                              size: 16,
-                              color: Colors.white,
-                            )
-                          : null,
-                    ),
                   ),
               ],
             ),

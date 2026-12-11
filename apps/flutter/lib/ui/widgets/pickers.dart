@@ -89,30 +89,26 @@ class _DueDialogState extends State<_DueDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (label, icon, d) in quick)
-            Hover(
-              cursor: SystemMouseCursors.click,
-              builder: (_, h) => GestureDetector(
-                onTap: () =>
-                    Navigator.pop(context, DueChoice(_result(d, _time))),
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: h ? c.selected : null,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(icon, size: 18, color: c.muted),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(label)),
-                      Text(
-                        capFirst(
-                          '${weekdaysShortSun0[d.weekday % 7]} ${d.day} ${monthsShort[d.month - 1]}',
-                        ),
-                        style: TextStyle(color: c.faint, fontSize: 13),
+            TapTarget(
+              onTap: () => Navigator.pop(context, DueChoice(_result(d, _time))),
+              builder: (h, f) => Container(
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                  color: h || f ? c.selected : null,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 18, color: c.muted),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(label)),
+                    Text(
+                      capFirst(
+                        '${weekdaysShortSun0[d.weekday % 7]} ${d.day} ${monthsShort[d.month - 1]}',
                       ),
-                    ],
-                  ),
+                      style: TextStyle(color: c.faint, fontSize: 13),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -243,23 +239,20 @@ Future<(String?, String?)?> pickLocation(
     String text,
     (String?, String?) value, {
     double indent = 0,
-  }) => Hover(
-    cursor: SystemMouseCursors.click,
-    builder: (_, h) => GestureDetector(
-      onTap: () => Navigator.pop(ctx, value),
-      child: Container(
-        padding: EdgeInsets.fromLTRB(10 + indent, 9, 10, 9),
-        decoration: BoxDecoration(
-          color: h ? c.selected : null,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            icon,
-            const SizedBox(width: 10),
-            Expanded(child: Text(text)),
-          ],
-        ),
+  }) => TapTarget(
+    onTap: () => Navigator.pop(ctx, value),
+    builder: (h, f) => Container(
+      padding: EdgeInsets.fromLTRB(10 + indent, 9, 10, 9),
+      decoration: BoxDecoration(
+        color: h || f ? c.selected : null,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          icon,
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+        ],
       ),
     ),
   );
@@ -441,26 +434,12 @@ class ColorChoice extends StatelessWidget {
     runSpacing: 8,
     children: [
       for (final col in projectColors)
-        GestureDetector(
+        ColorSwatchButton(
+          color: hex(col),
+          name: colorName(col),
+          selected: col == value,
+          size: 26,
           onTap: () => onChanged(col),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: hex(col),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: col == value ? context.c.text : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-              child: col == value
-                  ? const Icon(Icons.check, size: 15, color: Colors.white)
-                  : null,
-            ),
-          ),
         ),
     ],
   );

@@ -132,7 +132,12 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   the browser's default font, which on the web draws glyph by glyph, faint and clipped.
 - **N-22** Every icon-only button has a name: its tooltip, which a screen reader reads with it as a
   button (dimmed when it does nothing). Tab reaches it, Enter or Space presses it, and while it
-  has the keyboard focus it shows its hover highlight (HV-1).
+  has the keyboard focus it shows its hover highlight (HV-1). So does every other control that is
+  tapped rather than typed in: the sidebar items (named with their count, and saying which view is
+  shown), the app's home button, the task detail's property boxes, the date dialog's and Move to's
+  rows, calendar days, the dashed Add buttons, each colour of a colour choice (named by its
+  colour, saying which is chosen), and a label's ✕ ("Remove label X"). A task's checkbox and a
+  habit's check say whether it is done. Test: `hover_test`.
 - **N-14b** While the web app loads, the page has the background of the app's Theme setting
   (white, or the dark theme's `#0a0a0a`), not a white flash. System, and a first visit, follow the
   device. The app keeps its Theme choice in its own small key (`atlas.loadTheme`, beside the data;

@@ -98,7 +98,8 @@ class IconBtn extends StatelessWidget {
 /// N-22: any tappable area as a button: Tab reaches it, Enter or Space presses it, and assistive
 /// technology hears a button, named by [label] (else by the text inside it) and, where given,
 /// [selected] or [checked]. [builder] gets whether it is hovered and whether it shows the keyboard
-/// focus; draw both alike. [tooltip], if any, shows on hover.
+/// focus; draw both alike. [tooltip], if any, shows on hover. A named target hides what is inside
+/// it from assistive technology unless [keepChildren] (buttons of their own in it).
 class TapTarget extends StatelessWidget {
   const TapTarget({
     super.key,
@@ -108,7 +109,9 @@ class TapTarget extends StatelessWidget {
     this.tooltip,
     this.selected,
     this.checked,
+    this.keepChildren = false,
   });
+  final bool keepChildren;
   final VoidCallback? onTap;
   final Widget Function(bool hovered, bool focused) builder;
   final String? label;
@@ -128,13 +131,17 @@ class TapTarget extends StatelessWidget {
     );
     final named = label ?? tooltip;
     final Widget button = Semantics(
+      // Its own node where buttons inside stay theirs; else one with its tooltip.
+      container: keepChildren,
       button: true,
       enabled: on,
       selected: selected,
       checked: checked,
       label: named,
       onTap: onTap,
-      child: named == null ? area : ExcludeSemantics(child: area),
+      child: named == null || keepChildren
+          ? area
+          : ExcludeSemantics(child: area),
     );
     return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
@@ -466,9 +473,15 @@ class LabelPill extends StatelessWidget {
         Text(name),
         if (onRemove != null) ...[
           const SizedBox(width: 4),
-          GestureDetector(
+          // N-22: a named button.
+          TapTarget(
             onTap: onRemove,
-            child: Icon(Icons.close, size: 13, color: context.c.faint),
+            tooltip: tr('Remove label {{name}}', {'name': name}),
+            builder: (h, f) => Icon(
+              Icons.close,
+              size: 13,
+              color: h || f ? context.c.text : context.c.faint,
+            ),
           ),
         ],
       ],
@@ -1022,6 +1035,70 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// L10N-2: the name of an accent (`blue`) or of one of [projectColors] (`#3b82f6`), for assistive
+/// technology and tooltips.
+String colorName(String key) => switch (key.toLowerCase()) {
+  'indigo' || '#6366f1' => tr('Indigo'),
+  'blue' || '#3b82f6' => tr('Blue'),
+  '#06b6d4' => tr('Cyan'),
+  'emerald' || '#10b981' => tr('Emerald'),
+  '#84cc16' => tr('Lime'),
+  'amber' || '#f59e0b' => tr('Amber'),
+  '#f97316' => tr('Orange'),
+  '#ef4444' => tr('Red'),
+  'rose' || '#ec4899' => tr('Pink'),
+  'violet' || '#8b5cf6' => tr('Violet'),
+  '#14b8a6' => tr('Teal'),
+  '#a855f7' => tr('Purple'),
+  _ => key,
+};
+
+/// N-22: one colour of a choice, as a button named by its colour that says whether it is chosen.
+class ColorSwatchButton extends StatelessWidget {
+  const ColorSwatchButton({
+    super.key,
+    required this.color,
+    required this.name,
+    required this.selected,
+    required this.onTap,
+    this.size = 28,
+  });
+  final Color color;
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return TapTarget(
+      tooltip: name,
+      selected: selected,
+      onTap: onTap,
+      builder: (h, f) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: selected
+                ? c.text
+                : f || h
+                ? c.muted
+                : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: selected
+            ? Icon(Icons.check, size: size * 0.57, color: Colors.white)
+            : null,
       ),
     );
   }

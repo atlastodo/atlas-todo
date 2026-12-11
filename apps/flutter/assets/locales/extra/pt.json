@@ -572,5 +572,19 @@
  "Link copied": "Link copiado",
  "This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.": "Esta conta usa um esquema de senha antigo. Entre uma vez com o Atlas Todo 0.1 para atualizá-la e tente novamente.",
  "You were signed out": "A sua sessão foi terminada",
- "Sign in again to keep syncing. Your changes on this device are kept.": "Inicie sessão novamente para continuar a sincronizar. As suas alterações neste dispositivo são mantidas."
+ "Sign in again to keep syncing. Your changes on this device are kept.": "Inicie sessão novamente para continuar a sincronizar. As suas alterações neste dispositivo são mantidas.",
+ "Remove label {{name}}": "Remover a etiqueta {{name}}",
+ "Indigo": "Índigo",
+ "Blue": "Azul",
+ "Cyan": "Ciano",
+ "Emerald": "Esmeralda",
+ "Lime": "Lima",
+ "Amber": "Âmbar",
+ "Orange": "Laranja",
+ "Red": "Vermelho",
+ "Pink": "Rosa",
+ "Violet": "Violeta",
+ "Teal": "Verde-azulado",
+ "Purple": "Roxo",
+ "Colour": "Cor"
 }

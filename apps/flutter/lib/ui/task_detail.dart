@@ -539,27 +539,23 @@ class _Properties extends StatelessWidget {
       ),
     );
 
-    Widget box({Key? key, required Widget child, VoidCallback? onTap}) => Hover(
-      key: key,
-      cursor: onTap != null
-          ? SystemMouseCursors.click
-          : SystemMouseCursors.basic,
-      builder: (_, h) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: h ? c.hover : c.surface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: c.border),
-          ),
-          child: DefaultTextStyle.merge(
-            style: const TextStyle(fontSize: 15),
-            child: child,
-          ),
+    // N-22: a box that opens something is a button Tab reaches, named by its text.
+    Widget box({Key? key, required Widget child, VoidCallback? onTap}) {
+      Widget body(bool lit) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: lit ? c.hover : c.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: c.border),
         ),
-      ),
-    );
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontSize: 15),
+          child: child,
+        ),
+      );
+      if (onTap == null) return KeyedSubtree(key: key, child: body(false));
+      return TapTarget(key: key, onTap: onTap, builder: (h, f) => body(h || f));
+    }
 
     // SE-1b: the shared choice style.
     Widget chip(
