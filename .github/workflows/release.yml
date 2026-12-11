@@ -71,6 +71,21 @@ jobs:
             echo "::error::apps/flutter/pubspec.yaml has version $app; expected $want. Run version:bump."
             exit 1
           fi
+          # A stable release must not ship a prerelease core: every pin of it names a stable tag.
+          if [[ "$version" != *-* ]]; then
+            pins="$(
+              sed -nE 's/.*atlastodo\/atlas", tag = "v([^"]+)".*/Cargo.toml \1/p' Cargo.toml
+              sed -nE 's/^ *ref: v([^ ]+).*/pubspec.yaml \1/p' apps/flutter/pubspec.yaml
+              sed -nE 's/^ARG ATLAS_IMAGE=[^ ]*:([0-9][^ ]*)$/Dockerfile \1/p' docker/Dockerfile
+              sed -nE 's/.*"version": "([^"]+)".*/nix\/core.json \1/p' nix/core.json
+            )"
+            if [ -z "$pins" ] || awk '$2 ~ /-/ { bad = 1 } END { exit !bad }' <<<"$pins"; then
+              echo "::error::Stable tag $GITHUB_REF_NAME pins a prerelease core (or no core pin was found):"
+              echo "$pins"
+              echo "Pin a stable core release (deps:update) before tagging."
+              exit 1
+            fi
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
       - name: Extract the release notes

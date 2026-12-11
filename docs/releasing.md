@@ -38,10 +38,16 @@ mismatch. It also regenerates `RELEASE_NOTES.md`, which becomes the release's no
 - A pre-release, on `dev`: `version:bump X.Y.Z-rc.N`, commit `chore(release): vX.Y.Z-rc.N`, tag
   `vX.Y.Z-rc.N`, push `dev` and the tag. It is a GitHub prerelease (never "latest"), the Docker tag
   `X.Y.Z-rc.N` only, and its AAB goes to the Play **internal** track.
-- A stable release: on `dev`, `version:bump X.Y.Z` and commit `chore(release): vX.Y.Z`; open a PR
-  `dev` → `main` and merge it; tag the merge commit `vX.Y.Z` and push the tag; fast-forward `dev`
-  to `main`. Its AAB goes to `PLAY_STORE_TRACK` and to internal; the image also gets `X.Y` and
-  `latest`.
+- A stable release:
+  1. Pin a stable core release (`deps:update`). The Prepare job refuses a stable tag whose core
+     pins (`Cargo.toml`, `pubspec.yaml`, the Dockerfile, `nix/core.json`) name a prerelease.
+  2. On `dev`, `version:bump X.Y.Z`. For a new minor version (X.Y.0), start the generated section
+     of `RELEASE_NOTES.md` with an `### Upgrading from X.(Y-1)` part copied from
+     [upgrading.md](./upgrading.md); it also opens Play's "What's new".
+  3. Commit `chore(release): vX.Y.Z`, open a PR `dev` → `main` and merge it; tag the merge commit
+     `vX.Y.Z` and push the tag; fast-forward `dev` to `main`.
+
+  Its AAB goes to `PLAY_STORE_TRACK` and to internal; the image also gets `X.Y` and `latest`.
 
 ## Secrets and variables
 
