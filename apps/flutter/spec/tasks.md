@@ -65,7 +65,9 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   pull down its handle closes (`phone_detail_test`).
 - **T-D-2** Title and notes edit in place. A Subtasks card with a progress bar and an add field.
 - **T-D-3** Properties: Project (and section), Due date + time, Start date, Priority, Labels, Repeat
-  (presets + custom RRULE, "after completion" switch, next occurrence shown), Estimate.
+  (presets + custom RRULE, "after completion" switch, next occurrence shown), Estimate. The date
+  dialog's quick rows are T-SW-7's days (keeping a time already chosen), above a calendar, Add
+  time, Clear and Set (`timezone_test`).
 - **T-D-4** A header menu: complete, duplicate, copy, delete.
 - **T-D-5** Start date: a date, then a time button ("All day" until one is picked; 23:59 is all day, as
   for due dates), an "All day" chip to drop the time, and "Clear start" (`phone_detail_test`).

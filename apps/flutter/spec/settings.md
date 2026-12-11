@@ -67,7 +67,9 @@ screens show the section list beside the section; phones push a page per section
 
 - **TZ-1** Settings → Formatting → Time zone opens a searchable list of IANA zones (with their
   current UTC offset), "Follow the device" first. A pinned zone (`timezone`, synced) sets where days
-  start and end and how every time is shown; '' follows the device.
+  start and end and how every time is shown, and every date and time picked (the due and start
+  dialogs and their times, a reminder's day and time) is that zone's; '' follows the device.
+  Test: `timezone_test`.
 - **TZ-2** While following the device, the device zone last seen is kept (`last_seen_timezone`,
   synced, seeded silently on first run). When the device reports a different zone (at start or on
   returning to the foreground) a dialog says "Your device moved from X to Y" and offers Reschedule

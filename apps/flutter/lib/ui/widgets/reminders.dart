@@ -22,18 +22,18 @@ List<(int, String)> get _offsets => [
   (10, tr('{{count}} min before', {'count': 10})),
 ];
 
-/// The instant the reminder picker starts on: the reminder's own if ahead, else 09:00 on an
-/// all-day due day or a timed future due, else the next 09:00.
+/// The wall clock (in the app's time zone, TZ-1) the reminder picker starts on: the reminder's own
+/// if ahead, else 09:00 on an all-day due day or a timed future due, else the next 09:00.
 DateTime initialReminderTime(Reminder? r, Task t, int now) {
   if (r?.at != null && r!.at! > now) {
-    return DateTime.fromMillisecondsSinceEpoch(r.at!);
+    return wallClockOf(r.at!);
   }
   if (t.dueAt != null) {
-    final d = DateTime.fromMillisecondsSinceEpoch(t.dueAt!);
+    final d = wallClockOf(t.dueAt!);
     if (isAllDay(t.dueAt!)) return DateTime(d.year, d.month, d.day, 9);
     if (t.dueAt! > now) return d;
   }
-  final n = DateTime.fromMillisecondsSinceEpoch(now);
+  final n = wallClockOf(now);
   return n.hour < 9
       ? DateTime(n.year, n.month, n.day, 9)
       : DateTime(n.year, n.month, n.day + 1, 9);
@@ -60,16 +60,7 @@ class TaskReminderBox extends StatelessWidget {
       helpText: tr('Remind me at'),
     );
     if (tm == null) return;
-    store.setReminder(
-      task,
-      at: DateTime(
-        day.year,
-        day.month,
-        day.day,
-        tm.hour,
-        tm.minute,
-      ).millisecondsSinceEpoch,
-    );
+    store.setReminder(task, at: instantOfWallClock(day, tm.hour, tm.minute));
   }
 
   @override

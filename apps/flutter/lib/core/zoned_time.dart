@@ -157,3 +157,18 @@ bool isAllDay(int dueAt, [TimeZoneRules? zone]) {
   final p = zonedParts(dueAt, zone);
   return p.hour == defaultDueHour && p.minute == defaultDueMinute;
 }
+
+/// TZ-1: [ms] as a wall clock in [zone] (the app's by default), for a date or time picker: a
+/// `DateTime` whose fields are that zone's year, month, day, hour and minute.
+DateTime wallClockOf(int ms, [TimeZoneRules? zone]) {
+  final p = zonedParts(ms, zone);
+  return DateTime(p.year, p.month + 1, p.day, p.hour, p.minute);
+}
+
+/// TZ-1: the instant a picked wall clock (its date, and [hour]:[minute]) names in [zone].
+int instantOfWallClock(
+  DateTime day,
+  int hour,
+  int minute, [
+  TimeZoneRules? zone,
+]) => makeInstant(day.year, day.month - 1, day.day, hour, minute, 0, zone);

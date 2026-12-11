@@ -1,6 +1,9 @@
-// TZ-1 / TZ-2: the time-zone preference and the "your time zone changed" prompt.
+// TZ-1 / TZ-2: the time-zone preference and the "your time zone changed" prompt; T-SW-7: the due
+// dialog's quick dates are the task menu's.
 
 import 'package:atlas/core/iana_zone.dart';
+import 'package:atlas/core/format.dart' show formatDateLong;
+import 'package:atlas/core/quick_schedule.dart';
 import 'package:atlas/core/zoned_time.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,4 +83,38 @@ void main() {
     expect(find.byKey(const ValueKey('timezone-prompt')), findsNothing);
     await tester.pump(const Duration(seconds: 15));
   });
+
+  testWidgets(
+    'TZ-1, T-SW-7: under a pinned zone the due dialog picks all-day dates there, the menu\'s days',
+    (tester) async {
+      final store = await pumpApp(tester);
+      // Fourteen hours ahead of UTC: a day apart from most devices for part of every day.
+      store.setPrefs((p) => p.timezone = 'Pacific/Kiritimati');
+      final t = store.today.firstWhere((t) => t.parentId == null);
+      store.updateTask(
+        t,
+        (x) => x.dueAt = endOfDay(store.now),
+      ); // all day there
+      await tester.tap(find.text(t.title).first);
+      await settle(tester);
+      final options = {
+        for (final o in quickScheduleOptions(store.now)) o.key: o.dueAt,
+      };
+      for (final (label, key) in [
+        ('Tomorrow', QuickScheduleKey.tomorrow),
+        ('This weekend', QuickScheduleKey.weekend),
+      ]) {
+        await tester.tap(
+          find.text(formatDateLong(store.task(t.id)!.dueAt!)).first,
+        );
+        await settle(tester);
+        await tester.tap(find.text(label).last);
+        await settle(tester);
+        final picked = store.task(t.id)!.dueAt!;
+        expect(isAllDay(picked), isTrue, reason: label);
+        expect(picked, options[key], reason: label);
+      }
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

@@ -677,7 +677,7 @@ class _Properties extends StatelessWidget {
               const SizedBox(width: 10),
               box(
                 onTap: () async {
-                  final cur = DateTime.fromMillisecondsSinceEpoch(t.dueAt!);
+                  final cur = wallClockOf(t.dueAt!);
                   final tm = await showTimePicker(
                     context: context,
                     initialTime: isAllDay(t.dueAt!)
@@ -689,13 +689,11 @@ class _Properties extends StatelessWidget {
                       editScoped(
                         context,
                         t,
-                        (x) => x.dueAt = DateTime(
-                          cur.year,
-                          cur.month,
-                          cur.day,
+                        (x) => x.dueAt = instantOfWallClock(
+                          cur,
                           tm.hour,
                           tm.minute,
-                        ).millisecondsSinceEpoch,
+                        ),
                       );
                     }
                   }
@@ -767,7 +765,7 @@ class _Properties extends StatelessWidget {
               box(
                 key: const ValueKey('start-time'),
                 onTap: () async {
-                  final cur = DateTime.fromMillisecondsSinceEpoch(t.startAt!);
+                  final cur = wallClockOf(t.startAt!);
                   final tm = await showTimePicker(
                     context: context,
                     initialTime: isAllDay(t.startAt!)
@@ -777,13 +775,11 @@ class _Properties extends StatelessWidget {
                   if (tm != null) {
                     store.updateTask(
                       t,
-                      (x) => x.startAt = DateTime(
-                        cur.year,
-                        cur.month,
-                        cur.day,
+                      (x) => x.startAt = instantOfWallClock(
+                        cur,
                         tm.hour,
                         tm.minute,
-                      ).millisecondsSinceEpoch,
+                      ),
                     );
                   }
                 },

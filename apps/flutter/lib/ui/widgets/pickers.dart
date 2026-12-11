@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
+import '../../core/quick_schedule.dart';
 import '../../core/zoned_time.dart';
 import '../../data/store.dart';
 import '../theme.dart';
@@ -51,9 +52,8 @@ class _DueDialogState extends State<_DueDialog> {
   void initState() {
     super.initState();
     final cur = widget.current;
-    final base = cur != null
-        ? DateTime.fromMillisecondsSinceEpoch(cur)
-        : DateTime.now();
+    // TZ-1: the days and times shown and picked are the app's time zone's.
+    final base = wallClockOf(cur ?? context.readStore.now);
     _date = DateTime(base.year, base.month, base.day);
     if (cur != null && !isAllDay(cur)) {
       _time = TimeOfDay(hour: base.hour, minute: base.minute);
@@ -61,35 +61,25 @@ class _DueDialogState extends State<_DueDialog> {
   }
 
   int _result(DateTime d, TimeOfDay? t) => t == null
-      ? DateTime(d.year, d.month, d.day, 23, 59).millisecondsSinceEpoch
-      : DateTime(
-          d.year,
-          d.month,
-          d.day,
-          t.hour,
-          t.minute,
-        ).millisecondsSinceEpoch;
+      ? instantOfWallClock(d, defaultDueHour, defaultDueMinute)
+      : instantOfWallClock(d, t.hour, t.minute);
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final now = DateTime.now();
+    final now = wallClockOf(context.readStore.now);
     final today = DateTime(now.year, now.month, now.day);
-    final weekStart = context.readStore.prefs.weekStartsOn;
-    final daysToNextWeek = (7 - (today.weekday % 7 - weekStart) % 7);
+    // T-SW-7: the same days as the task menu and the swipe sheet.
+    const icons = {
+      QuickScheduleKey.today: Icons.wb_sunny_outlined,
+      QuickScheduleKey.tomorrow: Icons.wb_twilight,
+      QuickScheduleKey.weekend: Icons.weekend_outlined,
+      QuickScheduleKey.nextWeek: Icons.next_week_outlined,
+    };
+    final labels = quickScheduleLabels;
     final quick = [
-      (tr('Today'), Icons.wb_sunny_outlined, today),
-      (tr('Tomorrow'), Icons.wb_twilight, today.add(Duration(days: 1))),
-      (
-        tr('This weekend'),
-        Icons.weekend_outlined,
-        today.add(Duration(days: (6 - today.weekday % 7) % 7)),
-      ),
-      (
-        tr('Next week'),
-        Icons.next_week_outlined,
-        today.add(Duration(days: daysToNextWeek == 0 ? 7 : daysToNextWeek)),
-      ),
+      for (final o in quickScheduleOptions(context.readStore.now))
+        (labels[o.key]!, icons[o.key]!, wallClockOf(o.dueAt)),
     ];
     final body = Padding(
       padding: EdgeInsets.all(16),
@@ -129,43 +119,63 @@ class _DueDialogState extends State<_DueDialog> {
           Divider(height: 16),
           CalendarDatePicker(
             initialDate: _date,
+            currentDate: today,
             firstDate: DateTime(2000),
             lastDate: DateTime(2100),
             onDateChanged: (d) => setState(() => _date = d),
           ),
-          Row(
+          // N-15: wraps to a second line where the labels do not fit beside each other.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
-              OutlinedButton.icon(
-                icon: Icon(Icons.schedule, size: 16),
-                label: Text(
-                  _time == null ? tr('Add time') : _time!.format(context),
-                ),
-                onPressed: () async {
-                  final t = await showTimePicker(
-                    context: context,
-                    initialTime: _time ?? const TimeOfDay(hour: 9, minute: 0),
-                  );
-                  if (t != null) setState(() => _time = t);
-                },
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OutlinedButton.icon(
+                    icon: Icon(Icons.schedule, size: 16),
+                    label: Text(
+                      _time == null ? tr('Add time') : _time!.format(context),
+                    ),
+                    onPressed: () async {
+                      final t = await showTimePicker(
+                        context: context,
+                        initialTime:
+                            _time ?? const TimeOfDay(hour: 9, minute: 0),
+                      );
+                      if (t != null) setState(() => _time = t);
+                    },
+                  ),
+                  if (_time != null)
+                    IconBtn(
+                      icon: Icons.close,
+                      tooltip: tr('End of day'),
+                      onTap: () => setState(() => _time = null),
+                    ),
+                ],
               ),
-              if (_time != null)
-                IconBtn(
-                  icon: Icons.close,
-                  tooltip: tr('End of day'),
-                  onTap: () => setState(() => _time = null),
-                ),
-              Spacer(),
-              if (widget.current != null)
-                TextButton(
-                  onPressed: () =>
-                      Navigator.pop(context, const DueChoice(null)),
-                  child: Text(tr('Clear'), style: TextStyle(color: c.danger)),
-                ),
-              const SizedBox(width: 4),
-              FilledButton(
-                onPressed: () =>
-                    Navigator.pop(context, DueChoice(_result(_date, _time))),
-                child: Text(tr('Set')),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.current != null)
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.pop(context, const DueChoice(null)),
+                      child: Text(
+                        tr('Clear'),
+                        style: TextStyle(color: c.danger),
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(
+                      context,
+                      DueChoice(_result(_date, _time)),
+                    ),
+                    child: Text(tr('Set')),
+                  ),
+                ],
               ),
             ],
           ),
