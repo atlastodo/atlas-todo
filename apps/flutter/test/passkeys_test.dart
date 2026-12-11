@@ -9,6 +9,7 @@ import 'package:atlas_client/crypto/bytes.dart';
 import 'package:atlas_client/crypto/passkey.dart';
 import 'package:atlas_client/passkeys.dart';
 import 'package:atlas/sync/account_controller.dart';
+import 'package:atlas/sync/state_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -156,7 +157,14 @@ void main() async {
       await first.addPasskey(password: pw, name: 'Laptop');
       expect((await first.listPasskeys()).single['name'], 'Laptop');
 
-      final second = AccountController(emptyStore())..passkeys = auth;
+      await anotherInstall();
+      // Another device: its own data and sync state, not the first one's.
+      final second =
+          AccountController(
+              emptyStore()..dataFile = const PrefsStateStore('atlas.second'),
+            )
+            ..passkeys = auth
+            ..stateStore = const PrefsStateStore('atlas.sync.second');
       await second.setServer(server);
       await second.signInWithPasskey();
       await second.syncNow();
@@ -191,6 +199,7 @@ void main() async {
         throwsA(anything),
       );
 
+      await anotherInstall();
       final b = AccountController(emptyStore())..passkeys = auth;
       await b.setServer(server);
       await b.signInWithPasskey(email: email);
@@ -244,6 +253,11 @@ void main() async {
     timeout: const Timeout(Duration(minutes: 3)),
   );
 }
+
+/// The next controller signs in as another install (SY-A-10b): a sign-in from the same install
+/// would replace the first controller's session.
+Future<void> anotherInstall() async =>
+    (await SharedPreferences.getInstance()).remove('atlas.install_key');
 
 /// Adds [other] as a second passkey, the proof given by the account's first passkey.
 Future<void> acctAddWithPasskeyProof(
