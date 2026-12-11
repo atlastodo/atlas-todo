@@ -8,6 +8,7 @@ import 'package:atlas/data/attachments.dart';
 import 'package:atlas/data/blob_cache.dart';
 import 'package:atlas/data/seed.dart';
 import 'package:atlas/data/store.dart';
+import 'package:atlas/sync/state_store.dart';
 import 'package:atlas/main.dart';
 import 'package:atlas/sync/account_controller.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -19,6 +20,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const desktop = Size(1440, 1000);
 const phone = Size(400, 860);
+
+var _stores = 0;
 
 Future<AppStore> pumpApp(
   WidgetTester tester, {
@@ -38,6 +41,9 @@ Future<AppStore> pumpApp(
   );
   // SE-7b: a new install is empty; the tests work on the sample data unless asked otherwise.
   // Seeded before load, which takes what is there as the history's starting point.
+  // Its own key: the last test's store may still be finishing a save (outside the fake clock),
+  // which would otherwise land in this test's fresh preferences.
+  store.dataFile = PrefsStateStore('atlas.test.${_stores++}');
   if (!empty) seedDemo(store);
   await tester.runAsync(store.load);
   store.firstRun = firstRun; // no setup wizard over the tests, unless asked
