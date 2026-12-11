@@ -197,6 +197,9 @@ jobs:
           # a stable one to PLAY_STORE_TRACK and to internal as well, so internal testers are
           # never left on an older rc. The script uploads once and drops a repeated track.
           PLAY_STORE_TRACK: ${{ needs.prepare.outputs.prerelease == 'true' && (vars.PLAY_STORE_PRERELEASE_TRACK || 'internal') || format('{0},internal', vars.PLAY_STORE_TRACK || 'internal') }}
+          # Play's "What's new": the tag's section of RELEASE_NOTES.md as plain text.
+          RELEASE_NOTES_FILE: RELEASE_NOTES.md
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
         # Only where the service-account secret exists, so forks skip it.
         run: |
           if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
@@ -274,10 +277,12 @@ jobs:
           fallback: none
       - name: Install zig
         if: ${{ matrix.zig }}
-        # cargo-zigbuild finds zig as `python3 -m ziglang`.
+        # cargo-zigbuild finds zig as `python3 -m ziglang`. Pinned by the hash of the one wheel the
+        # x86_64 Linux runners take (from PyPI; change both together).
         run: |
           python3 -m venv "$RUNNER_TEMP/zig"
-          "$RUNNER_TEMP/zig/bin/pip" install --quiet ziglang==0.15.2
+          echo "ziglang==0.15.2 --hash=sha256:806316453d1ede7174ed3fefb8e5348154629089c3bb5fe812dfd0e172fac130" > "$RUNNER_TEMP/zig.txt"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet --require-hashes -r "$RUNNER_TEMP/zig.txt"
           echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - name: Build
         env:
@@ -381,7 +386,8 @@ jobs:
   # (the Dockerfile has no RUN), so one job builds both architectures the base image has.
   image:
     name: Docker image
-    needs: [prepare, web, notices]
+    # After every build: a tag whose build fails publishes no image (and so no `latest`).
+    needs: [prepare, android, cli, linux, web, notices]
     runs-on: ubuntu-latest
     permissions:
       contents: read

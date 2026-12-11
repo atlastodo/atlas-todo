@@ -1,6 +1,8 @@
 # Merges dependency PRs into `dev` once CI has passed on their head commit: the weekly refresh
-# (deps-refresh.yml, branch `chore/deps-refresh`) and Dependabot's grouped minor/patch updates
-# (branches `dependabot/*-minor-patch-*`). Dependabot's majors arrive one package per PR and wait for
+# (deps-refresh.yml, branch `chore/deps-refresh`) when it changes lock files only, and Dependabot's
+# grouped minor/patch updates (branches `dependabot/*-minor-patch-*`). A refresh that changes
+# anything else (the core pin, a manifest, code) waits for review: it was resolved and written
+# unreviewed, and `dev` is what ships. Dependabot's majors arrive one package per PR and wait for
 # review. Security updates target `main` and are not touched.
 # A Dependabot PR that conflicts with `dev` is asked to recreate itself (see the second step).
 #
@@ -47,6 +49,13 @@ jobs:
               chore/deps-refresh | dependabot/*-minor-patch-*) ;;
               *) continue ;;
             esac
+            if [ "$branch" = chore/deps-refresh ]; then
+              others="$(gh pr diff "$number" --name-only | grep -vxE '(.*/)?(Cargo|flake|devenv|pubspec)\.lock|nix/(pubspec\.lock|git-hashes)\.json' || true)"
+              if [ -n "$others" ]; then
+                echo "#$number ($branch): changes more than lock files, left for review: ${others//$'\n'/ }"
+                continue
+              fi
+            fi
             passed="$(gh run list --workflow ci.yml --commit "$sha" --json conclusion --jq 'map(select(.conclusion == "success")) | length')"
             if [ "$passed" -eq 0 ]; then
               echo "#$number ($branch): no passing CI on $sha yet"

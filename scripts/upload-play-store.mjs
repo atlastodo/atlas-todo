@@ -15,12 +15,47 @@
 //                              inProgress with PLAY_STORE_USER_FRACTION.
 //   PLAY_STORE_USER_FRACTION   share of users (0-1, exclusive) for inProgress / halted
 //   PLAY_STORE_RELEASE_NAME    defaults to "<version> (<versionCode>)", from apps/flutter/pubspec.yaml
-//   RELEASE_NOTES              en-US release notes text
+//   RELEASE_NOTES              en-US release notes text; else
+//   RELEASE_NOTES_FILE         a RELEASE_NOTES.md, whose "## v<version>" section becomes Play's
+//                              plain text (at most 500 characters, with a link to RELEASE_URL)
+//   RELEASE_URL                the full notes, linked when the section is cut short
 //   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  the service account's JSON key (or a path to it); else
 //   GOOGLE_APPLICATION_CREDENTIALS    a path to it
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+
+// Play's "What's new" from a RELEASE_NOTES.md section: plain lines, at most 500 characters.
+function playNotes(markdown, version, url = "") {
+  const lines = [];
+  let found = false;
+  for (const raw of markdown.split("\n")) {
+    const line = raw.trimEnd();
+    if (line === `## v${version}`) {
+      found = true;
+      continue;
+    }
+    if (!found) continue;
+    if (line.startsWith("## ")) break;
+    if (!line.trim()) continue;
+    const text = line
+      .replace(/^#+\s*/, "")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/[*_`]/g, "");
+    lines.push(text.startsWith("- ") ? `• ${text.slice(2)}` : text);
+  }
+  if (!found) return "";
+  const max = 500;
+  const all = lines.join("\n");
+  if (all.length <= max) return all;
+  const more = url ? `\n… ${url}` : "\n…";
+  let out = "";
+  for (const l of lines) {
+    if ((out ? out.length + 1 : 0) + l.length + more.length > max) break;
+    out += (out ? "\n" : "") + l;
+  }
+  return out + more;
+}
 
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 const UPLOAD = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications";
@@ -81,7 +116,13 @@ async function main() {
   ];
   const packageName =
     process.env.ANDROID_PACKAGE_NAME || process.env.ATLAS_APP_ID || "dev.sejder.atlastodo";
-  const releaseNotes = process.env.RELEASE_NOTES || "Automated CI release";
+  const notesFile = process.env.RELEASE_NOTES_FILE;
+  const releaseNotes =
+    process.env.RELEASE_NOTES ||
+    (notesFile && fs.existsSync(notesFile)
+      ? playNotes(fs.readFileSync(notesFile, "utf8"), appVersion, process.env.RELEASE_URL)
+      : "") ||
+    "Automated CI release";
   const status = process.env.PLAY_STORE_RELEASE_STATUS || "completed";
   const fractionRaw = process.env.PLAY_STORE_USER_FRACTION;
   const userFraction = fractionRaw ? Number(fractionRaw) : undefined;
