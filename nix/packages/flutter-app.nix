@@ -14,6 +14,7 @@
   makeDesktopItem,
   gst_all_1,
   libsecret,
+  nodejs,
   version,
   targetFlutterPlatform,
 }:
@@ -105,10 +106,13 @@ flutter.buildFlutterApplication (
     // lib.optionalAttrs (!web) { mainProgram = "atlas-desktop"; };
   }
   // lib.optionalAttrs web {
+    nativeBuildInputs = [ nodejs ];
     postInstall = ''
       # Next to web/fonts/fallback/OFL.txt, their licence.
       mkdir -p $out/fonts/fallback
       cp -r ${fallbackFonts}/. $out/fonts/fallback/
+      # N-14c: brotli and gzip copies the server sends to browsers that take them.
+      node ${../../apps/flutter/tool/precompress.mjs} $out
     '';
   }
   // lib.optionalAttrs (!web) {

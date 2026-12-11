@@ -75,6 +75,8 @@ case "$target" in
       [ "$p" = core ] || rm -rf "${stage:?}/atlas-todo-web-$version/$p"
     done < <(cd web && git ls-files --others --ignored --exclude-standard --directory . | sed 's#/$##')
     cp "$repo/LICENSE" "$stage/atlas-todo-web-$version/"
+    # N-14c: brotli and gzip copies the server sends to browsers that take them.
+    node "$app/tool/precompress.mjs" "$stage/atlas-todo-web-$version"
     pack "atlas-todo-web-$version.tar.gz" "$stage" "atlas-todo-web-$version"
     (cd "$out" && sha256sum "atlas-todo-web-$version.tar.gz" >"atlas-todo-web-$version.tar.gz.sha256")
     ;;

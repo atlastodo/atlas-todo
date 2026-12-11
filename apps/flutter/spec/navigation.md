@@ -154,6 +154,10 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   site, not inline ones); a `color-scheme` meta and an inline style in `web/index.html` give the
   colours. Test `web_csp_test`.
 
+- **N-14c** A web build carries a brotli (`.br`) and a gzip (`.gz`) copy of each file that
+  compresses (`tool/precompress.mjs`, in the release tarball and the flake's `web-dist`), which
+  core's server sends to browsers that take them, so a first visit downloads about a quarter of
+  the bytes. Checked by the release build; the serving is core's (its `docs/self-hosting.md`).
 - **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
   rotates freely, and so does the web app, installed or not (its manifest names no orientation).
   Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024, 1024×768) with
