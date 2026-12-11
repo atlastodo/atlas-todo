@@ -301,7 +301,9 @@ Checklist: ✅ SY-U-1…8 (`sidebar_polish_test`, `sync_details_test`)
 - **SY-S-16** Data that is gone or unreadable while the sync state is not (a lost or damaged file)
   is never taken for deleting everything: the sync state's baseline is dropped and the next round
   rebuilds the data from a snapshot with the queue on top (as SY-S-15), so nothing is deleted on
-  the server or on other devices. Test: `sync_details_test`.
+  the server or on other devices. A file that is there but does not read is first kept beside it
+  as `data.json.unreadable` (on the web, under its own key), so the next save does not overwrite
+  the only copy. Test: `sync_details_test`.
 
 - **SY-S-13** A change the server refuses for good never blocks the ones behind it. A push refused
   with 413 (too large), 422, a 400 other than `clock_skew`, or a 403 that names no account-wide

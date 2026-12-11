@@ -49,6 +49,13 @@ class _FileStateStore implements SyncStateStore {
   });
 
   @override
+  Future<void> aside(String raw) => _serial(() async {
+    final f = await _path();
+    if (f == null) return _prefs.aside(raw);
+    await File('${f.path}.unreadable').writeAsString(raw, flush: true);
+  });
+
+  @override
   Future<void> clear() => _serial(() async {
     final f = await _path();
     if (f != null && await f.exists()) await f.delete();

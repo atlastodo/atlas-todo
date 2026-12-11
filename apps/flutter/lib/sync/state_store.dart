@@ -13,6 +13,10 @@ abstract class SyncStateStore {
   Future<void> write(String json);
   Future<void> clear();
 
+  /// SY-S-16: keeps [raw], a document that did not read, beside this one (`<file>.unreadable`,
+  /// or the `<key>.unreadable` preference), so the next write does not lose it.
+  Future<void> aside(String raw);
+
   /// This platform's store: the sync state's, or with [file] and [key] another document's.
   factory SyncStateStore.platform({
     String file = 'sync-state.json',
@@ -42,4 +46,8 @@ class PrefsStateStore implements SyncStateStore {
   @override
   Future<void> clear() async =>
       (await SharedPreferences.getInstance()).remove(key);
+
+  @override
+  Future<void> aside(String raw) async =>
+      (await SharedPreferences.getInstance()).setString('$key.unreadable', raw);
 }

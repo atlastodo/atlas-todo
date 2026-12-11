@@ -345,6 +345,19 @@ void main() {
     },
   );
 
+  test('SY-S-16: a data file that does not read is kept aside before anything is saved over it', () async {
+    SharedPreferences.setMockInitialValues({'atlas.v1': '{"tasks": [trunc'});
+    final store = emptyStore();
+    await store.load();
+    expect(store.dataMissing, isTrue);
+    expect(store.tasks, isEmpty);
+    store.addTask(title: 'After');
+    await store.saveNow();
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getString('atlas.v1.unreadable'), '{"tasks": [trunc');
+    expect(sp.getString('atlas.v1'), contains('After'));
+  });
+
   test('SY-S-16: data gone while its sync state is not is rebuilt from the server, never deleted there', () async {
     final state = SyncState(userId: 'u1', node: 'd1');
     state.entities['t1'] = SyncedEntity('task')
@@ -389,4 +402,7 @@ class _Recorded implements SyncStateStore {
 
   @override
   Future<void> clear() async => _doc = null;
+
+  @override
+  Future<void> aside(String raw) async => log.add(('$name.unreadable', raw));
 }

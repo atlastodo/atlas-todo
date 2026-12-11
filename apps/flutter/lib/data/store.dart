@@ -441,8 +441,14 @@ class AppStore extends ChangeNotifier {
       try {
         _read(jsonDecode(raw) as Map<String, dynamic>);
       } on Object catch (e) {
-        // SY-S-16: a damaged file starts empty, and sync brings the account's data back.
+        // SY-S-16: a damaged file is kept aside and starts empty, and sync brings the account's
+        // data back.
         debugPrint('could not read the data: $e');
+        try {
+          await dataFile.aside(raw);
+        } on Object catch (e) {
+          debugPrint('could not keep the unreadable data: $e');
+        }
         _read(const {'version': 1});
         dataMissing = true;
       }
