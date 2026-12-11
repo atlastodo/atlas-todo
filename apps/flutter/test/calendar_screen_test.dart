@@ -51,6 +51,18 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('C-10: with nothing dated the calendar says what shows there', (
+    tester,
+  ) async {
+    store = await pumpApp(tester, empty: true);
+    await openSidebar(tester, 'Calendar');
+    expect(find.text('Tasks with a due date show up here.'), findsOneWidget);
+    store.addTask(title: 'Dentist', dueAt: store.now);
+    await settle(tester);
+    expect(find.text('Tasks with a due date show up here.'), findsNothing);
+    await tester.pump(const Duration(seconds: 15));
+  });
+
   testWidgets('reschedules the picked task onto the tapped day', (
     tester,
   ) async {

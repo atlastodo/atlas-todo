@@ -328,6 +328,13 @@ class _ProjectScreenState extends State<ProjectScreen> {
                     padding: const EdgeInsets.fromLTRB(24, 0, 24, 80),
                     children: [
                       for (final row in <Widget>[
+                        // P-8: an empty project says so above its Add task.
+                        if (sections.isEmpty && tasksIn(null).isEmpty)
+                          InlineHint(
+                            key: const ValueKey('project-empty'),
+                            tr('No tasks here — enjoy the calm.'),
+                            icon: Icons.spa_outlined,
+                          ),
                         for (final t in tasksIn(null))
                           TaskTile(key: ValueKey(t.id), task: t),
                         if (sections.isEmpty || tasksIn(null).isNotEmpty)

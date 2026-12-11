@@ -29,6 +29,17 @@ void main() {
     task(title, title: title, isCompleted: true, completedAt: at),
   );
 
+  testWidgets('S-6: before the first completed task a hint says so', (
+    tester,
+  ) async {
+    await openStats(tester, (s) => s.addTask(title: 'Open'));
+    expect(find.text('No completed tasks yet.'), findsOneWidget);
+    store.toggleTask(store.tasks.single);
+    await settle(tester);
+    expect(find.text('No completed tasks yet.'), findsNothing);
+    await tester.pump(const Duration(seconds: 15));
+  });
+
   testWidgets('counts completions in the selected range', (tester) async {
     await openStats(tester, (s) {
       completed(s, 'Ship the release', s.now);

@@ -683,6 +683,30 @@ class ContentWidth extends StatelessWidget {
   );
 }
 
+/// C-10, S-6, P-8: a one-line hint where a screen has nothing to show yet, leaving the screen
+/// itself (a calendar grid, the charts, Add task) in place.
+class InlineHint extends StatelessWidget {
+  const InlineHint(this.text, {super.key, this.icon = Icons.info_outline});
+  final String text;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: c.faint),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: TextStyle(color: c.muted)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,

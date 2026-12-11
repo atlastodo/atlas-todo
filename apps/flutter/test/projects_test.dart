@@ -142,4 +142,21 @@ void main() {
       expect(find.byKey(const ValueKey('view-options-sheet')), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'P-8: an empty project says so above Add task, until it has one',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final p = store.addProject('Garden');
+      Nav.of(tester.element(find.byType(PageHeader).first))
+          .go(Destination(DestKind.project, p.id));
+      await settle(tester);
+      expect(find.text('No tasks here — enjoy the calm.'), findsOneWidget);
+      store.addTask(title: 'Plant tulips', projectId: p.id);
+      await settle(tester);
+      expect(find.text('No tasks here — enjoy the calm.'), findsNothing);
+      expect(find.text('Plant tulips'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

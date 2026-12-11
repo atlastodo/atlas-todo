@@ -10,8 +10,10 @@ core `stats.ts`. Flutter: `lib/core/stats.dart` (tests `test/stats_test.dart`), 
   (`completionsByWeek`). "Peak N" top-right, the first date bottom-left, "Today" bottom-right.
 - **S-4** "BY PROJECT": bars per project (`completionsByProject`) in the project colour, count on the right; Inbox for none.
 - **S-5** "HABITS": per habit, check-ins in the range as a bar in the habit colour.
+- **S-6** Before the first completed task, a hint under the range chips says "No completed tasks
+  yet."; the cards and charts stay. Test: `stats_screen_test`.
 
-Checklist: ✅ S-1…5 (tests: test/stats_screen_test.dart, ported from StatsScreen.test.tsx)
+Checklist: ✅ S-1…6 (tests: test/stats_screen_test.dart, ported from StatsScreen.test.tsx)
 
 ## Countdowns
 

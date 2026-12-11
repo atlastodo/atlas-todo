@@ -258,7 +258,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
               narrow ? 10 : 24,
               96,
             ),
-            children: [toolbar, ?banner, const SizedBox(height: 12), body],
+            children: [
+              toolbar,
+              ?banner,
+              // C-10: with nothing dated, the grid says what would fill it.
+              if (open.isEmpty)
+                InlineHint(
+                  tr('Tasks with a due date show up here.'),
+                  icon: Icons.event_outlined,
+                ),
+              const SizedBox(height: 12),
+              body,
+            ],
           ),
         ),
       ],

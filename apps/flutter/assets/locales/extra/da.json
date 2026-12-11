@@ -590,5 +590,6 @@
  "Sign in again": "Log ind igen",
  "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Du blev logget ud. Log ind igen for at fortsætte synkroniseringen. Dine ændringer på denne enhed bevares.",
  "This account predates encryption and cannot sign in.": "Denne konto er ældre end krypteringen og kan ikke logge ind.",
- "Could not save the file.": "Filen kunne ikke gemmes."
+ "Could not save the file.": "Filen kunne ikke gemmes.",
+ "Tasks with a due date show up here.": "Opgaver med en forfaldsdato vises her."
 }

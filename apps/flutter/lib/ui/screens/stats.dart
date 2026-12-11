@@ -137,6 +137,12 @@ class _StatsScreenState extends State<StatsScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
+                    // S-6: before the first completed task the charts are empty; say why.
+                    if (store.completed.isEmpty)
+                      InlineHint(
+                        tr('No completed tasks yet.'),
+                        icon: Icons.insights_outlined,
+                      ),
                     LayoutBuilder(
                       builder: (context, box) {
                         final cols = box.maxWidth >= 560 ? 3 : 1;
