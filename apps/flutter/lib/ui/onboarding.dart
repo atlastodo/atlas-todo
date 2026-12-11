@@ -136,22 +136,32 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             padding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
             child: Row(
               children: [
-                for (var k = 0; k < _steps.length; k++)
-                  Container(
-                    width: k == _i ? 22 : 8,
-                    height: 8,
-                    margin: const EdgeInsets.only(right: 6),
-                    decoration: BoxDecoration(
-                      color: k <= _i ? c.accent : c.border,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
+                // OB-4: the dots wrap, and the buttons below share the width, so nothing
+                // overflows a narrow phone or large text.
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (var k = 0; k < _steps.length; k++)
+                        Container(
+                          width: k == _i ? 22 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: k <= _i ? c.accent : c.border,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                    ],
                   ),
-                const Spacer(),
+                ),
                 if (!last)
-                  TextButton(
-                    key: const ValueKey('onboarding-skip'),
-                    onPressed: () => _finish(skipped: true),
-                    child: Text(tr('Skip setup')),
+                  Flexible(
+                    child: TextButton(
+                      key: const ValueKey('onboarding-skip'),
+                      onPressed: () => _finish(skipped: true),
+                      child: Text(tr('Skip setup'), textAlign: TextAlign.end),
+                    ),
                   ),
               ],
             ),
@@ -176,12 +186,18 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                 children: [
                   if (_i > 0)
                     TextButton(onPressed: _back, child: Text(tr('Back'))),
-                  const Spacer(),
-                  FilledButton(
-                    key: const ValueKey('onboarding-next'),
-                    onPressed: last ? _finish : () => setState(() => _i++),
-                    child: Text(
-                      last ? tr('Start using Atlas Todo') : tr('Continue'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton(
+                        key: const ValueKey('onboarding-next'),
+                        onPressed: last ? _finish : () => setState(() => _i++),
+                        child: Text(
+                          last ? tr('Start using Atlas Todo') : tr('Continue'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -199,17 +215,21 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         ],
       ),
     );
-    return SafeArea(
-      child: Center(
-        child: narrow
-            ? card
-            : ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 620,
-                  maxHeight: 700,
+    // OB-4: the keyboard pushes the card up instead of covering its buttons.
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: Center(
+          child: narrow
+              ? card
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 620,
+                    maxHeight: 700,
+                  ),
+                  child: card,
                 ),
-                child: card,
-              ),
+        ),
       ),
     );
   }
@@ -416,9 +436,13 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                   Icon(Icons.radio_button_unchecked, color: c.accent),
                   const SizedBox(width: 10),
                   Expanded(child: Text(tr('Review quarterly goals'))),
-                  Text(
-                    '# Personal',
-                    style: TextStyle(color: c.accentText, fontSize: 13),
+                  Flexible(
+                    child: Text(
+                      '# Personal',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.accentText, fontSize: 13),
+                    ),
                   ),
                 ],
               ),
@@ -552,7 +576,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               tr('You’re all set!'),
               tr(
                 'Atlas Todo opens on {{view}}, with the {{theme}} theme and {{accent}} accent.',
-                {'view': view, 'theme': theme, 'accent': p.accent},
+                {'view': view, 'theme': theme, 'accent': colorName(p.accent)},
               ),
             ),
             Caps(tr('Add your first task (optional)'), color: c.faint),

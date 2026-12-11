@@ -101,4 +101,37 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 15));
   });
+
+  testWidgets(
+    'OB-4: a 320-point phone with double-size text overflows on no step, and the keyboard leaves the buttons in view',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, size: const Size(320, 640), firstRun: true);
+      await settle(tester);
+      await next(tester);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('onboarding-local')),
+      );
+      await tester.tap(find.byKey(const ValueKey('onboarding-local')));
+      await settle(tester);
+      for (var i = 0; i < 3; i++) {
+        await next(tester);
+      }
+      expect(
+        find.byKey(const ValueKey('onboarding-first-task')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Indigo accent'), findsOneWidget);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await settle(tester);
+      expect(
+        tester.getBottomLeft(find.byKey(const ValueKey('onboarding-next'))).dy,
+        lessThanOrEqualTo(640 - 300),
+      );
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

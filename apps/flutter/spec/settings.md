@@ -155,6 +155,10 @@ screens show the section list beside the section; phones push a page per section
   exists closes the wizard (marked done): the account brings its own settings. Creating an account
   carries on with the steps. After finishing with reminders on,
   the permissions sheet (RM-5) follows if something is missing. Phones show it full screen.
+  You're all set sums up the choices in words (the accent by its name, "Rose", not its key).
+- **OB-4** Nothing overflows on a phone down to 320 points wide, with text up to twice its size:
+  the step dots wrap, and the buttons share the width and wrap their labels. With the keyboard up
+  the buttons stay above it. Test: `onboarding_test`.
 - **OB-3** Settings → About → Setup wizard → Run again. Tests `onboarding_test`.
 
 ## Language
