@@ -756,20 +756,20 @@ class _BottomTabs extends StatelessWidget {
       data: NavigationBarThemeData(
         backgroundColor: c.bg,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: Colors.transparent,
+        // SE-1b: the chosen tab is a solid accent pill with a white icon; its label, under the
+        // pill on the bar, is the accent's text shade. Colour marks it, not weight.
+        indicatorColor: c.accent,
         height: 64,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => TextStyle(
             fontSize: 12.5,
-            fontWeight: s.contains(WidgetState.selected)
-                ? FontWeight.w700
-                : FontWeight.w400,
-            color: s.contains(WidgetState.selected) ? c.accent : c.muted,
+            fontWeight: FontWeight.w500,
+            color: s.contains(WidgetState.selected) ? c.accentText : c.muted,
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (s) => IconThemeData(
-            color: s.contains(WidgetState.selected) ? c.accent : c.muted,
+            color: s.contains(WidgetState.selected) ? Colors.white : c.muted,
             size: 25,
           ),
         ),

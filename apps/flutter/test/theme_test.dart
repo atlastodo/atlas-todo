@@ -26,8 +26,20 @@ void main() {
           ('danger', c.danger),
           ('success', c.success),
         ]) {
-          for (final bg in [c.bg, c.surface]) {
-            expect(contrast(fg, bg), greaterThanOrEqualTo(4.5), reason: name);
+          // On the plain surfaces, and on the highlighted ones rows and the sidebar sit on
+          // (hover, a selected sidebar item, a selected task row).
+          for (final (bgName, bg) in [
+            ('bg', c.bg),
+            ('surface', c.surface),
+            ('hover', c.hover),
+            ('selected', c.selected),
+            ('accentSoft', c.accentSoft),
+          ]) {
+            expect(
+              contrast(fg, bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '$name on $bgName',
+            );
           }
         }
         expect(contrast(Colors.white, c.accent), greaterThanOrEqualTo(4.5));

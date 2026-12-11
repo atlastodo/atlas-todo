@@ -10,9 +10,11 @@ One section at a time on wide screens (a section list on the left), a list on ph
   text colour reads at 4.5:1 or more against the surface it sits on, in both themes and with every
   accent: body, secondary and faint text, accent text and links, overdue red, done green. Text and
   icons on an accent fill are white, and the fill is dark enough for that (the accent's 600 shade).
-  A chosen option (choice and filter chips, segmented controls, the phone tab bar) is a solid
-  accent fill with white text, so it stands out from the outlined ones around it; colour marks
-  it, not weight (no bold). Material's
+  A chosen option (choice and filter chips, segmented controls) is a solid accent fill with white
+  text, so it stands out from the outlined ones around it; colour marks it, not weight (no bold).
+  The phone tab bar's chosen tab is a solid accent pill behind a white icon, its label (on the bar,
+  under the pill) in the accent's text shade. The same holds on highlighted surfaces: secondary,
+  faint and overdue text read at 4.5:1 on hover, a selected sidebar item and a selected task row. Material's
   controls take these from the app's theme, never from Flutter's generated palette, and no screen
   restyles them on its own. Test `theme_test`.
 - **SE-2 Sidebar**: which smart lists show in the sidebar, and **Projects in menu** ("Choose which

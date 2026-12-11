@@ -153,13 +153,14 @@ class AtlasColors extends ThemeExtension<AtlasColors> {
       divider: hex('#f0f0f0'),
       text: hex('#171717'),
       muted: hex('#525252'),
-      faint: hex('#737373'),
+      // SE-1b: a shade under neutral-500 and red-600, so they read on a selected row too.
+      faint: hex('#6e6e6e'),
       hover: hex('#fafafa'),
       selected: hex('#f5f5f5'),
       accent: hex(a[600]!),
       accentText: hex(a[700]!),
       accentSoft: hex(a[50]!),
-      danger: hex('#dc2626'),
+      danger: hex('#d32222'),
       success: hex('#047857'),
       dark: false,
     );
