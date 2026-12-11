@@ -31,6 +31,7 @@ void main() {
           for (final (bgName, bg) in [
             ('bg', c.bg),
             ('surface', c.surface),
+            ('raised', c.raised), // dialogs and sheets, where placeholders sit too
             ('hover', c.hover),
             ('selected', c.selected),
             ('accentSoft', c.accentSoft),

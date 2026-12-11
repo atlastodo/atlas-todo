@@ -94,8 +94,8 @@ Not there yet:
   Back up and restore your data as JSON.
 - Passkeys: Sign in and unlock with a passkey on the web and Android, with or without a
   password, when the server enables them.
-- Admin panel: Manage accounts, close signups, create signup invites, read bug reports and
-  review the audit log.
+- Admin panel: Manage accounts, close signups, create signup invites and review the audit log.
+  The apps send no bug reports from 0.2 on; reports that 0.1 apps sent can still be read there.
 - Languages: English, Danish, German, Spanish, French, Italian, Dutch, Polish and Brazilian
   Portuguese. Quick add understands dates, times and repeats typed in each of them.
 - Platforms: Web (served by your server), Android, and a Linux desktop app.
