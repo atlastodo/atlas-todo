@@ -112,6 +112,34 @@ void main() {
   });
 
   testWidgets(
+    'L-S-2: Undo after completing a recurring task from the toolbar leaves one open occurrence',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final t = store.addTask(
+        title: 'Water plants',
+        dueAt: store.now,
+        recurrence: 'FREQ=DAILY',
+      );
+      await goTo(tester, 'Inbox');
+      await tester.tap(find.text('Select'));
+      await settle(tester);
+      await tester.tap(find.text('Water plants').first);
+      await settle(tester);
+      await tester.tap(find.byTooltip('Complete'));
+      await settle(tester);
+      expect(store.task(t.id)!.isCompleted, isTrue);
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      final open = store.liveTasks.where(
+        (x) => x.title == 'Water plants' && !x.isCompleted,
+      );
+      expect(open.map((x) => x.id), [t.id]);
+      expect(store.tasks.where((x) => x.title == 'Water plants'), hasLength(1));
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
     'L-S-5: right-click in select mode opens the bulk menu, adding the clicked row',
     (tester) async {
       final store = await pumpApp(tester, empty: true);

@@ -2010,8 +2010,13 @@ class AppStore extends ChangeNotifier {
     return before;
   }
 
-  /// Restores tasks from snapshots taken by [bulkEdit].
-  void restoreSnapshots(List<Map<String, dynamic>> snapshots) {
+  /// Restores tasks from snapshots taken by [bulkEdit], removing the tasks the edit [spawned]
+  /// (a recurring task's next occurrence).
+  void restoreSnapshots(
+    List<Map<String, dynamic>> snapshots, {
+    List<Task> spawned = const [],
+  }) {
+    tasks.removeWhere((t) => spawned.any((s) => identical(s, t)));
     for (final j in snapshots) {
       final i = tasks.indexWhere((t) => t.id == j['id']);
       if (i >= 0) tasks[i] = Task.fromJson(j);

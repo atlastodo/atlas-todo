@@ -48,7 +48,8 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 
 - **L-S-1** Select mode turns checkboxes into selection marks; tapping a row toggles it.
 - **L-S-2** A toolbar shows Cancel, the count and All on the left, and on the right: Complete,
-  Schedule, Move to…, Labels…, Priority, Copy, Duplicate (with Undo), Delete. Where they don't fit
+  Schedule, Move to…, Labels…, Priority, Copy, Duplicate (with Undo), Delete. Undo after Complete
+  also removes the next occurrence each recurring task made, as a single task's Undo does. Where they don't fit
   (phones) the actions scroll sideways.
 - **L-S-3** Esc clears the selection; Ctrl/Cmd+A selects all in the list.
 - **L-S-4** Paint selection: in select mode, press a row and drag across others to select the run from it to

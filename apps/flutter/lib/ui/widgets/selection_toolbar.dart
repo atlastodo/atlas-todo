@@ -224,27 +224,37 @@ class BulkActions {
   int get n => tasks.length;
   bool get allDone => tasks.isNotEmpty && tasks.every((t) => t.isCompleted);
 
-  void _done(String msg, List<Map<String, dynamic>> before) {
+  void _done(
+    String msg,
+    List<Map<String, dynamic>> before, [
+    List<Task> spawned = const [],
+  ]) {
     sel.clear();
     toast(
       context,
       msg,
       action: tr('Undo'),
-      onAction: () => store.restoreSnapshots(before),
+      onAction: () => store.restoreSnapshots(before, spawned: spawned),
     );
   }
 
   void toggle() {
     final reopen = allDone;
     final before = store.bulkEdit(tasks, (_) {});
+    // L-S-2: a recurring task's next occurrence goes again with Undo.
+    final spawned = <Task>[];
     for (final t in tasks) {
-      if (t.isCompleted == reopen) store.toggleTask(t);
+      if (t.isCompleted == reopen) {
+        final s = store.toggleTask(t);
+        if (s != null) spawned.add(s);
+      }
     }
     _done(
       reopen
           ? trn('Reopened {{count}} task', 'Reopened {{count}} tasks', n)
           : trn('Completed {{count}} task', 'Completed {{count}} tasks', n),
       before,
+      spawned,
     );
   }
 
