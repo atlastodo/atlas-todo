@@ -458,7 +458,7 @@ Future<String?> _bulkPopup(
       ],
     ),
   );
-  return showMenu<String>(
+  return showAppMenu<String>(
     context: context,
     position: RelativeRect.fromLTRB(
       position.dx,

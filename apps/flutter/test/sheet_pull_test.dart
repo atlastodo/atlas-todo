@@ -37,14 +37,14 @@ void main() {
 
   testWidgets('a pull on the list at its top closes the sheet', (tester) async {
     await openMenu(tester);
-    await pull(tester, row('Calendar'), 300);
+    await pull(tester, row('Upcoming'), 300);
     expect(sheet, findsNothing);
   });
 
   testWidgets('a short slow pull lets the sheet spring back', (tester) async {
     await openMenu(tester);
     final top = tester.getTopLeft(sheet).dy;
-    await pull(tester, row('Calendar'), 50, steps: 25);
+    await pull(tester, row('Upcoming'), 50, steps: 25);
     expect(sheet, findsOneWidget);
     expect(tester.getTopLeft(sheet).dy, moreOrLessEquals(top, epsilon: 0.5));
   });
@@ -71,7 +71,7 @@ void main() {
     (tester) async {
       await openMenu(tester);
       final top = tester.getTopLeft(sheet).dy;
-      final g = await tester.startGesture(tester.getCenter(row('Calendar')));
+      final g = await tester.startGesture(tester.getCenter(row('Upcoming')));
       for (var i = 0; i < 10; i++) {
         await g.moveBy(const Offset(0, 15));
         await tester.pump(const Duration(milliseconds: 40));
@@ -94,7 +94,7 @@ void main() {
     (tester) async {
       await openMenu(tester);
       final top = tester.getTopLeft(sheet).dy;
-      final g = await tester.startGesture(tester.getCenter(row('Calendar')));
+      final g = await tester.startGesture(tester.getCenter(row('Upcoming')));
       // Past the touch slop, so the pull has taken over the sheet.
       for (var i = 0; i < 4; i++) {
         await g.moveBy(const Offset(0, 10));

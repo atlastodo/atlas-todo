@@ -586,5 +586,7 @@
  "Violet": "Violeta",
  "Teal": "Verde azulado",
  "Purple": "Morado",
- "Colour": "Color"
+ "Colour": "Color",
+ "Sign in again": "Vuelve a iniciar sesión",
+ "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Se ha cerrado tu sesión. Vuelve a iniciar sesión para seguir sincronizando. Tus cambios en este dispositivo se conservan."
 }

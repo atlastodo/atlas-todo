@@ -429,7 +429,7 @@ Future<void> showTaskMenu(
   // T-M-2: phones get the same actions as a bottom action sheet with large rows.
   final v = isPhone(context)
       ? await _taskActionSheet(context, t, selection != null)
-      : await showMenu<String>(
+      : await showAppMenu<String>(
           context: context,
           position: RelativeRect.fromLTRB(
             position.dx,

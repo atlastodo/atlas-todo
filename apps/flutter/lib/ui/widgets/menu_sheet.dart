@@ -1,11 +1,12 @@
 // N-3b: the phone's Menu tab, after atlas-todo's MenuSheet: an 85%-height bottom sheet with large
-// rows in groups. A long press on a project or filter opens its actions.
+// rows in the sidebar's order. A long press on a project or filter opens its actions.
 
 import 'sync_badge.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
+import '../../core/project_tree.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../nav.dart';
@@ -55,9 +56,9 @@ class _MenuSheet extends StatelessWidget {
       nav.go(d);
     }
 
-    Widget head(String t) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-      child: Caps(t, color: c.faint),
+    Widget divider() => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Divider(color: c.divider),
     );
     Widget row(
       IconData icon,
@@ -97,11 +98,6 @@ class _MenuSheet extends StatelessWidget {
         )
         .length;
 
-    final favProjects = store.activeProjects
-        .where(store.isFavoriteProject)
-        .toList();
-    final favFilters = store.filters.where(store.isFavoriteFilter).toList();
-
     return ListView(
       key: const ValueKey('menu-sheet'),
       padding: const EdgeInsets.only(bottom: 24),
@@ -132,13 +128,14 @@ class _MenuSheet extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(10, 0, 12, 4),
           child: Align(alignment: Alignment.centerLeft, child: SyncBadge()),
         ),
-        head(tr('Smart lists')),
+        // N-3: the sidebar's order (N-1).
         row(Icons.search, tr('Search'), const Destination(DestKind.search)),
         if (!hidden.contains('today'))
           row(
             Icons.wb_sunny_outlined,
             tr('Today'),
             const Destination(DestKind.today),
+            count: store.today.where((t) => t.parentId == null).length,
           ),
         if (!hidden.contains('upcoming'))
           row(
@@ -159,57 +156,25 @@ class _MenuSheet extends StatelessWidget {
             tr('All tasks'),
             const Destination(DestKind.all),
           ),
-        if (favProjects.isNotEmpty || favFilters.isNotEmpty) ...[
-          head(tr('Favorites')),
-          for (final p in favProjects)
-            row(
-              iconFor(p.icon),
-              p.name,
-              Destination(DestKind.project, p.id),
-              color: hex(p.color),
-              count: openIn(p),
-              onLongPress: () => _projectActions(context, p),
-            ),
-          for (final f in favFilters)
-            row(
-              iconFor(f.icon, fallback: Icons.filter_list),
-              f.name,
-              Destination(DestKind.filter, f.id),
-              color: hex(f.color),
-              onLongPress: () => _filterActions(context, f),
-            ),
-        ],
-        head(tr('Views & tools')),
-        row(
-          Icons.calendar_month_outlined,
-          tr('Calendar'),
-          const Destination(DestKind.calendar),
-        ),
-        if (store.prefs.habitsEnabled)
+        if (store.hasSharedProjects)
           row(
-            Icons.local_fire_department_outlined,
-            tr('Habits'),
-            const Destination(DestKind.habits),
+            Icons.person_outline,
+            tr('Assigned to me'),
+            const Destination(DestKind.assigned),
+            count: store.assignedToMe.length,
           ),
-        if (store.prefs.statsEnabled)
-          row(Icons.bar_chart, tr('Stats'), const Destination(DestKind.stats)),
-        if (store.prefs.focusEnabled)
+        if (store.actorId != null)
           row(
-            Icons.timer_outlined,
-            tr('Focus'),
-            const Destination(DestKind.focus),
+            Icons.notifications_none,
+            tr('Notifications'),
+            const Destination(DestKind.notifications),
           ),
-        if (store.prefs.countdownsEnabled)
-          row(
-            Icons.hourglass_bottom,
-            tr('Countdowns'),
-            const Destination(DestKind.countdowns),
-          ),
+        divider(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+          padding: const EdgeInsets.fromLTRB(20, 4, 8, 0),
           child: Row(
             children: [
-              Expanded(child: Caps(tr('Projects'), color: c.faint)),
+              Expanded(child: Caps(tr('My projects'), color: c.faint)),
               IconBtn(
                 icon: Icons.add,
                 size: 20,
@@ -219,7 +184,14 @@ class _MenuSheet extends StatelessWidget {
             ],
           ),
         ),
-        for (final r in store.menuProjectRows())
+        // PF-2: the folder tree when it is short, else the favourites, as in the sidebar.
+        for (final r
+            in store.activeProjects.length <= 8
+                ? store.menuProjectRows()
+                : [
+                    for (final p in store.favoriteProjects)
+                      FlatProjectRow(p, 0, 0),
+                  ])
           Padding(
             padding: EdgeInsets.only(left: 16.0 * r.depth),
             child: r.project.isFolder
@@ -263,39 +235,55 @@ class _MenuSheet extends StatelessWidget {
                     onLongPress: () => _projectActions(context, r.project),
                   ),
           ),
+        if (store.sidebarFilters.isNotEmpty) ...[
+          divider(),
+          for (final f in store.sidebarFilters)
+            row(
+              iconFor(f.icon, fallback: Icons.filter_list),
+              f.name,
+              Destination(DestKind.filter, f.id),
+              color: hex(f.color),
+              onLongPress: () => _filterActions(context, f),
+            ),
+        ],
+        divider(),
+        row(Icons.tag, tr('Projects'), const Destination(DestKind.projects)),
         row(
-          Icons.folder_open_outlined,
-          tr('Projects'),
-          const Destination(DestKind.projects),
+          Icons.calendar_month_outlined,
+          tr('Calendar'),
+          const Destination(DestKind.calendar),
         ),
-        head(tr('Filters')),
-        for (final f in store.filters)
+        row(
+          Icons.filter_list,
+          tr('Filters'),
+          const Destination(DestKind.filters),
+        ),
+        if (store.prefs.habitsEnabled)
           row(
-            iconFor(f.icon, fallback: Icons.filter_list),
-            f.name,
-            Destination(DestKind.filter, f.id),
-            color: hex(f.color),
-            onLongPress: () => _filterActions(context, f),
+            Icons.local_fire_department_outlined,
+            tr('Habits'),
+            const Destination(DestKind.habits),
           ),
-        row(Icons.tune, tr('Filters'), const Destination(DestKind.filters)),
-        if (store.hasSharedProjects)
+        if (store.prefs.statsEnabled)
+          row(Icons.bar_chart, tr('Stats'), const Destination(DestKind.stats)),
+        if (store.prefs.focusEnabled)
           row(
-            Icons.person_outline,
-            tr('Assigned to me'),
-            const Destination(DestKind.assigned),
+            Icons.timer_outlined,
+            tr('Focus'),
+            const Destination(DestKind.focus),
           ),
-        if (store.actorId != null)
+        if (store.prefs.countdownsEnabled)
           row(
-            Icons.notifications_none,
-            tr('Notifications'),
-            const Destination(DestKind.notifications),
+            Icons.hourglass_bottom,
+            tr('Countdowns'),
+            const Destination(DestKind.countdowns),
           ),
-        head(tr('History & trash')),
         row(
           Icons.history,
           tr('Activity'),
           const Destination(DestKind.activity),
         ),
+        divider(),
         if (!hidden.contains('completed'))
           row(
             Icons.check_circle_outline,
@@ -312,7 +300,7 @@ class _MenuSheet extends StatelessWidget {
           tr('Recently deleted'),
           const Destination(DestKind.trash),
         ),
-        head(tr('Settings')),
+        divider(),
         row(
           Icons.settings_outlined,
           tr('Settings'),

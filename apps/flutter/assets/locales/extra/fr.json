@@ -586,5 +586,7 @@
  "Violet": "Violet",
  "Teal": "Bleu sarcelle",
  "Purple": "Pourpre",
- "Colour": "Couleur"
+ "Colour": "Couleur",
+ "Sign in again": "Reconnectez-vous",
+ "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Vous avez été déconnecté. Reconnectez-vous pour continuer la synchronisation. Vos modifications sur cet appareil sont conservées."
 }

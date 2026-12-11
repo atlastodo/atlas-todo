@@ -638,5 +638,7 @@
  "Violet": "Fioletowy",
  "Teal": "Morski",
  "Purple": "Purpurowy",
- "Colour": "Kolor"
+ "Colour": "Kolor",
+ "Sign in again": "Zaloguj się ponownie",
+ "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Wylogowano cię. Zaloguj się ponownie, aby dalej synchronizować. Zmiany na tym urządzeniu zostają zachowane."
 }

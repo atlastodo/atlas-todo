@@ -118,8 +118,9 @@ Future<void> showSyncDetails(BuildContext context) {
   final nav = Nav.of(context);
   // AccountScope sits above the app's navigator, so the dialog or sheet sees the account too.
   Widget body(BuildContext ctx) => _SyncDetails(
+    // SY-U-2: closes this and whatever it was opened over (the phone's Menu), so Settings shows.
     goSettings: () {
-      Navigator.of(ctx).pop();
+      Navigator.of(ctx).popUntil((r) => r is! PopupRoute);
       nav.go(const Destination(DestKind.settings));
     },
   );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'sheet.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -197,12 +199,60 @@ Future<T?> showMenuBelow<T>(
     box.localToGlobal(Offset(0, box.size.height), ancestor: overlay),
     box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
   );
-  return showMenu<T>(
+  return showAppMenu<T>(
     context: context,
     useRootNavigator: true,
     position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
     items: items,
   );
+}
+
+/// N-23: [showMenu], over a dimmed page, so it reads as a layer over the tasks that a tap outside
+/// closes. Every menu in the app opens through this.
+Future<T?> showAppMenu<T>({
+  required BuildContext context,
+  required RelativeRect position,
+  required List<PopupMenuEntry<T>> items,
+  bool useRootNavigator = false,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  final scrim = _MenuScrim(Colors.black.withValues(alpha: dark ? 0.45 : 0.18));
+  unawaited(navigator.push(scrim));
+  try {
+    return await showMenu<T>(
+      context: context,
+      useRootNavigator: useRootNavigator,
+      position: position,
+      items: items,
+    );
+  } finally {
+    if (scrim.isCurrent) {
+      navigator.pop();
+    } else if (scrim.isActive) {
+      navigator.removeRoute(scrim);
+    }
+  }
+}
+
+/// N-23: the dimmed page under a menu; the menu's own barrier takes the taps.
+class _MenuScrim extends PopupRoute<void> {
+  _MenuScrim(this._color);
+  final Color _color;
+  @override
+  Color? get barrierColor => _color;
+  @override
+  bool get barrierDismissible => false;
+  @override
+  String? get barrierLabel => null;
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 150);
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => const SizedBox.shrink();
 }
 
 /// HV-1: an [IconBtn] that opens a menu under itself. Every icon that opens a menu uses this,

@@ -158,4 +158,35 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  testWidgets(
+    'N-23: a menu dims the page behind it, and a tap outside closes it',
+    (tester) async {
+      await pumpApp(tester);
+      await openSidebar(tester, 'Inbox');
+      bool dimmed() => find
+          .byWidgetPredicate(
+            (w) => w is ModalBarrier && w.color != null && w.color!.a > 0.1,
+          )
+          .evaluate()
+          .isNotEmpty;
+      expect(dimmed(), isFalse);
+      await tester.tap(find.byTooltip('View options').first);
+      await settle(tester);
+      expect(
+        find.textContaining(RegExp('group by', caseSensitive: false)),
+        findsWidgets,
+      );
+      expect(dimmed(), isTrue);
+      await tester.tapAt(const Offset(5, 700));
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.textContaining(RegExp('group by', caseSensitive: false)),
+        findsNothing,
+      );
+      expect(dimmed(), isFalse);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

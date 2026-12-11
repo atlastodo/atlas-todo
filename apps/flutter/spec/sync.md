@@ -111,7 +111,11 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
     (SY-S-9 asks). With removal on, the sync state goes with the data. A session the server ends
     (its refresh refused: signed out from another device, or expired) is a sign-out with removal
     off, and the app says so until the next sign-in: "You were signed out" with "Sign in again to
-    keep syncing. Your changes on this device are kept." Test: `account_security_test`.
+    keep syncing. Your changes on this device are kept." and a **Sign in** button. When it happens
+    while the app is open, it also opens **Sign in again** at once: the sign-in form with the
+    account's email and server filled in (the email is remembered with the kept state). Signing in
+    there goes on from the kept state (no merge question) and closes it; closing it leaves the
+    banner. Test: `account_security_test`.
 - **SY-A-5** The server is configurable (Settings → Account): a self-hosted server's URL.
 - **SY-A-6** Forgot password: the recovery phrase opens the account's recovery-wrapped keys, answers
   the server's challenge, and re-wraps the keys under a new password; the root key comes back from
@@ -213,7 +217,9 @@ Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-16 (`sync_server_te
 - **SY-U-2** Tapping it opens **Sync details** (a dialog; a sheet on phones): the status, the account
   and server, when it last synced (or "Never"), how many changes are waiting, and the last error in
   plain words, with **Sync now**. Without an account it explains that the data stays on this device
-  and offers **Sign in or create an account** (Settings → Account). Server unreachable reads "The
+  and offers **Sign in or create an account** (Settings → Account). Its buttons to Settings
+  (**Account settings**, **Sign in or create an account**) close it and anything it was opened
+  over (the phone's Menu), so Settings is what shows. Server unreachable reads "The
   app can't reach the server. Check your connection or the server address; it will keep retrying
   automatically." instead of the raw error.
 - **SY-U-3** A clock measured a minute or more fast (SY-S-11) shows "This device's clock is n min

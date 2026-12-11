@@ -798,7 +798,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
           }
           final box = context.findRenderObject() as RenderBox?;
           final at = box == null ? Offset.zero : box.localToGlobal(Offset.zero);
-          final p = await showMenu<int>(
+          final p = await showAppMenu<int>(
             context: context,
             position: RelativeRect.fromLTRB(
               at.dx + 30,
@@ -890,7 +890,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
           }
           final box = context.findRenderObject() as RenderBox?;
           final at = box == null ? Offset.zero : box.localToGlobal(Offset.zero);
-          final r = await showMenu<String>(
+          final r = await showAppMenu<String>(
             context: context,
             position: RelativeRect.fromLTRB(
               at.dx + 30,

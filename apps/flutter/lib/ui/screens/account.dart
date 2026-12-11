@@ -146,7 +146,10 @@ class _SignInFormState extends State<_SignInForm> {
 
   bool get _showPasskeys =>
       widget.account.passkeys != null && _passkeysOffered != false;
-  final _email = TextEditingController();
+  // SY-A-4b: after the server ended the session, its email.
+  late final _email = TextEditingController(
+    text: widget.account.signedOutEmail,
+  );
   final _password = TextEditingController();
   final _name = TextEditingController();
   final _phrase = TextEditingController();
@@ -983,4 +986,88 @@ class _SignOutDialogState extends State<_SignOutDialog> {
       ),
     ],
   );
+}
+
+/// SY-A-4b: **Sign in again**, after the server ended the session: the sign-in form with the
+/// account's email and server filled in. It closes once signed in.
+Future<void> showSignInAgain(BuildContext context) => openOnce(
+  context,
+  'sign-in-again',
+  () => showDialog<void>(
+    context: context,
+    builder: (ctx) => const _SignInAgain(),
+  ),
+);
+
+class _SignInAgain extends StatefulWidget {
+  const _SignInAgain();
+  @override
+  State<_SignInAgain> createState() => _SignInAgainState();
+}
+
+class _SignInAgainState extends State<_SignInAgain> {
+  AccountController? _account;
+
+  void _changed() {
+    if (_account?.signedIn == true && mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final a = AccountScope.maybeOf(context);
+    if (!identical(a, _account)) {
+      _account?.removeListener(_changed);
+      _account = a?..addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _account?.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _account;
+    return Dialog(
+      key: const ValueKey('sign-in-again'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('Sign in again'),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconBtn(
+                    icon: Icons.close,
+                    tooltip: tr('Close'),
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                tr(
+                  'You were signed out. Sign in again to keep syncing. Your changes on this device are kept.',
+                ),
+                style: TextStyle(color: context.c.muted, fontSize: 13),
+              ),
+              if (a != null && !a.signedIn) _SignInForm(a),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

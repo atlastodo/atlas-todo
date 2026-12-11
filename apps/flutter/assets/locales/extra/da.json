@@ -586,5 +586,7 @@
  "Violet": "Violet",
  "Teal": "Blågrøn",
  "Purple": "Lilla",
- "Colour": "Farve"
+ "Colour": "Farve",
+ "Sign in again": "Log ind igen",
+ "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Du blev logget ud. Log ind igen for at fortsætte synkroniseringen. Dine ændringer på denne enhed bevares."
 }

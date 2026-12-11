@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/strings.dart';
 import '../data/storage_persist.dart';
 import '../data/store.dart';
-import 'screens/account.dart' show AccountScope;
+import 'screens/account.dart' show AccountScope, showSignInAgain;
 import 'theme.dart';
 
 const _askedKey = 'atlas.storageExplained';
@@ -175,6 +175,7 @@ class StorageFullBanner extends StatelessWidget {
 }
 
 /// SY-A-4b: the server ended the session; over the content until the next sign-in.
+/// Just signed out while the app is open, it also opens Sign in again, once.
 class SignedOutBanner extends StatelessWidget {
   const SignedOutBanner({super.key});
 
@@ -183,6 +184,12 @@ class SignedOutBanner extends StatelessWidget {
     final account = AccountScope.maybeOf(context);
     if (account == null || !account.signedOutByServer) {
       return const SizedBox.shrink();
+    }
+    if (account.offerSignIn) {
+      account.offerSignIn = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) showSignInAgain(context);
+      });
     }
     final c = context.c;
     return Container(
@@ -213,6 +220,12 @@ class SignedOutBanner extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton(
+            key: const ValueKey('signed-out-sign-in'),
+            onPressed: () => showSignInAgain(context),
+            child: Text(tr('Sign in')),
           ),
         ],
       ),

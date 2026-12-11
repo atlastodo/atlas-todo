@@ -18,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:atlas/sync/account_controller.dart';
 import 'package:atlas/ui/screens/account.dart';
+import 'package:atlas/ui/widgets/common.dart' show PageHeader;
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -472,4 +473,37 @@ void main() {
       contains('older Atlas'),
     );
   });
+
+  testWidgets(
+    'SY-A-4b: a session the server just ended opens Sign in again, email filled in; closed, the banner offers it',
+    (tester) async {
+      await pumpApp(tester);
+      final account = AccountScope.maybeOf(
+        tester.element(find.byType(PageHeader).first),
+      )!;
+      account
+        ..signedOutByServer = true
+        ..offerSignIn = true
+        ..signedOutEmail = 'me@example.test';
+      await tester.runAsync(() => account.setServer(account.server));
+      await settle(tester);
+      await settle(tester);
+      final dialog = find.byKey(const ValueKey('sign-in-again'));
+      expect(dialog, findsOneWidget);
+      expect(
+        find.descendant(of: dialog, matching: find.text('me@example.test')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.byTooltip('Close')),
+      );
+      await settle(tester);
+      expect(dialog, findsNothing);
+      expect(find.text('You were signed out'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('signed-out-sign-in')));
+      await settle(tester);
+      expect(dialog, findsOneWidget);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

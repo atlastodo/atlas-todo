@@ -298,6 +298,54 @@ void main() async {
       skip: skip,
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    test(
+      'SY-A-4b: a session the server ends keeps the data and offers signing in again, email filled in',
+      () async {
+        final (first, e) = await account('ended');
+        SharedPreferences.setMockInitialValues({});
+        FlutterSecureStorage.setMockInitialValues({});
+        final second = AccountController(
+          emptyStore()..dataFile = const PrefsStateStore('ended.data'),
+        )..stateStore = const PrefsStateStore('ended.sync');
+        await second.setServer(server);
+        await second.signIn(email: e, password: pw);
+        await second.syncNow();
+        second.store.addTask(title: 'Made here');
+
+        await authed(first.session!).revokeSession(second.session!.deviceId);
+        await second.syncNow();
+        expect(second.signedIn, isFalse);
+        expect(second.signedOutByServer, isTrue);
+        expect(second.offerSignIn, isTrue);
+        expect(second.signedOutEmail, e);
+        expect(
+          {for (final t in second.store.tasks) t.title},
+          {'From the account', 'Made here'},
+        );
+
+        // A restart still knows whose session it was.
+        final later = AccountController(second.store)
+          ..stateStore = const PrefsStateStore('ended.sync');
+        await later.load();
+        expect(later.signedOutEmail, e);
+        expect(later.offerSignIn, isFalse, reason: 'offered when it happens');
+
+        await later.signIn(email: e, password: pw);
+        expect(later.signedOutByServer, isFalse);
+        expect(later.signedOutEmail, isNull);
+        await later.syncNow();
+        await first.syncNow();
+        expect(
+          {for (final t in first.store.tasks) t.title},
+          {'From the account', 'Made here'},
+        );
+        await first.signOut();
+        await later.signOut();
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
   });
 
   test(

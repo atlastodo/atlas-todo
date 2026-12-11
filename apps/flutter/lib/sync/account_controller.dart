@@ -131,6 +131,14 @@ class AccountController extends ChangeNotifier {
   bool signedOutByServer = false;
   static const _signedOutKey = 'atlas.signedOutByServer';
 
+  /// SY-A-4b: the email of the session the server ended, to fill in when signing in again.
+  String? signedOutEmail;
+  static const _signedOutEmailKey = 'atlas.signedOutEmail';
+
+  /// SY-A-4b: the server just ended the session while the app is open: the app offers to sign in
+  /// again once. Whoever offers it sets this back.
+  bool offerSignIn = false;
+
   Timer? _debounce;
   Timer? _periodic;
   WebSocketChannel? _socket;
@@ -144,6 +152,7 @@ class AccountController extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     server = sp.getString(_serverKey) ?? suggestedServer();
     signedOutByServer = sp.getBool(_signedOutKey) ?? false;
+    signedOutEmail = sp.getString(_signedOutEmailKey);
     String? raw;
     try {
       raw = await _kept(_sessionKey);
@@ -607,7 +616,11 @@ class AccountController extends ChangeNotifier {
     joinedExisting = !newAccount;
     if (signedOutByServer) {
       signedOutByServer = false;
-      await (await SharedPreferences.getInstance()).remove(_signedOutKey);
+      offerSignIn = false;
+      signedOutEmail = null;
+      final sp = await SharedPreferences.getInstance();
+      await sp.remove(_signedOutKey);
+      await sp.remove(_signedOutEmailKey);
     }
     session = s;
     store.actorId = s.userId;
@@ -879,9 +892,14 @@ class AccountController extends ChangeNotifier {
 
   /// SY-A-4b: the server refused the refresh: signed out, the data and its sync state kept.
   Future<void> _endedByServer() async {
-    if (session == null) return;
+    final s = session;
+    if (s == null) return;
     signedOutByServer = true;
-    await (await SharedPreferences.getInstance()).setBool(_signedOutKey, true);
+    offerSignIn = true;
+    signedOutEmail = s.email;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setBool(_signedOutKey, true);
+    await sp.setString(_signedOutEmailKey, s.email);
     await signOut(serverToo: false, keepState: true);
   }
 

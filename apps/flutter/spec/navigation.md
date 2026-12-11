@@ -22,8 +22,12 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   the sidebar and only a very thin one turns compact. Every width decision goes through `isPhone`
   (`lib/ui/widgets/sheet.dart`). Test: `layout_width_test`.
 - **N-3** Phones: a bottom tab bar **Inbox · Today · Upcoming · Menu**. Menu opens an 85%-height
-  bottom sheet (N-3b) with Undo/Redo and large rows grouped as Smart lists, Favorites, Views & tools,
-  Projects, Filters, History & trash and Settings; a row goes there and closes the sheet. A long
+  bottom sheet (N-3b) with Undo/Redo, the sync status and large rows in the sidebar's order (N-1):
+  Search, Today, Upcoming, Inbox, All tasks, Assigned to me, Notifications; My projects (as the
+  sidebar shows them, PF-2) and the saved filters shown in the sidebar; Projects, Calendar,
+  Filters, Habits, Stats, Focus, Countdowns, Activity; Completed, Archive, Recently deleted; then
+  Settings. The groups are split by lines, with My projects the only heading. A row goes there and
+  closes the sheet. A long
   press on a project or filter opens its actions (edit, favourite, archive, delete) in a second
   sheet. Test: `menu_sheet_test`.
   Each page has a large title and a search icon. A floating **+** adds a task (see QA-6).
@@ -127,6 +131,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   flashes dark on the way. Checked by hand on the desktop (a hover's colours are not a test's).
 - **HV-3** Everything clickable shows it on hover, like the sidebar's rows: the sync status in
   the sidebar lights up and shows a pointer. Checked by hand on the desktop.
+- **N-23** A menu that opens over the page (a ⋯ menu, a list's or project's view options, a task's
+  context menu, the quick-add pickers) dims the page behind it, as a dialog does, so it is plain
+  that it sits over the tasks and that a tap outside closes it. Test: `hover_test`.
 - **N-21** All of the app's text is set in Inter (bundled, N-14) at the theme's sizes, also the
   text of Material's own controls (chips, buttons, fields, menus, tooltips): none falls back to
   the browser's default font, which on the web draws glyph by glyph, faint and clipped.
@@ -198,4 +205,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-21 (`theme_test`), ✅ N-22 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
