@@ -49,7 +49,7 @@ String describeAccountError(Object e) => switch (e) {
   RecoveryPhraseMismatch() => tr(
     'That recovery phrase doesn’t match this account.',
   ),
-  LegacyAccount() => e.toString(),
+  LegacyAccount() => tr('This account predates encryption and cannot sign in.'),
   // SY-E-4: PBKDF2, or no KDF named, is never answered.
   UnsupportedKdf() => tr(
     'This account uses an older password scheme. Sign in once with Atlas Todo 0.1 to update it, then try again.',
@@ -80,13 +80,19 @@ String describeAccountError(Object e) => switch (e) {
   ApiError(status: 401 || 403) => tr('Wrong email or password.'),
   ApiError(status: 409) => tr('An account with this email already exists.'),
   ApiError(status: 429) => tr('Too many attempts. Try again in a minute.'),
-  ApiError(:final message) => message,
+  // N-24: anything else is never shown raw (a server code, an exception's text).
+  ApiError() => _unexpected(e),
   NetworkError() => tr(
     'Can’t reach the server. Check the address and your connection.',
   ),
   FormatException() => tr('That server address doesn’t look right.'),
-  _ => '$e',
+  _ => _unexpected(e),
 };
+
+String _unexpected(Object e) {
+  debugPrint('account error: $e');
+  return tr('Something went wrong. Please try again.');
+}
 
 class AccountSection extends StatelessWidget {
   const AccountSection({super.key});

@@ -588,5 +588,6 @@
  "Purple": "Paars",
  "Colour": "Kleur",
  "Sign in again": "Opnieuw inloggen",
- "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Je bent uitgelogd. Log opnieuw in om te blijven synchroniseren. Je wijzigingen op dit apparaat blijven bewaard."
+ "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Je bent uitgelogd. Log opnieuw in om te blijven synchroniseren. Je wijzigingen op dit apparaat blijven bewaard.",
+ "This account predates encryption and cannot sign in.": "Dit account is van vóór de versleuteling en kan niet inloggen."
 }

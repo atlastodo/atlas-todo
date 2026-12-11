@@ -439,7 +439,10 @@ void main() {
   );
 
   test('describes errors in words', () {
-    expect(describeAccountError(Exception('x')), contains('x'));
+    // N-24: what has no words of its own is never shown raw.
+    const fallback = 'Something went wrong. Please try again.';
+    expect(describeAccountError(Exception('x')), fallback);
+    expect(describeAccountError(ApiError(500, 'internal_error')), fallback);
     expect(
       describeAccountError(const UnsupportedKdf('version 1')),
       contains('older password scheme'),

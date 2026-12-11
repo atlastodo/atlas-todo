@@ -31,6 +31,7 @@ import 'sync/session_vault.dart' show lockAppFolder;
 import 'sync/account_controller.dart';
 import 'sync/todo_sync.dart';
 import 'ui/browser_menu.dart';
+import 'ui/errors.dart';
 import 'ui/deep_link.dart';
 import 'ui/screens/account.dart';
 import 'ui/shell.dart';
@@ -39,6 +40,18 @@ import 'data/notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // N-24: an unexpected error is logged and shown as a short message, and a start that fails
+  // says so instead of leaving a blank window.
+  installErrorHandlers();
+  try {
+    await _start();
+  } on Object catch (e, st) {
+    debugPrint('could not start: $e\n$st');
+    runApp(StartupFailure(error: e));
+  }
+}
+
+Future<void> _start() async {
   lockPhonePortrait();
   browserMenuOnlyInTextFields(web: kIsWeb);
   await coreReady(); // the Rust client core (WebAssembly on the web)
