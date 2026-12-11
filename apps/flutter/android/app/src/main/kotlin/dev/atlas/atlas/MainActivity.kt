@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.credentials.CreatePublicKeyCredentialRequest
@@ -23,6 +24,7 @@ import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * SY-P: passkeys through Android's Credential Manager on the `atlas/passkeys` channel. WebAuthn
@@ -34,6 +36,9 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : FlutterActivity() {
   private val scope = CoroutineScope(Dispatchers.Main)
+
+  /** DT-1: the text waiting for the "save to…" picker's answer, and who to tell. */
+  private var pendingSave: Pair<String, MethodChannel.Result>? = null
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
@@ -53,6 +58,27 @@ class MainActivity : FlutterActivity() {
       }
       (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
       result.success(null)
+    }
+    // DT-1: Export… saves through Android's "save to…" picker (the Storage Access Framework), so
+    // the file goes where the user picks (Downloads, a drive), with no storage permission.
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "atlas/files").setMethodCallHandler { call, result ->
+      val name = call.argument<String>("name")
+      val text = call.argument<String>("text")
+      if (call.method != "saveText" || name == null || text == null) {
+        result.notImplemented()
+        return@setMethodCallHandler
+      }
+      if (pendingSave != null) {
+        result.error("busy", "a save is already open", null)
+        return@setMethodCallHandler
+      }
+      pendingSave = text to result
+      val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = call.argument<String>("mime") ?: "application/octet-stream"
+        putExtra(Intent.EXTRA_TITLE, name)
+      }
+      startActivityForResult(intent, SAVE_REQUEST)
     }
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "atlas/passkeys").setMethodCallHandler { call, result ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
@@ -94,5 +120,33 @@ class MainActivity : FlutterActivity() {
         else -> result.notImplemented()
       }
     }
+  }
+
+  @Deprecated("FlutterActivity is no ComponentActivity, so no Activity Result API here")
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    if (requestCode != SAVE_REQUEST) return
+    val (text, result) = pendingSave ?: return
+    pendingSave = null
+    val uri = data?.data
+    if (resultCode != RESULT_OK || uri == null) {
+      result.success(false)
+      return
+    }
+    scope.launch {
+      try {
+        withContext(Dispatchers.IO) {
+          val out = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
+          out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        }
+        result.success(true)
+      } catch (e: Exception) {
+        result.error("io", e.message, null)
+      }
+    }
+  }
+
+  private companion object {
+    const val SAVE_REQUEST = 0x5a7e
   }
 }

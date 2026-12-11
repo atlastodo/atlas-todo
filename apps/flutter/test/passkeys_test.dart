@@ -184,6 +184,8 @@ void main() async {
       final phrase = a.recoveryPhrase!;
       expect(await a.hasPassword(), isFalse);
       expect((await a.listPasskeys()).single['name'], 'Phone');
+      // DT-2: the export's confirmation, with the passkey.
+      await a.verifyPasskey();
       await expectLater(
         signIn(AtlasApi(server), email: email, password: 'anything at all'),
         throwsA(anything),

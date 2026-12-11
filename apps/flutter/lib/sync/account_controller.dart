@@ -329,6 +329,12 @@ class AccountController extends ChangeNotifier {
     return acct.proveWithPasskey(api, s, auth);
   }
 
+  /// DT-2, SY-PK-5: a passkey-only account confirms it is the owner (before a plaintext export)
+  /// with a single-use passkey re-authentication. Throws when it is cancelled or refused.
+  Future<void> verifyPasskey() async {
+    await _prove(null);
+  }
+
   /// SY-PK-5: whether the account has a password (a passkey-only one confirms with a passkey).
   Future<bool> hasPassword() async {
     final me = await _api?.me();

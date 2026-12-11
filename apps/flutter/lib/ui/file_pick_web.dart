@@ -64,3 +64,28 @@ Future<({String name, Uint8List bytes, String? mime})?> pickFileWeb({
     () => input.callMethod<JSAny?>('remove'.toJS),
   );
 }
+
+/// DT-1 on the web: saves [bytes] as a download named [name] (a `blob:` link the page clicks: a
+/// download, which the CSP's `connect-src` does not govern).
+void downloadWeb(String name, Uint8List bytes, String mime) {
+  final blob = globalContext
+      .getProperty<JSFunction>('Blob'.toJS)
+      .callAsConstructor<JSObject>([bytes.toJS].toJS, {'type': mime}.jsify());
+  final urls = globalContext.getProperty<JSObject>('URL'.toJS);
+  final url = urls.callMethod<JSString>('createObjectURL'.toJS, blob);
+  final doc = globalContext.getProperty<JSObject>('document'.toJS);
+  final a = doc.callMethod<JSObject>('createElement'.toJS, 'a'.toJS);
+  a.setProperty('href'.toJS, url);
+  a.setProperty('download'.toJS, name.toJS);
+  a
+      .getProperty<JSObject>('style'.toJS)
+      .setProperty('display'.toJS, 'none'.toJS);
+  final body = doc.getProperty<JSObject>('body'.toJS);
+  body.callMethod<JSAny?>('appendChild'.toJS, a);
+  a.callMethod<JSAny?>('click'.toJS);
+  a.callMethod<JSAny?>('remove'.toJS);
+  // Revoked once the browser has taken the download.
+  Timer(const Duration(minutes: 1), () {
+    urls.callMethod<JSAny?>('revokeObjectURL'.toJS, url);
+  });
+}

@@ -1,11 +1,13 @@
-// Saving and opening a text file (DT-1, DT-3) through the platform's file dialogs. Where there is
-// no save dialog (phones, the web, tests) `saveTextFile` returns false and callers fall back to the
-// clipboard. Tests replace [fileIo].
+// Saving and opening a text file (DT-1, DT-3) through the platform's file dialogs: on the desktop
+// its save dialog, on Android its "save to…" picker (the `atlas/files` channel), on the web a
+// download. Tests replace [fileIo].
 
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 
 import 'package:file_selector/file_selector.dart';
 
@@ -14,23 +16,35 @@ import 'file_pick.dart';
 class FileIo {
   const FileIo();
 
-  /// Asks where to save, then writes. False when cancelled or not possible here.
+  static const _files = MethodChannel('atlas/files');
+
+  /// DT-1: asks where to save (the web downloads it), then writes. False when cancelled; throws
+  /// when it could not be written.
   Future<bool> saveText(String name, String text) async {
-    try {
-      final loc = await getSaveLocation(
-        suggestedName: name,
-        acceptedTypeGroups: const [_json],
-      );
-      if (loc == null) return false;
-      await XFile.fromData(
-        utf8.encode(text),
-        mimeType: 'application/json',
-        name: name,
-      ).saveTo(loc.path);
+    final bytes = utf8.encode(text);
+    if (kIsWeb) {
+      downloadWeb(name, bytes, 'application/json');
       return true;
-    } on Object {
-      return false;
     }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return await _files.invokeMethod<bool>('saveText', {
+            'name': name,
+            'text': text,
+            'mime': 'application/json',
+          }) ??
+          false;
+    }
+    final loc = await getSaveLocation(
+      suggestedName: name,
+      acceptedTypeGroups: const [_json],
+    );
+    if (loc == null) return false;
+    await XFile.fromData(
+      bytes,
+      mimeType: 'application/json',
+      name: name,
+    ).saveTo(loc.path);
+    return true;
   }
 
   /// A picked file's text; null when cancelled. Throws [UnsupportedError] where files cannot be opened.

@@ -262,9 +262,7 @@ void main() {
     await tester.pump();
     await tester.tap(go);
     await settle(tester);
-    // No save dialog here: the export is shown for copying; closing it is not saving it.
-    await tester.tap(find.text('Close'));
-    await settle(tester);
+    // The save was cancelled: nothing is deleted.
     expect(store.tasks.map((t) => t.title), ['Water plants']);
     await tester.pump(const Duration(seconds: 15));
   });

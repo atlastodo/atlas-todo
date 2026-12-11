@@ -979,51 +979,56 @@ class _SectionBody extends StatelessWidget {
     final store = context.readStore;
     final account = AccountScope.maybeOf(context);
     if (account != null && account.signedIn) {
-      final ok = await _checkPassword(context, account);
+      bool withPassword;
+      try {
+        withPassword = await account.hasPassword();
+      } on Object {
+        withPassword =
+            true; // offline: the password check kept from online (DT-2)
+      }
+      if (!context.mounted) return false;
+      final ok = withPassword
+          ? await _checkPassword(context, account)
+          : await _checkPasskey(context, account);
       if (!ok || !context.mounted) return false;
     }
     final json = serializeBundle(exportBundle(store));
     final name = bundleFilename(store.now);
-    if (await fileIo.saveText(name, json)) {
-      if (context.mounted) {
-        toast(context, tr('Exported to {{name}}', {'name': name}));
-      }
-      return true;
+    bool saved;
+    try {
+      saved = await fileIo.saveText(name, json);
+    } on Object catch (e) {
+      debugPrint('could not save the export: $e');
+      if (context.mounted) toast(context, tr('Could not save the file.'));
+      return false;
     }
-    if (!context.mounted) return false;
-    final copied = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: const ValueKey('export-dialog'),
-        title: Text(tr('Export')),
-        content: SizedBox(
-          width: 560,
-          height: 360,
-          child: SingleChildScrollView(
-            child: SelectableText(
-              json,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Close')),
-          ),
-          FilledButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: json));
-              Navigator.pop(ctx, true);
-              toast(context, tr('Copied the export to the clipboard'));
-            },
-            icon: const Icon(Icons.copy, size: 18),
-            label: Text(tr('Copy')),
-          ),
-        ],
+    if (saved && context.mounted) {
+      toast(context, tr('Exported to {{name}}', {'name': name}));
+    }
+    return saved;
+  }
+
+  /// DT-2: a passkey-only account confirms the export with its passkey.
+  Future<bool> _checkPasskey(
+    BuildContext context,
+    AccountController account,
+  ) async {
+    final go = await confirm(
+      context,
+      title: tr('Export'),
+      message: tr(
+        'Everything as one .json file, readable by Atlas Todo on any device. It is not encrypted.',
       ),
+      action: tr('Confirm with a passkey'),
     );
-    return copied ?? false;
+    if (!go || !context.mounted) return false;
+    try {
+      await account.verifyPasskey();
+      return true;
+    } on Object catch (e) {
+      if (context.mounted) toast(context, describeAccountError(e));
+      return false;
+    }
   }
 
   Future<bool> _checkPassword(

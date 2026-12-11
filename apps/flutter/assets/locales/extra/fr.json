@@ -589,5 +589,6 @@
  "Colour": "Couleur",
  "Sign in again": "Reconnectez-vous",
  "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Vous avez été déconnecté. Reconnectez-vous pour continuer la synchronisation. Vos modifications sur cet appareil sont conservées.",
- "This account predates encryption and cannot sign in.": "Ce compte est antérieur au chiffrement et ne peut pas se connecter."
+ "This account predates encryption and cannot sign in.": "Ce compte est antérieur au chiffrement et ne peut pas se connecter.",
+ "Could not save the file.": "Impossible d’enregistrer le fichier."
 }

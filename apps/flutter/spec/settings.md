@@ -82,10 +82,12 @@ screens show the section list beside the section; phones push a page per section
 
 - **DT-1** Settings → Data → Export… writes atlas-todo's bundle (`{app: "atlas-todo", version: 1,
   exportedAt, entities: {kind: [{id, fields}]}}`, todo-core `dataTransfer.ts`) to a file named
-  `atlas-todo-export-YYYY-MM-DD.json` through the save dialog; where there is none it shows the JSON
-  with Copy.
+  `atlas-todo-export-YYYY-MM-DD.json` where the user picks: the desktop's save dialog, Android's
+  "save to…" picker (no storage permission), a download on the web. Cancelling saves nothing; a
+  file that cannot be written says so. There is no clipboard fallback.
 - **DT-2** Signed in, the export first asks for the account password (the file is plaintext); it
-  must open the account's root key slot. A wrong one says so and asks again. Offline, the password
+  must open the account's root key slot. A passkey-only account confirms with its passkey instead
+  (SY-PK-5; test `passkeys_test`). A wrong one says so and asks again. Offline, the password
   is checked against the slot this device kept from its last check or sign-in (core's
   `passwordCheck`), so exporting works without a connection; only a device that never had one
   online says to try again when online. Test: `account_security_test`.

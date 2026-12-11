@@ -589,5 +589,6 @@
  "Colour": "Colore",
  "Sign in again": "Accedi di nuovo",
  "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Sei stato disconnesso. Accedi di nuovo per continuare a sincronizzare. Le modifiche su questo dispositivo vengono mantenute.",
- "This account predates encryption and cannot sign in.": "Questo account è precedente alla crittografia e non può accedere."
+ "This account predates encryption and cannot sign in.": "Questo account è precedente alla crittografia e non può accedere.",
+ "Could not save the file.": "Impossibile salvare il file."
 }
