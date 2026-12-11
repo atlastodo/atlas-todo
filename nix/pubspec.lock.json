@@ -34,23 +34,23 @@
       "dependency": "direct main",
       "description": {
         "path": "dart/atlas_client",
-        "ref": "v0.2.0-rc.6",
-        "resolved-ref": "5972f6d2d27cbb540f4d087d6f4d326d6cf35266",
+        "ref": "v0.2.0-rc.7",
+        "resolved-ref": "0b633b3cdafa64aac84e035026fa78f6cc019ffa",
         "url": "https://github.com/atlastodo/atlas"
       },
       "source": "git",
-      "version": "0.2.0-rc.6"
+      "version": "0.2.0-rc.7"
     },
     "atlas_core": {
       "dependency": "transitive",
       "description": {
         "path": "dart/atlas_core",
-        "ref": "5972f6d2d27cbb540f4d087d6f4d326d6cf35266",
-        "resolved-ref": "5972f6d2d27cbb540f4d087d6f4d326d6cf35266",
+        "ref": "0b633b3cdafa64aac84e035026fa78f6cc019ffa",
+        "resolved-ref": "0b633b3cdafa64aac84e035026fa78f6cc019ffa",
         "url": "https://github.com/atlastodo/atlas"
       },
       "source": "git",
-      "version": "0.2.0-rc.6"
+      "version": "0.2.0-rc.7"
     },
     "audioplayers": {
       "dependency": "direct main",

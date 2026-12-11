@@ -1,7 +1,7 @@
 {
-  "version": "0.2.0-rc.6",
+  "version": "0.2.0-rc.7",
   "sha256": {
-    "linux-x86_64": "8f7aa67581f0bf7dce3da3b6d487fdf92982a414b4242be8a2de5c97bd624cb9",
-    "web": "5fc6bfac1291fbf79c355cb3760868cc48b583bb2b45d4734750a34fbb5297bb"
+    "linux-x86_64": "97f36924dbdd657d9871dc7433cbfb0d3761e9d8e4a0cf1616ef6a82c39bb344",
+    "web": "44f8cd24d26006379ea48ee3aa8fd6e16aae6fea29783b8ae8e5d865284422e1"
   }
 }

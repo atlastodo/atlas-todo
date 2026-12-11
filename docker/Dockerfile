@@ -10,7 +10,7 @@
 # apps/flutter/pubspec.yaml and the atlas-client tag in Cargo.toml; deps:update moves them
 # together). ATLAS_IMAGE overrides it:
 #   docker build -f docker/Dockerfile --build-arg ATLAS_IMAGE=ghcr.io/atlastodo/atlas:dev <context>
-ARG ATLAS_IMAGE=ghcr.io/atlastodo/atlas:0.2.0-rc.6
+ARG ATLAS_IMAGE=ghcr.io/atlastodo/atlas:0.2.0-rc.7
 
 # The tarball, unpacked by ADD (no RUN, so no emulation for other architectures). It holds one
 # directory, atlas-todo-web-X.Y.Z/, whose contents are the static files.
