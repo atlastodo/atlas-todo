@@ -22,7 +22,7 @@ about once a week; if your pull request has had no response after 7 days, commen
 
 ## Scope
 
-The [roadmap](https://github.com/atlastodo/atlas/blob/main/ROADMAP.md) says where the project is
+The [roadmap](./ROADMAP.md) says where the project is
 going. Some things are out of scope for good, so please don't start on them without asking:
 
 - Anything that needs the server to read task content (server-side search, a server CalDAV
@@ -75,7 +75,8 @@ The app works without an account. To try sync it needs an Atlas server: `flutter
 `flutter:linux` and `flutter:android` suggest `ATLAS_SERVER` at sign-in, `http://localhost:8080`
 by default. Run a server from the core repository there (its `devenv up`, then `dev`, or its
 Docker image), or export `ATLAS_SERVER` with another server. The sign-in screen also has a
-_Server_ field. From the Android emulator the host is `http://10.0.2.2:8080`.
+_Server_ field. `flutter:android` suggests `http://10.0.2.2:8080`, this machine as the emulator
+reaches it.
 
 The first build fetches the client core's binaries for the pinned core release
 (`flutter:core`); with a core checkout next to this one, `flutter:core --from-source` builds them
@@ -105,7 +106,9 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --no-deps -- -D warnings
 (cd apps/flutter && dart format --output=none --set-exit-if-changed lib test tool)
 (cd apps/flutter && flutter analyze --fatal-infos)
+(cd site && dart format --output=none --set-exit-if-changed lib bin test && dart analyze --fatal-infos && dart run test/site_test.dart)
 node scripts/third-party-licenses.mjs --check
+node scripts/check-devenv-lock.mjs
 ```
 
 If you change Dart dependencies without Nix, `nix/pubspec.lock.json` can't be regenerated
@@ -136,7 +139,7 @@ All of these run inside `devenv shell` (without it, see [Without Nix](#without-n
 | `flutter:core`                      | the client core's binaries, from the pinned release or a checkout    |
 | `flutter:test`                      | the Flutter app's tests                                              |
 | `test:all`                          | every test suite (see below)                                         |
-| `lint`                              | rustfmt, clippy, dart format, flutter analyze, licences              |
+| `lint`                              | rustfmt, clippy, the app's and site's format and analysis, licences  |
 | `fmt`                               | rustfmt and dart format                                              |
 | `release <android\|linux\|web>`     | build a release asset into `dist/`, as the release workflow does     |
 | `docker:build`                      | the server image (`atlas-todo:local`) with this checkout's web build |
@@ -232,7 +235,7 @@ no secrets, so they get the same checks:
 | Test (Rust)     | `cargo nextest run --workspace`                                                 |
 | Docker image    | builds the server image and checks it serves the web build and the API          |
 | Nix build       | the flake's web, desktop and site packages; `nix/` locks match `pubspec.lock`   |
-| Audit (Rust)    | `cargo audit` (allowed to fail)                                                 |
+| Audit (Rust)    | `cargo deny check` over `deny.toml` (allowed to fail)                           |
 
 The audit is informational, so a red audit check on a pull request does not block it.
 

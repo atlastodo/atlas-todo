@@ -29,6 +29,7 @@ body:
         - Android app
         - Web app (browser)
         - Linux desktop app
+        - Command line (atlas-todo CLI)
         - Needs a server change too
         - Not sure
   - type: textarea

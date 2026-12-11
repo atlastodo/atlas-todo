@@ -189,7 +189,7 @@ the test server.
 - Accessibility problems: [ACCESSIBILITY.md](./ACCESSIBILITY.md) has what is known and how to report.
 
 Atlas Todo is a spare-time project with one maintainer. [SUPPORT.md](./.github/SUPPORT.md) says
-what to expect, and the [roadmap](https://github.com/atlastodo/atlas/blob/main/ROADMAP.md) where
+what to expect, and the [roadmap](./ROADMAP.md) where
 the project is heading.
 
 ## Development
@@ -203,7 +203,7 @@ devenv shell           # enter the environment
 flutter:web            # the web app on :8082, against ATLAS_SERVER (default http://localhost:8080)
 flutter:linux          # the desktop app
 test:all               # the CLI (cargo nextest) and the Flutter app's tests
-lint                   # rustfmt, clippy, dart format, flutter analyze, licences
+lint                   # rustfmt, clippy, the app's and site's format and analysis, licences
 ```
 
 [CONTRIBUTING.md](./CONTRIBUTING.md) covers the setup (including one without Nix), the test

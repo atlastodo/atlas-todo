@@ -19,7 +19,7 @@ in this repository's history (`apps/mobile/RELEASE.md`).
 Every file comes with a build provenance attestation (`gh attestation verify <file> --repo
 atlastodo/atlas-todo`) and a line in `SHA256SUMS.txt`.
 
-Each build takes the client core from the core release the app pins (`ref:` of `atlas_core` in
+Each build takes the client core from the core release the app pins (`ref:` of `atlas_client` in
 `apps/flutter/pubspec.yaml`): `tool/build_core.sh` downloads that release's
 `atlas-core-X.Y.Z-<target>.tar.gz` and checks it against its `SHA256SUMS.txt`. Locally,
 `release <android|linux|web> [OUT_DIR]` in `devenv shell` builds the same files into `dist/`.

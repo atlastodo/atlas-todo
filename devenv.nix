@@ -170,7 +170,8 @@ in
     cd "$DEVENV_ROOT/apps/flutter"
     [ -d android/app/src/main/jniLibs ] || bash tool/build_core.sh android
     unset LD_LIBRARY_PATH
-    flutter run "$@"
+    # The emulator reaches this machine as 10.0.2.2.
+    flutter run --dart-define=ATLAS_SERVER="''${ATLAS_SERVER:-http://10.0.2.2:8080}" "$@"
   '';
   scripts."flutter:linux".exec = ''
     set -euo pipefail

@@ -66,9 +66,10 @@ works in its [architecture notes](https://github.com/atlastodo/atlas/blob/main/d
 - The web app is served by the server. Whoever controls the server controls the code the browser
   runs and could steal keys from web users. The Android and desktop apps bundle their own code.
 - The app does not encrypt data on your devices. It keeps synced data unencrypted in its local
-  storage and relies on the app sandbox and device encryption. Signing out forgets the session,
-  the keys and the sync state but keeps the local data on the device (the app's spec, SY-A-4);
-  deleting the account deletes it too. (0.1 deleted the local database on sign-out.) The Android app opts out
+  storage and relies on the app sandbox and device encryption. Signing out forgets the session
+  and the keys, and by default clears the account's data from the device; unticking "Remove this
+  account's data from this device" keeps it, with its sync state, no longer syncing (the app's
+  spec, SY-A-4, SY-A-4b). Deleting the account deletes it too. (0.1 deleted the local database on sign-out.) The Android app opts out
   of Android backup, so nothing it stores is copied to a cloud or adb backup.
 - The signed-in session, the opened account keys included, is kept in the Android Keystore, the
   Linux desktop's keyring (Secret Service), or in the browser sealed under a WebCrypto key the
