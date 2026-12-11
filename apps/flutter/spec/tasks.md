@@ -141,7 +141,9 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   launch's leftovers are cancelled. Elsewhere, and for whatever the OS did not deliver, the app
   announces a due reminder while it runs (a notification where possible, and a banner with Open).
   Over 15 minutes late it is only marked fired. A task notification has Complete and Snooze 1
-  hour; tapping it opens the task.
+  hour; tapping it opens the task. A tap, Complete or Snooze on a notification that starts the
+  app (it was closed) does the same once the app is up. The Android release build keeps the
+  notification icon (`res/raw/keep.xml`): without it no notification would show.
 - **RM-4** Settings → Notifications → Reminders switches all notifying off and on (the reminders
   stay).
 - **RM-5** The permissions sheet lists what this device must allow (notifications; on Android 12+

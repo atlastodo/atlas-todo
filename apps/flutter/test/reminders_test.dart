@@ -276,6 +276,34 @@ void main() {
   });
 
   testWidgets(
+    'RM-3: a notification that started the app opens its task once the app is up; Complete from it completes',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await pumpApp(tester, empty: true);
+      final open = store.addTask(title: 'Water plants');
+      final done = store.addTask(title: 'Pay rent');
+      final ro = store.setReminder(open, at: store.now - 1000);
+      final rd = store.setReminder(done, at: store.now - 1000);
+
+      final tapped = RecordingNotifier()..launch = (ro.id, null);
+      final service = ReminderService(store, tapped)..clock = () => store.now;
+      await tester.runAsync(service.start);
+      final opened = <String>[];
+      service.onOpen = (t) => opened.add(t.title);
+      expect(opened, ['Water plants']);
+      service.dispose();
+
+      final completed = RecordingNotifier()
+        ..launch = (rd.id, reminderCompleteAction);
+      final again = ReminderService(store, completed)..clock = () => store.now;
+      await tester.runAsync(again.start);
+      expect(store.task(done.id)!.isCompleted, isTrue);
+      again.dispose();
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
     'the service books, announces, stamps and handles Snooze; quick add adds a morning reminder',
     (tester) async {
       SharedPreferences.setMockInitialValues({});

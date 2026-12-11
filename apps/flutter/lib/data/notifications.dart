@@ -28,6 +28,9 @@ abstract class Notifier {
   /// Whether bookings fire with the app closed here.
   bool get schedules;
   Future<void> init(NotificationResponseHandler onResponse);
+
+  /// RM-3: the notification (its id and action) whose tap started the app, if one did.
+  Future<(String, String?)?> launchedBy();
   Future<void> schedule(ScheduledReminder s, {required bool withActions});
   Future<void> show(
     String id,
@@ -114,6 +117,21 @@ class LocalNotifier implements Notifier {
           false;
     } on Object {
       _ready = false;
+    }
+  }
+
+  @override
+  Future<(String, String?)?> launchedBy() async {
+    if (!_ready) return null;
+    try {
+      final d = await _plugin.getNotificationAppLaunchDetails();
+      final r = d?.notificationResponse;
+      if (d?.didNotificationLaunchApp != true || r?.payload == null) {
+        return null;
+      }
+      return (r!.payload!, r.actionId);
+    } on Object {
+      return null;
     }
   }
 
@@ -317,6 +335,9 @@ class ReminderService {
     if (_started) return;
     _started = true;
     await notifier.init(_onResponse);
+    // RM-3: a tap that started the app (its action too) counts as one while it ran.
+    final launch = await notifier.launchedBy();
+    if (launch != null) _onResponse(launch.$1, launch.$2);
     for (final id in await notifier.booked()) {
       _scheduled.putIfAbsent(id, () => null);
     }
@@ -416,8 +437,20 @@ class ReminderService {
   /// Called for each reminder announced in-app (the shell shows a banner too).
   void Function(Task t)? onAnnounce;
 
-  /// Called when a notification is tapped, to open its task.
-  void Function(Task t)? onOpen;
+  /// Called when a notification is tapped, to open its task. A tap before it is set (the one that
+  /// started the app) waits for it.
+  void Function(Task t)? get onOpen => _onOpen;
+  set onOpen(void Function(Task t)? f) {
+    _onOpen = f;
+    final t = _pendingOpen;
+    if (f != null && t != null) {
+      _pendingOpen = null;
+      f(t);
+    }
+  }
+
+  void Function(Task t)? _onOpen;
+  Task? _pendingOpen;
 
   void _onResponse(String id, String? action) {
     if (id.startsWith('habit:')) return;
@@ -436,7 +469,10 @@ class ReminderService {
       case IgnoreAction():
         final r = store.reminders.where((x) => x.id == id).firstOrNull;
         final t = r == null ? null : store.task(r.taskId);
-        if (action == null && t != null) onOpen?.call(t);
+        if (action == null && t != null) {
+          final open = _onOpen;
+          open == null ? _pendingOpen = t : open(t);
+        }
     }
   }
 }
@@ -452,9 +488,14 @@ class RecordingNotifier implements Notifier {
   bool? exact;
   NotificationResponseHandler? respond;
 
+  /// The tap that started the app, as [launchedBy] reports it.
+  (String, String?)? launch;
+
   @override
   Future<void> init(NotificationResponseHandler onResponse) async =>
       respond = onResponse;
+  @override
+  Future<(String, String?)?> launchedBy() async => launch;
   @override
   Future<void> schedule(
     ScheduledReminder s, {
