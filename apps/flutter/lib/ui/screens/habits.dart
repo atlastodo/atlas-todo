@@ -645,42 +645,36 @@ class _HabitCardState extends State<_HabitCard> {
     final streak = currentStreak(h, states, dateKeyToMs(today), wso);
     final period = currentPeriod(h, states, dateKeyToMs(shown), wso);
 
-    final check = Semantics(
-      container: true,
+    // N-22: a button that says whether the day is done.
+    final check = TapTarget(
       label: yesterday
           ? tr('Mark {{name}} done yesterday', {'name': h.name})
           : tr('Mark {{name}} done today', {'name': h.name}),
-      button: true,
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: () => cycleWithUndo(context, h, shown),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: shownState == CheckinState.done ? color : null,
-              border: Border.all(
-                color: shownState == null
-                    ? color.withValues(alpha: 0.55)
-                    : color,
-                width: 2,
-              ),
-            ),
-            child: switch (shownState) {
-              CheckinState.done => const Icon(
-                Icons.check,
-                color: Colors.white,
-                size: 22,
-              ),
-              CheckinState.skip => Icon(Icons.redo, color: color, size: 18),
-              null => null,
-            },
+      checked: shownState == CheckinState.done,
+      onTap: () => cycleWithUndo(context, h, shown),
+      builder: (_, focused) => AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: shownState == CheckinState.done ? color : null,
+          border: Border.all(
+            color: shownState == null && !focused
+                ? color.withValues(alpha: 0.55)
+                : color,
+            width: focused ? 3.5 : 2,
           ),
         ),
+        child: switch (shownState) {
+          CheckinState.done => const Icon(
+            Icons.check,
+            color: Colors.white,
+            size: 22,
+          ),
+          CheckinState.skip => Icon(Icons.redo, color: color, size: 18),
+          null => null,
+        },
       ),
     );
 
@@ -845,11 +839,11 @@ class _HabitCardState extends State<_HabitCard> {
             ),
           );
 
-    final strip = _WeekStrip(
-      habit: h,
-      states: states,
-      shown: shown,
-      today: today,
+    // N-15: seven fixed circles; where they do not fit (large text, a narrow card) they shrink.
+    final strip = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: _WeekStrip(habit: h, states: states, shown: shown, today: today),
     );
 
     return Padding(
@@ -878,7 +872,7 @@ class _HabitCardState extends State<_HabitCard> {
                           const SizedBox(width: 14),
                           Expanded(child: title),
                           ?stepsToggle,
-                          strip,
+                          Flexible(child: strip),
                           menu,
                         ],
                       ),

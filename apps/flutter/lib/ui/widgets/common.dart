@@ -95,6 +95,51 @@ class IconBtn extends StatelessWidget {
   }
 }
 
+/// N-22: any tappable area as a button: Tab reaches it, Enter or Space presses it, and assistive
+/// technology hears a button, named by [label] (else by the text inside it) and, where given,
+/// [selected] or [checked]. [builder] gets whether it is hovered and whether it shows the keyboard
+/// focus; draw both alike. [tooltip], if any, shows on hover.
+class TapTarget extends StatelessWidget {
+  const TapTarget({
+    super.key,
+    required this.onTap,
+    required this.builder,
+    this.label,
+    this.tooltip,
+    this.selected,
+    this.checked,
+  });
+  final VoidCallback? onTap;
+  final Widget Function(bool hovered, bool focused) builder;
+  final String? label;
+  final String? tooltip;
+  final bool? selected;
+  final bool? checked;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onTap != null;
+    final Widget area = Hover(
+      cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      builder: (_, hovered) => _Focusable(
+        onTap: onTap,
+        builder: (focused) => builder(hovered && on, focused),
+      ),
+    );
+    final named = label ?? tooltip;
+    final Widget button = Semantics(
+      button: true,
+      enabled: on,
+      selected: selected,
+      checked: checked,
+      label: named,
+      onTap: onTap,
+      child: named == null ? area : ExcludeSemantics(child: area),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+  }
+}
+
 /// N-22: Tab reaches the button and Enter or Space presses it; [builder] gets whether it shows
 /// the keyboard focus. Not focusable while [onTap] is null.
 class _Focusable extends StatefulWidget {
@@ -613,30 +658,31 @@ class DashedAddButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Hover(
-      cursor: SystemMouseCursors.click,
-      builder: (_, h) => GestureDetector(
-        onTap: onTap,
-        child: CustomPaint(
-          painter: _DashedBorder(h ? c.accent : c.border),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18, color: c.accentText),
-                const SizedBox(width: 8),
-                Text(
+    return TapTarget(
+      onTap: onTap,
+      builder: (h, f) => CustomPaint(
+        painter: _DashedBorder(h || f ? c.accent : c.border),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: c.accentText),
+              const SizedBox(width: 8),
+              // N-15: a long label wraps rather than overflowing.
+              Flexible(
+                child: Text(
                   label,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: c.accentText,
                     fontWeight: FontWeight.w500,
                     fontSize: 15,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

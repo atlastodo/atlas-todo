@@ -501,23 +501,31 @@ class _CompletedScreenState extends State<CompletedScreen> {
                     onChanged: (v) => setState(() => _query = v),
                   ),
                 ),
-                DropdownButton<String?>(
-                  value: _project,
-                  hint: Text(tr('All projects')),
-                  underline: SizedBox(),
-                  borderRadius: BorderRadius.circular(10),
-                  items: [
-                    DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text(tr('All projects')),
-                    ),
-                    for (final p in projects)
+                // N-15: as wide as the search field, a long name cut short.
+                SizedBox(
+                  width: 260,
+                  child: DropdownButton<String?>(
+                    value: _project,
+                    isExpanded: true,
+                    hint: Text(tr('All projects')),
+                    underline: SizedBox(),
+                    borderRadius: BorderRadius.circular(10),
+                    items: [
                       DropdownMenuItem<String?>(
-                        value: p.id,
-                        child: Text(p.name),
+                        value: null,
+                        child: Text(
+                          tr('All projects'),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                  ],
-                  onChanged: (v) => setState(() => _project = v),
+                      for (final p in projects)
+                        DropdownMenuItem<String?>(
+                          value: p.id,
+                          child: Text(p.name, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _project = v),
+                  ),
                 ),
               ],
             ),

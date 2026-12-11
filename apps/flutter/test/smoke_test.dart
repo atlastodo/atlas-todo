@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:atlas/core/quick_add.dart';
+import 'package:atlas/core/strings.dart';
 import 'package:atlas/core/swipe.dart';
 import 'package:atlas/data/seed.dart';
 import 'package:atlas/data/store.dart';
@@ -42,7 +43,7 @@ void main() {
 
   Future<void> goTo(WidgetTester tester, String label, bool phone) async {
     if (phone) {
-      await tester.tap(find.text('Menu'));
+      await tester.tap(find.text(tr('Menu')));
       await settle(tester);
       final sheet = find.byKey(const ValueKey('menu-sheet'));
       final matches = find.descendant(of: sheet, matching: find.text(label));
@@ -129,6 +130,42 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Subtasks'), findsOneWidget);
+    });
+  }
+
+  // N-15: nothing overflows in the longer languages or with larger text (the system's font size).
+  for (final (name, size, lang, scale) in [
+    ('phone, text at 130%', const Size(400, 860), 'en', 1.3),
+    ('phone, text at 200%', const Size(400, 860), 'en', 2.0),
+    ('desktop, text at 200%', const Size(1440, 1000), 'en', 2.0),
+    for (final l in ['fr', 'de', 'es', 'pl'])
+      ('phone, $l', const Size(400, 860), l, 1.0),
+  ]) {
+    final phone = size.width < 900;
+    testWidgets('N-15: every screen fits ($name)', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      Future<String> read(String path) => File(path).readAsString();
+      await tester.runAsync(() => Strings.load(lang, read));
+      addTearDown(() => tester.runAsync(() => Strings.load('en', read)));
+      await pumpApp(tester, size);
+      for (final d in [
+        'Upcoming',
+        'Inbox',
+        'All tasks',
+        'Projects',
+        'Calendar',
+        'Filters',
+        'Habits',
+        'Stats',
+        'Completed',
+        'Recently deleted',
+        'Settings',
+      ]) {
+        await goTo(tester, tr(d), phone);
+      }
+      await goTo(tester, tr('Today'), phone);
+      await tester.pump(const Duration(seconds: 15));
     });
   }
 

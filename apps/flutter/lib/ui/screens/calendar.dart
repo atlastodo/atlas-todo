@@ -95,7 +95,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
           ].join(' · ')
         : '${_months[p.month]} ${p.year}';
 
-    final toolbar = Row(
+    final modes = Segmented<bool>(
+      value: _week,
+      options: [(false, tr('Month')), (true, tr('Week'))],
+      onChanged: (v) => setState(() => _week = v),
+    );
+    final steps = Row(
       children: [
         IconBtn(
           icon: Icons.chevron_left,
@@ -123,14 +128,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
           }),
           child: Text(tr('Today')),
         ),
-        const SizedBox(width: 6),
-        Segmented<bool>(
-          value: _week,
-          options: [(false, tr('Month')), (true, tr('Week'))],
-          onChanged: (v) => setState(() => _week = v),
-        ),
+        if (!narrow) ...[const SizedBox(width: 6), modes],
       ],
     );
+    // N-15: on a phone Month/Week get a row of their own, so longer words and larger text fit.
+    final toolbar = narrow
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              steps,
+              const SizedBox(height: 6),
+              Align(alignment: Alignment.centerRight, child: modes),
+            ],
+          )
+        : steps;
 
     final banner = _moving == null
         ? null
