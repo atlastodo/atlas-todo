@@ -1,6 +1,6 @@
 # Navigation
 
-Source: `app/(drawer)/_layout.tsx`, `ui/AppDrawerContent.tsx`, `ui/MobileBottomNav.tsx`, `ui/FloatingAddButton.tsx`,
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `app/(drawer)/_layout.tsx`, `ui/AppDrawerContent.tsx`, `ui/MobileBottomNav.tsx`, `ui/FloatingAddButton.tsx`,
 `ui/CommandPalette.tsx`, `ui/ShortcutsHelp.tsx`, `nav/navModel.ts`; core `hotkeys.ts`.
 Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 

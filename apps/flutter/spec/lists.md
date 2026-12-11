@@ -1,6 +1,6 @@
 # Lists
 
-Source: `screens/TodayScreen.tsx`, `UpcomingScreen.tsx`, `InboxScreen.tsx`, `AllTasksScreen.tsx`,
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/TodayScreen.tsx`, `UpcomingScreen.tsx`, `InboxScreen.tsx`, `AllTasksScreen.tsx`,
 `CompletedScreen.tsx`, `TrashScreen.tsx`, `ui/GroupedTaskList.tsx`, `ui/ListPrefMenu.tsx`, `ui/PlanDaySheet.tsx`,
 `ui/SelectionToolbar.tsx`; core `smartLists.ts`, `planDay.ts`, `grouping.ts`, `trash.ts`.
 
@@ -73,7 +73,7 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 
 ## Checklist
 
-- ✅ L-1…7, L-G-1…3 (L-G-3: `batch1_lists_test`) (Recently deleted is L-6, `trash_test`)
+- ✅ L-1…3, L-5, L-6, L-G-3 (L-G-3: `batch1_lists_test`; L-2: `smart_lists_test`) · 🟡 L-4, L-7, L-G-1, L-G-2 (built; no test yet) (Recently deleted is L-6, `trash_test`)
 - ✅ L-PD-1…4 (core: `plan_day_test`; UI: `smoke_test` "plan day")
 - ✅ L-S-1…4 (UI: `smoke_test` "select mode"; Ctrl+A selects all, Esc clears; paint: `drag_test`)
 - ✅ L-T-1 (`batch1_lists_test`)

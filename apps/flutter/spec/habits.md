@@ -1,6 +1,6 @@
 # Habits
 
-Source: `screens/HabitsScreen.tsx`, `HabitDetailScreen.tsx`, `ui/HabitWeekStrip.tsx`, `ui/AddHabitSheet.tsx`,
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/HabitsScreen.tsx`, `HabitDetailScreen.tsx`, `ui/HabitWeekStrip.tsx`, `ui/AddHabitSheet.tsx`,
 `ui/HabitGoalEditor.tsx`, `ui/HabitMonthCalendar.tsx`, `hooks/useHabitCheckins.ts`, screenshot `docs/screenshots/habits.png`;
 core `habits.ts`. Flutter: `lib/core/habits.dart` (tests `test/habits_test.dart`), `lib/ui/screens/habits.dart`.
 

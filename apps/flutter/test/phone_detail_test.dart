@@ -8,7 +8,7 @@ import 'support/app.dart';
 
 void main() {
   testWidgets(
-    'a phone opens the detail as a sheet; ⋯ shows an action sheet; a pull down closes it',
+    'T-D-1: a phone opens the detail as a sheet; ⋯ shows an action sheet; a pull down closes it',
     (tester) async {
       final store = await pumpApp(tester, size: phone);
       final t = store.today.firstWhere((t) => t.parentId == null);

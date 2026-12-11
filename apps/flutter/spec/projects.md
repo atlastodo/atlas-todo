@@ -1,6 +1,6 @@
 # Projects
 
-Source: `screens/ProjectScreen.tsx`, `ProjectsScreen.tsx`, `BoardScreen.tsx`, `ArchiveScreen.tsx`, `ui/ProjectTaskList.tsx`,
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/ProjectScreen.tsx`, `ProjectsScreen.tsx`, `BoardScreen.tsx`, `ArchiveScreen.tsx`, `ui/ProjectTaskList.tsx`,
 `ui/BoardCard.tsx`, `ui/CreateProjectSheet.tsx`, `nav/projectMenus.ts`; core `sectionOps.ts`, `boardMove.ts`, `duplicateProject.ts`.
 
 - **P-1** A project has a name, colour, favourite flag and a view: **List** or **Board** (toggle in the header).
@@ -34,7 +34,7 @@ Source: `screens/ProjectScreen.tsx`, `ProjectsScreen.tsx`, `BoardScreen.tsx`, `A
   its page). The name syncs as `icon`; unset or unknown names show the default (`#` for projects and
   habits, a folder for routines, the filter funnel for filters). Tests: `icons_test`.
 
-Checklist: ✅ IC-1 · ✅ P-H-1 (`projects_test`) · ✅ P-1…P-7, T-DD-1…3 (drag and drop: `drag_test`; core: `duplicate.dart`, tests `duplicate_test` ported from duplicateProject.test.ts,
+Checklist: ✅ IC-1 · ✅ P-H-1 (`projects_test`) · ✅ P-1…3, P-5, P-7, T-DD-1…3 · 🟡 P-4, P-6 (built; no test yet) (drag and drop: `drag_test`; core: `duplicate.dart`, tests `duplicate_test` ported from duplicateProject.test.ts,
 duplicateSection.test.ts and sectionOps.test.ts; UI: `projects_test`). Sections move up/down from their menu
 rather than by drag.
 

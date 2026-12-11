@@ -1,6 +1,6 @@
 # Time
 
-Source: `packages/todo-core/src/zonedTime.ts`, `format.ts`. Flutter: `lib/core/zoned_time.dart`, `lib/core/format.dart`.
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `packages/todo-core/src/zonedTime.ts`, `format.ts`. Flutter: `lib/core/zoned_time.dart`, `lib/core/format.dart`.
 
 - **TM-1** Every day boundary is computed in a zone (`TimeZoneRules`); the app uses the device zone, tests use IANA zones.
 - **TM-2** A due date at 23:59 local is an *all-day* due date. "Today", "Tomorrow" and the other quick targets all write 23:59.

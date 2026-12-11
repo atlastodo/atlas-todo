@@ -1,6 +1,6 @@
 # Filters
 
-Source: `screens/FiltersScreen.tsx`, `FilterScreen.tsx`, `ui/FilterHelp.tsx`; core `filterQuery.ts`.
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/FiltersScreen.tsx`, `FilterScreen.tsx`, `ui/FilterHelp.tsx`; core `filterQuery.ts`.
 Flutter: `lib/core/filter_query.dart` (vectors), `lib/ui/screens/filters.dart`.
 
 - **F-1** A query language: `p1`, `@label`, `#project`, `due:today|tomorrow|week|overdue|none`, `due before:…`,

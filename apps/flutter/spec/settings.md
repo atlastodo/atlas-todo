@@ -1,6 +1,6 @@
 # Settings
 
-Source: `screens/SettingsScreen.tsx`, `screens/settings/*`, `nav/settingsNav.ts`, `hooks/usePreferences.ts`.
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/SettingsScreen.tsx`, `screens/settings/*`, `nav/settingsNav.ts`, `hooks/usePreferences.ts`.
 Flutter: `lib/ui/screens/more.dart` (SettingsScreen), `lib/data/store.dart` (Preferences).
 
 One section at a time on wide screens (a section list on the left), a list on phones. Sections in scope:

@@ -29,7 +29,7 @@ void main() {
     expect(inboxTasks(tasks).map((t) => t.id), ['in']);
   });
 
-  test('today covers overdue and due today, partitioned', () {
+  test('L-2: today covers overdue and due today, partitioned', () {
     final tasks = [
       task('late', dueAt: day(1)),
       task('now', dueAt: day(2, 20)),

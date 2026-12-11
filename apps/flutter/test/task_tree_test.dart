@@ -62,7 +62,7 @@ void main() {
     });
   });
 
-  group('tied ranks', () {
+  group('tied ranks (T-ST-3)', () {
     List<Item> tied() => [
       (id: 'A', sortOrder: 0),
       (id: 'B', sortOrder: 0),
@@ -123,7 +123,7 @@ void main() {
       ]);
     });
     test(
-      'an orphan renders as a root',
+      'T-ST-4: an orphan renders as a root',
       () => expect(
         buildTaskTree([task('x', parentId: 'gone')]).single.task.id,
         'x',
@@ -219,7 +219,7 @@ void main() {
         isNull,
       ),
     );
-    test('outdents to the grandparent, after the former parent', () {
+    test('T-ST-2: outdents to the grandparent, after the former parent', () {
       final r = outdentTarget([
         task('a', sortOrder: 10),
         task('a1', parentId: 'a', sortOrder: 10),

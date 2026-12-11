@@ -1,6 +1,6 @@
 # Calendar
 
-Source: `screens/CalendarScreen.tsx`, screenshot `docs/screenshots/calendar.png`; core `calendar.ts`.
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/CalendarScreen.tsx`, screenshot `docs/screenshots/calendar.png`; core `calendar.ts`.
 Flutter: `lib/core/calendar.dart` (tests `test/calendar_test.dart`), `lib/ui/screens/calendar.dart`.
 
 - **C-1** Header: ‹ › arrows and the month name ("October 2026"), a **Month | Week** segmented control.
@@ -17,5 +17,5 @@ Flutter: `lib/core/calendar.dart` (tests `test/calendar_test.dart`), `lib/ui/scr
 - **C-9** A horizontal swipe on the grid steps to the previous / next month or week, sliding that way.
 - **C-7** Phones: the grid shrinks to dots per day and the agenda carries the detail.
 
-Checklist: ✅ C-1…9 (C-8/9: test/batch1_lists_test.dart) (tests: test/calendar_screen_test.dart, ported from CalendarScreen.test.tsx; move mode by
+Checklist: ✅ C-1, C-2, C-4, C-7, C-9 (C-9: test/batch1_lists_test.dart) · 🟡 C-3, C-5, C-6, C-8 (built; no test yet) (tests: test/calendar_screen_test.dart, ported from CalendarScreen.test.tsx; move mode by
 long-press everywhere, mouse drag on wide screens)

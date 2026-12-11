@@ -1,6 +1,6 @@
 # Stats
 
-Source: `screens/StatsScreen.tsx`, `ui/BarChart.tsx`, `ui/BreakdownRow.tsx`, screenshot `docs/screenshots/stats.png`;
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/StatsScreen.tsx`, `ui/BarChart.tsx`, `ui/BreakdownRow.tsx`, screenshot `docs/screenshots/stats.png`;
 core `stats.ts`. Flutter: `lib/core/stats.dart` (tests `test/stats_test.dart`), `lib/ui/screens/stats.dart`.
 
 - **S-1** Range chips: **7 days | 30 days | 90 days** (default 30).

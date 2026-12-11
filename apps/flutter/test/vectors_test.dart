@@ -36,7 +36,7 @@ void main() {
     }
   });
 
-  group('quick add', () {
+  group('quick add (QA-1)', () {
     final lexicons = QuickAddLexicons.fromJson(
       File('assets/quick_add_lexicons.json').readAsStringSync(),
     );

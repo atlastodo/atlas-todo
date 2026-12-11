@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const origin = Offset(100, 100);
 
-  group('classifySwipe', () {
+  group('classifySwipe (T-SW-1)', () {
     test(
       'a long rightward drag is right',
       () => expect(
@@ -69,7 +69,7 @@ void main() {
     expect(clampOffset(-200, 96), -96);
   });
 
-  group('resolveTaskSwipe', () {
+  group('resolveTaskSwipe (T-SW-4)', () {
     test('indents a top-level row and outdents a subtask', () {
       expect(
         resolveTaskSwipe(TaskSwipeAction.indent, const TaskSwipeRow()),

@@ -56,7 +56,7 @@ void main() {
     });
   });
 
-  group('isScheduledOn', () {
+  group('isScheduledOn (H-E-1)', () {
     test('honours the weekday selection for a daily habit', () {
       final mwf = makeHabit(days: [1, 3, 5]);
       expect(isScheduledOn(mwf, '2026-07-06'), isTrue);
@@ -78,7 +78,7 @@ void main() {
     });
   });
 
-  group('periodsBetween', () {
+  group('periodsBetween (H-E-1, H-E-2)', () {
     test('a daily habit gets one period per day, off-days holding nothing', () {
       final p = periodsBetween(
         makeHabit(days: [1, 3, 5]),
@@ -141,7 +141,7 @@ void main() {
     });
   });
 
-  group('schedule history', () {
+  group('schedule history (H-E-4)', () {
     final created = DateTime(2026, 6, 1, 12).millisecondsSinceEpoch;
     Habit adapalene(bool history) => makeHabit(
       createdAt: created,
@@ -317,7 +317,7 @@ void main() {
     });
   });
 
-  group('the skip rule', () {
+  group('the skip rule (H-E-2)', () {
     List<PeriodResult> evaluate(
       Habit h,
       CheckinStates st,
@@ -378,7 +378,7 @@ void main() {
     });
   });
 
-  group('currentStreak', () {
+  group('currentStreak (H-E-3)', () {
     test(
       'daily: counts consecutive days',
       () => expect(
@@ -652,7 +652,7 @@ void main() {
     });
   });
 
-  group('strength', () {
+  group('strength (H-E-5)', () {
     test('rises with check-ins and never resets on a miss', () {
       final h = makeHabit(createdAt: at(2026, 6, 1));
       final keys = [for (var i = 0; i < 20; i++) shiftDateKey('2026-06-01', i)];

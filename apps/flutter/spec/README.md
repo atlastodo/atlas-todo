@@ -45,6 +45,7 @@ order; items move into the area specs as they land.
 
 ## Running
 
-    devenv shell -- run              # the app in Chromium; saving a .dart file hot-reloads
-    devenv shell -- flutter test     # ported tests + vectors + the screen smoke test
-    devenv up                        # a local sync server on :8787 (the server tests use it when up)
+    devenv shell -- flutter:web      # the app on :8082 against ATLAS_SERVER (default :8080)
+    devenv shell -- flutter:test     # ported tests + vectors + the screen smoke test
+    # A local sync server is core's (`devenv up` + `dev` there, :8080). The tests that sync
+    # against one use ATLAS_TEST_SERVER (default http://127.0.0.1:8787) and skip when none answers.

@@ -1,6 +1,6 @@
 # Quick add
 
-Source: `packages/todo-core/src/quickAddParse.ts`, `quickAddLexicons*.ts`, `apps/mobile/src/ui/QuickAdd.tsx`,
+Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `packages/todo-core/src/quickAddParse.ts`, `quickAddLexicons*.ts`, `apps/mobile/src/ui/QuickAdd.tsx`,
 `ui/TaskComposeBar.tsx`, `ui/FloatingAddButton.tsx`. Flutter: `lib/core/quick_add.dart`, `lib/ui/widgets/quick_add_field.dart`.
 
 - **QA-1** Natural-language parsing of dates and times, `every …` recurrence, `p1`–`p4`, `@label` and `#project`,
@@ -16,7 +16,7 @@ Source: `packages/todo-core/src/quickAddParse.ts`, `quickAddLexicons*.ts`, `apps
   backdrop, pulling the handle down or Esc with a draft asks "Discard task?" (Cancel keeps it); an
   empty sheet just closes (`phone_compose_test`).
 
-Checklist: ✅ QA-1…7
+Checklist: ✅ QA-1 (`vectors_test`), QA-7 · 🟡 QA-2…6 (built; no test yet)
 
 - **QA-8** Typing `#` or `@` and letters opens a suggestion list under the field: matching projects
   (or labels), then "Create project/label “…”" when none matches exactly. ↑/↓ move the highlight,
