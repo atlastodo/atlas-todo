@@ -1543,7 +1543,8 @@ class AppStore extends ChangeNotifier {
 
   /// Create from quick-add text; [defaults] fills what the text does not say.
   /// [draft] holds what the compose bar picked (QA-9); it overrides what the text says. With
-  /// [ignoreDates] the text's date phrase stays in the title (QA-10).
+  /// [ignoreDates], [ignorePriority] and [ignoreRecurrence] the text's date, priority word or
+  /// repeat phrase stays in the title (QA-10).
   Task? addFromQuickAdd(
     String text, {
     String? projectId,
@@ -1551,9 +1552,16 @@ class AppStore extends ChangeNotifier {
     String? parentId,
     int? defaultDue,
     bool ignoreDates = false,
+    bool ignorePriority = false,
+    bool ignoreRecurrence = false,
     ComposeDraft? draft,
   }) {
-    final r = parse(text, ignoreDates: ignoreDates || (draft?.dueSet ?? false));
+    final r = parse(
+      text,
+      ignoreDates: ignoreDates || (draft?.dueSet ?? false),
+      ignorePriority: ignorePriority,
+      ignoreRecurrence: ignoreRecurrence,
+    );
     if (r.title.isEmpty) return null;
     final labelIds = <String>[];
     for (final name in r.labels) {
@@ -1618,20 +1626,25 @@ class AppStore extends ChangeNotifier {
     isKnownLabel: (_) => true,
   );
 
-  QuickAddResult parse(String text, {bool ignoreDates = false}) {
+  QuickAddResult parse(
+    String text, {
+    bool ignoreDates = false,
+    bool ignorePriority = false,
+    bool ignoreRecurrence = false,
+  }) {
     final c = quickAddContext;
     return parseQuickAdd(
       text,
       now,
       lexicons,
-      ignoreDates
-          ? QuickAddContext(
-              language: c.language,
-              disableDates: true,
-              projectIdByName: c.projectIdByName,
-              isKnownLabel: c.isKnownLabel,
-            )
-          : c,
+      QuickAddContext(
+        language: c.language,
+        disableDates: c.disableDates || ignoreDates,
+        disablePriority: ignorePriority,
+        disableRecurrence: ignoreRecurrence,
+        projectIdByName: c.projectIdByName,
+        isKnownLabel: c.isKnownLabel,
+      ),
     );
   }
 

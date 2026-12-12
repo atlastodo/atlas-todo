@@ -85,6 +85,76 @@ void main() {
   );
 
   testWidgets(
+    'QA-10: the first Backspace after p1 or a repeat keeps the words; a phone keyboard\'s too; the next one deletes',
+    (tester) async {
+      final store = await open(tester);
+      String text() => tester.widget<TextField>(field()).controller!.text;
+      Future<void> add() async {
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+      }
+
+      // A hardware Backspace right after p1.
+      await tester.enterText(field(), 'Pack the p1');
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await settle(tester);
+      expect(text(), 'Pack the p1');
+      expect(find.text('P1'), findsNothing, reason: 'no priority chip');
+      await add();
+      expect(
+        [store.tasks.last.title, store.tasks.last.priority],
+        ['Pack the p1', 4],
+      );
+
+      // A phone keyboard: its Backspace arrives as the edit itself, here inside the text.
+      Future<void> phoneBackspace(String before, int caret) async {
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: before.substring(0, caret - 1) + before.substring(caret),
+            selection: TextSelection.collapsed(offset: caret - 1),
+          ),
+        );
+        await settle(tester);
+      }
+
+      const tomorrow = 'Bake tomorrow bread';
+      await tester.enterText(field(), tomorrow);
+      await settle(tester);
+      await phoneBackspace(tomorrow, 'Bake tomorrow'.length);
+      expect(text(), tomorrow, reason: 'the character came back');
+      expect(
+        tester.widget<TextField>(field()).controller!.selection.baseOffset,
+        'Bake tomorrow'.length,
+      );
+      await add();
+      expect(
+        [store.tasks.last.title, store.tasks.last.dueAt],
+        [tomorrow, null],
+      );
+
+      const daily = 'Stretch every day';
+      await tester.enterText(field(), daily);
+      await settle(tester);
+      await phoneBackspace(daily, daily.length);
+      expect(text(), daily);
+      await add();
+      expect(
+        [store.tasks.last.title, store.tasks.last.recurrence],
+        [daily, null],
+      );
+
+      // Unlinked, the next Backspace deletes as usual.
+      await tester.enterText(field(), daily);
+      await settle(tester);
+      await phoneBackspace(daily, daily.length);
+      await phoneBackspace(daily, daily.length);
+      expect(text(), 'Stretch every da');
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
     'QA-9, SE-1b: the compose bar sets priority, repeat and notes over the text; a set one is white on the accent',
     (tester) async {
       final store = await open(tester);

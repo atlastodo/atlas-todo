@@ -129,8 +129,20 @@ class _QuickAddFieldState extends State<QuickAddField> {
   late final _focus = FocusNode(onKeyEvent: _onKey);
   QuickAddResult? _parsed;
 
-  /// QA-10: the date phrase the user unlinked; forgotten once it leaves the text.
-  String? _ignoredDate;
+  /// QA-10: the date, priority and repeat phrases the user unlinked; each is forgotten once it
+  /// leaves the text.
+  final _ignored = <_Unlink, String>{};
+
+  /// The text and parse the field last saw, to tell a one-character Backspace (QA-10).
+  String _lastText = '';
+  QuickAddResult? _lastParsed;
+  bool _restoring = false;
+
+  Span? _spanOf(QuickAddResult? r, _Unlink k) => switch (k) {
+    _Unlink.date => r?.dateMatch,
+    _Unlink.priority => r?.priorityMatch,
+    _Unlink.repeat => r?.recurrenceMatch,
+  };
 
   /// QA-9: what the compose bar picked.
   final _draft = ComposeDraft();
@@ -268,27 +280,43 @@ class _QuickAddFieldState extends State<QuickAddField> {
         return KeyEventResult.handled;
       }
     }
-    // QA-10: Backspace right after the recognised date unlinks it and keeps the words.
+    // QA-10: Backspace right after a recognised date, priority or repeat unlinks it and keeps
+    // the words. (A phone's keyboard sends it as an edit instead: [_reparse] catches that.)
     if (k == LogicalKeyboardKey.backspace) {
-      final m = _parsed?.dateMatch;
       final sel = _ctrl.selection;
-      if (m != null &&
-          sel.isValid &&
-          sel.isCollapsed &&
-          sel.baseOffset == m.end) {
-        _unlinkDate();
-        return KeyEventResult.handled;
+      if (sel.isValid && sel.isCollapsed) {
+        for (final u in _Unlink.values) {
+          if (_spanOf(_parsed, u)?.end == sel.baseOffset) {
+            _unlink(u);
+            return KeyEventResult.handled;
+          }
+        }
       }
     }
     return KeyEventResult.ignored;
   }
 
-  void _unlinkDate() {
-    final m = _parsed?.dateMatch;
+  void _unlink(_Unlink u) {
+    final m = _spanOf(_parsed, u);
     if (m == null) return;
-    _ignoredDate = m.text;
+    _ignored[u] = m.text;
     _reparse();
     setState(() {});
+  }
+
+  /// QA-10: [next] is [prev] with the one character before a recognised phrase's end deleted,
+  /// the caret where it was: the phrase that ended there, or null.
+  _Unlink? _backspacedInto(TextEditingValue next, String prev) {
+    if (next.text.length != prev.length - 1) return null;
+    final sel = next.selection;
+    if (!sel.isValid || !sel.isCollapsed) return null;
+    final i = sel.baseOffset;
+    if (i < 0 || i >= prev.length) return null;
+    if (next.text != prev.substring(0, i) + prev.substring(i + 1)) return null;
+    for (final u in _Unlink.values) {
+      if (_spanOf(_lastParsed, u)?.end == i + 1) return u;
+    }
+    return null;
   }
 
   @override
@@ -331,12 +359,33 @@ class _QuickAddFieldState extends State<QuickAddField> {
       widget.onDraftChanged?.call(draft);
       if (mounted) setState(() {}); // QA-12's send button
     }
-    if (_ignoredDate != null && !_containsPhrase(text, _ignoredDate!)) {
-      _ignoredDate = null;
+    if (_restoring) return;
+    // QA-10: a phone keyboard's Backspace into a recognised phrase unlinks it instead: the
+    // character comes back and the phrase stays as words.
+    final hit = _backspacedInto(_ctrl.value, _lastText);
+    if (hit != null) {
+      final m = _spanOf(_lastParsed, hit)!;
+      _ignored[hit] = m.text;
+      _restoring = true;
+      _ctrl.value = TextEditingValue(
+        text: _lastText,
+        selection: TextSelection.collapsed(offset: m.end),
+      );
+      _restoring = false;
+      _reparse();
+      return;
     }
+    _ignored.removeWhere((_, phrase) => !_containsPhrase(text, phrase));
     final r = text.trim().isEmpty
         ? null
-        : store.parse(text, ignoreDates: _ignoredDate != null || _draft.dueSet);
+        : store.parse(
+            text,
+            ignoreDates: _ignored.containsKey(_Unlink.date) || _draft.dueSet,
+            ignorePriority: _ignored.containsKey(_Unlink.priority),
+            ignoreRecurrence: _ignored.containsKey(_Unlink.repeat),
+          );
+    _lastText = text;
+    _lastParsed = r;
     _ctrl.spans = r?.spans ?? [];
     if (r?.chips.length != _parsed?.chips.length ||
         r?.title != _parsed?.title) {
@@ -357,7 +406,9 @@ class _QuickAddFieldState extends State<QuickAddField> {
       sectionId: widget.sectionId,
       parentId: widget.parentId,
       defaultDue: widget.defaultDue,
-      ignoreDates: _ignoredDate != null,
+      ignoreDates: _ignored.containsKey(_Unlink.date),
+      ignorePriority: _ignored.containsKey(_Unlink.priority),
+      ignoreRecurrence: _ignored.containsKey(_Unlink.repeat),
       draft: _draft.isEmpty ? null : _draft,
     );
     if (withLabel) _draft.labelIds.remove(label);
@@ -374,7 +425,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
 
   /// Empties the field, its chips and its notes.
   void _clear() {
-    _ignoredDate = null;
+    _ignored.clear();
     setState(() {
       _draft
         ..dueSet = false
@@ -526,7 +577,9 @@ class _QuickAddFieldState extends State<QuickAddField> {
                     for (final ch in chips)
                       _ChipView(
                         ch,
-                        onRemove: ch.kind == ChipKind.due ? _unlinkDate : null,
+                        onRemove: ch.kind == ChipKind.due
+                            ? () => _unlink(_Unlink.date)
+                            : null,
                       ),
                   ],
                 ),
@@ -608,7 +661,9 @@ class _QuickAddFieldState extends State<QuickAddField> {
                   for (final ch in chips)
                     _ChipView(
                       ch,
-                      onRemove: ch.kind == ChipKind.due ? _unlinkDate : null,
+                      onRemove: ch.kind == ChipKind.due
+                          ? () => _unlink(_Unlink.date)
+                          : null,
                     ),
                 ],
               ),
@@ -959,6 +1014,9 @@ class _QuickAddFieldState extends State<QuickAddField> {
 
 /// Whether [phrase] still appears in [value] as whole words (case-insensitive), like the parser
 /// tokenises (QuickAdd.tsx `containsTokenPhrase`).
+/// QA-10: what Backspace can unlink.
+enum _Unlink { date, priority, repeat }
+
 bool _containsPhrase(String value, String phrase) {
   final p = phrase.toLowerCase().trim();
   if (p.isEmpty) return true;

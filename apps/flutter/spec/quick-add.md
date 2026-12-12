@@ -27,9 +27,12 @@ Checklist: ✅ QA-1 (`vectors_test`), QA-7 · ✅ QA-2, QA-4…6 (`quick_add_ui_
   it: Date, Priority, Project (not for subtasks), Labels, Repeat and Notes chips. A picked value shows
   on its chip with ✕ to clear, and overrides what the text says (a picked date also stops the text's
   date being read); labels are added to the text's. Adding resets the bar.
-- **QA-10** Backspace with the caret right after the recognised date phrase (or ✕ on the date chip)
-  unlinks it: the words stay in the title and no date is set. The unlink is forgotten once the phrase
-  leaves the text. Tests `quick_add_compose_test`.
+- **QA-10** The first Backspace with the caret right after a recognised date, priority (`p1`) or repeat
+  phrase unlinks it instead of deleting a character: the words stay in the field and the title, and
+  that date, priority or repeat is not set ("Buy tomorrow's bread"). A second Backspace deletes as
+  usual. A phone's on-screen keyboard counts too (its Backspace arrives as an edit, which is undone).
+  ✕ on the date chip unlinks the date as well. An unlink is forgotten once its phrase leaves the
+  text. Tests `quick_add_compose_test`.
 
 Phones (narrow layout, < 900 px, N-3):
 
