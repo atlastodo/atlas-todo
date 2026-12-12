@@ -33,7 +33,8 @@ missing.
   their menu.
 - Single-key shortcuts (such as `j`, `k`, `a`, `c`, `t`) can't be turned off or remapped, which
   gets in the way of speech input (WCAG 2.1.4).
-- Charts in Stats have no text or table equivalent.
+- Each bar in Stats has a tooltip with its value, which screen readers read, but there is no
+  table view, and a habit's strength curve has no values at all.
 - No one has tested the app end to end with TalkBack, NVDA or Orca yet. Reports from people who
   use them are especially welcome.
 

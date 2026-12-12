@@ -34,7 +34,7 @@ to the full app; see [What is left](#what-is-left).
 | Settings | [settings.md](settings.md) | n/a | n/a | ✅ `settings_screen_test` |
 | Undo / redo history | [history.md](history.md) | ✅ `store.dart` | n/a | ✅ `history_test` |
 | Performance with a lot of data | [performance.md](performance.md) | ✅ `store.dart` | n/a | ✅ `performance_test` |
-| Account and sync | [sync.md](sync.md) | 🟡 `lib/sync/` | ✅ `app_definition_test`, `sync_engine_test`, `sync_server_test`, `sharing_test` (a live server; crypto and wire are core's own tests) | ✅ `account_ui_test` |
+| Account and sync | [sync.md](sync.md) | ✅ `lib/sync/` | ✅ `app_definition_test`, `sync_engine_test`, `sync_server_test`, `sharing_test` (a live server; crypto and wire are core's own tests) | ✅ `account_ui_test` |
 
 Each spec ends with its own checklist (✅ done · 🟡 partial · ⬜ to do · ➖ out of scope).
 
