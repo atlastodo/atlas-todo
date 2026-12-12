@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/strings.dart';
 import '../../sync/account_controller.dart';
 
+import 'package:atlas_client/account.dart' show AccountSession;
 import 'package:atlas_client/api.dart';
 
 import '../theme.dart';
@@ -26,26 +27,32 @@ class _ApiTokensSectionState extends State<ApiTokensSection> {
   List<Map>? _tokens;
   bool _failed = false;
   AccountController? _account;
+  AccountSession? _session;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final a = AccountScope.maybeOf(context);
-    if (a != _account) {
+    final session = a?.session;
+    if (a != _account || session != _session) {
       _account = a;
-      _load();
+      _session = session;
+      _tokens = null;
+      _failed = false;
+      if (session != null) _load();
     }
   }
 
   Future<void> _load() async {
     final a = _account;
-    if (a == null || !a.signedIn) return;
-    setState(() => _failed = false);
+    final session = _session;
+    if (a == null || session == null) return;
+    if (_failed) setState(() => _failed = false);
     try {
       final list = await a.listApiTokens();
-      if (mounted) setState(() => _tokens = list);
+      if (mounted && _session == session) setState(() => _tokens = list);
     } on Object {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && _session == session) setState(() => _failed = true);
     }
   }
 

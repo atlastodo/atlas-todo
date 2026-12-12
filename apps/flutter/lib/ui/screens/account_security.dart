@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/strings.dart';
 
-import 'package:atlas_client/account.dart' show WrongPassword;
+import 'package:atlas_client/account.dart' show AccountSession, WrongPassword;
 
 import '../../sync/account_controller.dart';
 
@@ -137,26 +137,32 @@ class _DevicesSectionState extends State<DevicesSection> {
   List<Map>? _sessions;
   bool _failed = false;
   AccountController? _account;
+  AccountSession? _session;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final a = AccountScope.maybeOf(context);
-    if (a != _account) {
+    final session = a?.session;
+    if (a != _account || session != _session) {
       _account = a;
-      _load();
+      _session = session;
+      _sessions = null;
+      _failed = false;
+      if (session != null) _load();
     }
   }
 
   Future<void> _load() async {
     final a = _account;
-    if (a == null || !a.signedIn) return;
-    setState(() => _failed = false);
+    final session = _session;
+    if (a == null || session == null) return;
+    if (_failed) setState(() => _failed = false);
     try {
       final list = await a.listSessions();
-      if (mounted) setState(() => _sessions = list);
+      if (mounted && _session == session) setState(() => _sessions = list);
     } on Object {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && _session == session) setState(() => _failed = true);
     }
   }
 
@@ -303,32 +309,40 @@ class _PasskeysSectionState extends State<PasskeysSection> {
   List<Map>? _list;
   String? _problem;
   AccountController? _account;
+  AccountSession? _session;
   bool _hasPassword = true;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final a = AccountScope.maybeOf(context);
-    if (a != _account) {
+    final session = a?.session;
+    if (a != _account || session != _session) {
       _account = a;
-      _load();
+      _session = session;
+      _list = null;
+      _problem = null;
+      _hasPassword = true;
+      if (session != null) _load();
     }
   }
 
   Future<void> _load() async {
     final a = _account;
-    if (a == null || !a.signedIn) return;
+    final session = _session;
+    if (a == null || session == null) return;
+    if (_problem != null) setState(() => _problem = null);
     try {
       final list = await a.listPasskeys();
       final hasPassword = await a.hasPassword();
-      if (!mounted) return;
+      if (!mounted || _session != session) return;
       setState(() {
         _list = list;
         _hasPassword = hasPassword;
         _problem = null;
       });
     } on ApiError catch (e) {
-      if (mounted) {
+      if (mounted && _session == session) {
         setState(
           () => _problem = e.code == 'passkeys_disabled'
               ? tr('This server does not offer passkeys.')
@@ -336,7 +350,7 @@ class _PasskeysSectionState extends State<PasskeysSection> {
         );
       }
     } on Object {
-      if (mounted) {
+      if (mounted && _session == session) {
         setState(() => _problem = tr('Could not load your passkeys.'));
       }
     }

@@ -509,4 +509,60 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  testWidgets(
+    'SY-A-10, SY-PK-3, SY-T-1: devices, passkeys and API tokens load after signing in on Settings → Account',
+    (tester) async {
+      await pumpApp(tester);
+      await openAccount(tester);
+      final account = AccountScope.maybeOf(
+        tester.element(find.byType(Sidebar)),
+      )!;
+      final cards = [
+        find.byKey(const ValueKey('devices')),
+        find.byKey(const ValueKey('passkeys')),
+        find.byKey(const ValueKey('api-tokens')),
+      ];
+      for (final card in cards) {
+        expect(card, findsNothing);
+      }
+
+      // Sign in while already on Settings → Account: each section loads on its own.
+      account.session = fakeSession();
+      account.notifyListeners();
+      await settle(tester);
+      for (final card in cards) {
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsNothing,
+        );
+      }
+
+      // Sign out clears them, and signing in again loads them again.
+      account.session = null;
+      account.notifyListeners();
+      await settle(tester);
+      for (final card in cards) {
+        expect(card, findsNothing);
+      }
+
+      account.session = fakeSession();
+      account.notifyListeners();
+      await settle(tester);
+      for (final card in cards) {
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsNothing,
+        );
+      }
+    },
+  );
 }

@@ -136,7 +136,8 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   phrase). Another device migrating first wins.
 - **SY-A-10** Settings → Account → Devices & sessions lists every signed-in device (this one
   marked, first), with Rename, Sign out for each other device, and Sign out other devices
-  (confirmed).
+  (confirmed). It loads as soon as an account signs in while on Settings → Account and clears on
+  sign-out.
 - **SY-A-10b** Each install is one device. A sign-in (password, passkey, sign-up, recovery) sends a
   name for the device and the install's key: a random value made once and kept across sign-outs
   (on the web, per site). Signing in again from the same install replaces its earlier session
@@ -360,7 +361,8 @@ Checklist: ✅ SY-M-1…4, 6 (`sync_engine_test`)
   data).
 - **SY-PK-3** The list shows each passkey's name, when it was added and last used, and whether it is
   synced; Rename; Remove (the password confirms; the account's last way in is refused). A server
-  without passkeys (`WEBAUTHN_RP_ID` unset) says so; a device without them says where they work.
+  without passkeys (`WEBAUTHN_RP_ID` unset) says so; a device without them says where they work. It
+  loads as soon as an account signs in while on Settings → Account and clears on sign-out.
 
 - **SY-PK-4** Create account with a passkey: no password; the passkey's slot holds the root key, the
   recovery phrase is shown as at any sign-up. Such an account signs in with its passkeys (and its
@@ -427,7 +429,8 @@ Checklist: ✅ SY-Q-1…5 (core: `atlas_client`'s `pq_test` against `pq_vectors.
   the X25519 private key, bound to the account, the token id and the slot. The server never sees
   the secret. A server refusing because the account has no recovery phrase says so. Tests
   `api_tokens_test` (create, session, unwrap and revoke against a running server; the token
-  crypto: core's `atlas_client` `api_token_test` against its vectors).
+  crypto: core's `atlas_client` `api_token_test` against its vectors). The list loads as soon as an
+  account signs in while on Settings → Account and clears on sign-out (`account_ui_test`).
 
 ## Sharing (SH)
 
