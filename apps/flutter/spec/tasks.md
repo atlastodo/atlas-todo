@@ -8,7 +8,8 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
 - **T-R-1** A row shows: a round checkbox tinted by priority (red P1, orange P2, blue P3, grey none), the title,
   then a second line with the project › section breadcrumb (in lists spanning projects), labels as pills.
 - **T-R-2** Right-aligned: subtask count `done/total`, a repeat icon for recurring tasks, a flag in the priority
-  colour (P1–P3), the due date (`8 Oct, 20:00`). Overdue dates are red; dates due today are green.
+  colour (P1–P3), the due date (`Today`, `Tomorrow`, a weekday within the week, else
+  `8 Oct, 20:00`). Overdue dates are red; dates due today are green.
 - **T-R-3** Tapping the row opens the task; tapping the checkbox completes it.
 - **T-R-4** Completing shows a toast with **Undo**. A recurring task completes this occurrence and spawns the next;
   the toast says when the next one is due.
@@ -42,8 +43,9 @@ Core rules `swipe.ts` → `lib/core/swipe.dart` (tests `test/swipe_test.dart`).
 ## Context menu
 
 - **T-M-1** Entries, in order: Select · Complete/Reopen · Skip occurrence (recurring only) · Indent · Outdent ·
-  Move to… · Labels… · Priority P1–P4 · Schedule: Today / Tomorrow / This weekend / Next week / No date ·
-  Copy · Duplicate · Delete.
+  Move to… · Move to column… (on a board) · Labels… · Start focus (with the focus timer on) · Priority
+  P1–P4 · Schedule: Today / Tomorrow / This weekend / Next week / Pick a date… / No date · Open ·
+  Rename · Copy · Duplicate · Archive · Delete.
 - **T-M-2** Indent/Outdent appear only when possible (`indentTarget`/`outdentTarget`).
 - **T-M-4** On phones the menu (from a long press or the detail's ⋯) is a bottom action sheet: the
   title, quick dates and priority flags on top, then large rows (`phone_detail_test`).
@@ -68,7 +70,7 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   (presets + custom RRULE, "after completion" switch, next occurrence shown), Estimate. The date
   dialog's quick rows are T-SW-7's days (keeping a time already chosen), above a calendar, Add
   time, Clear and Set (`timezone_test`).
-- **T-D-4** A header menu: complete, duplicate, copy, delete.
+- **T-D-4** A header menu (⋯): the task's own menu (T-M-1), so complete, duplicate, copy, delete and the rest.
 - **T-D-5** Start date: a date, then a time button ("All day" until one is picked; 23:59 is all day, as
   for due dates), an "All day" chip to drop the time, and "Clear start" (`phone_detail_test`).
 
@@ -80,10 +82,10 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 
 ## Checklist
 
-- ✅ T-R-6, T-R-7, T-RC-*, T-ST-1…4 (`task_tree_test`, `smoke_test`) · 🟡 T-R-1…5, T-ST-5 (built; no test yet)
-- ✅ T-D-1 (`phone_detail_test`), T-D-3 (`smoke_test`, `timezone_test`) · 🟡 T-D-2, T-D-4 (built; no test yet)
-- ✅ T-SW-1…4, T-SW-7 (core: `swipe_test`, `quick_schedule_test`; UI: `smoke_test` swipe cases) · 🟡 T-SW-5, T-SW-6, T-SW-8, T-SW-9 (built; no test yet)
-- ✅ T-M-2 · 🟡 T-M-1, T-M-3 (built; no test yet)
+- ✅ T-R-6, T-R-7, T-RC-*, T-ST-1…4 (`task_tree_test`, `smoke_test`) · ✅ T-R-1…5, T-ST-5 (`task_row_test`)
+- ✅ T-D-1 (`phone_detail_test`), T-D-3 (`smoke_test`, `timezone_test`) · ✅ T-D-2, T-D-4 (`task_detail_test`)
+- ✅ T-SW-1…4, T-SW-7 (core: `swipe_test`, `quick_schedule_test`; UI: `smoke_test` swipe cases) · ✅ T-SW-5, T-SW-6, T-SW-8, T-SW-9 (`smoke_test`)
+- ✅ T-M-2 · ✅ T-M-1, T-M-3 (`task_row_test`)
 
 ## Editing a recurring task
 

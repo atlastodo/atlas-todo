@@ -13,6 +13,7 @@ import 'package:atlas/main.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:atlas/ui/theme.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -185,6 +186,73 @@ void main() {
     expect(find.textContaining('Moved'), findsOneWidget);
   });
 
+  testWidgets(
+    'T-SW-5, T-SW-6: a swipe shows its action\'s icon and colour, ticks at the threshold, and is never a tap',
+    (tester) async {
+      final haptics = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add(call.arguments as String);
+          }
+          return null;
+        },
+      );
+      final store = await pumpApp(tester, const Size(400, 860));
+      const row = 'Pay the electricity bill';
+      for (final (action, icon, color) in [
+        (TaskSwipeAction.complete, Icons.check, const Color(0xFF059669)),
+        (
+          TaskSwipeAction.schedule,
+          Icons.edit_calendar_outlined,
+          const Color(0xFFD97706),
+        ),
+        (TaskSwipeAction.delete, Icons.delete_outline, const Color(0xFFDC2626)),
+      ]) {
+        store.setPrefs((p) => p.swipeLeft = action);
+        await settle(tester);
+        haptics.clear();
+        final g = await tester.startGesture(
+          tester.getCenter(find.text(row).first),
+        );
+        for (var i = 0; i < 10; i++) {
+          await g.moveBy(const Offset(-15, 0));
+          await tester.pump();
+        }
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Icon && w.icon == icon && w.color == color,
+          ),
+          findsOneWidget,
+          reason: '$action',
+        );
+        expect(haptics, contains('HapticFeedbackType.selectionClick'));
+        // Back under the threshold and let go: nothing happens, and it was not a tap.
+        for (var i = 0; i < 10; i++) {
+          await g.moveBy(const Offset(15, 0));
+          await tester.pump();
+        }
+        await g.up();
+        await settle(tester);
+        expect(find.byType(Dialog), findsNothing, reason: 'not a tap');
+        expect(store.liveTasks.any((t) => t.title == row), isTrue);
+      }
+    },
+  );
+
+  testWidgets('T-SW-9: in selection mode a swipe does nothing', (tester) async {
+    await pumpApp(tester, const Size(400, 860));
+    const row = 'Pay the electricity bill';
+    await tester.longPress(find.text(row).first);
+    await settle(tester);
+    await tester.tap(find.text('Select').last);
+    await settle(tester);
+    await tester.drag(find.text(row).first, const Offset(-150, 0));
+    await settle(tester);
+    expect(find.text('This weekend'), findsNothing);
+  });
+
   testWidgets('swiping right indents under the row above (T-SW-3, T-ST-1)', (
     tester,
   ) async {
@@ -212,21 +280,43 @@ void main() {
     expect(find.text('This weekend'), findsNothing);
   });
 
-  testWidgets('swipe left can be set to delete (SE-3)', (tester) async {
-    final store = await pumpApp(tester, const Size(400, 860));
-    store.setPrefs((p) => p.swipeLeft = TaskSwipeAction.delete);
-    await settle(tester);
-    await tester.drag(
-      find.text('Pay the electricity bill').first,
-      const Offset(-150, 0),
-    );
-    await settle(tester);
-    expect(
-      store.liveTasks.where((t) => t.title == 'Pay the electricity bill'),
-      isEmpty,
-    );
-    expect(find.textContaining('Deleted'), findsOneWidget);
-  });
+  testWidgets(
+    'swipe left can be set to delete, with its subtasks and Undo (SE-3, T-SW-8)',
+    (tester) async {
+      final store = await pumpApp(tester, const Size(400, 860));
+      store.setPrefs((p) => p.swipeLeft = TaskSwipeAction.delete);
+      final bill = store.liveTasks.firstWhere(
+        (t) => t.title == 'Pay the electricity bill',
+      );
+      store.addTask(title: 'Find the meter number', parentId: bill.id);
+      await settle(tester);
+      await tester.drag(
+        find.text('Pay the electricity bill').first,
+        const Offset(-150, 0),
+      );
+      await settle(tester);
+      expect(
+        store.liveTasks.where((t) => t.title == 'Pay the electricity bill'),
+        isEmpty,
+      );
+      // T-SW-8: its subtasks go with it, and Undo brings them all back.
+      expect(
+        store.liveTasks.where((t) => t.title == 'Find the meter number'),
+        isEmpty,
+      );
+      expect(find.textContaining('Deleted'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(
+        store.liveTasks.where(
+          (t) =>
+              t.title == 'Pay the electricity bill' ||
+              t.title == 'Find the meter number',
+        ),
+        hasLength(2),
+      );
+    },
+  );
 
   testWidgets('plan day pulls a task in and applies (L-PD-*)', (tester) async {
     final store = await pumpApp(tester, const Size(1440, 1000));

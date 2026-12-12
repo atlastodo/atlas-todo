@@ -1,0 +1,123 @@
+// T-D-2, T-D-4: the task detail on a desktop: title and notes edit in place, the Subtasks card,
+// and the header's ⋯ menu.
+
+import 'package:atlas/ui/widgets/quick_add_field.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/app.dart';
+
+int _today() {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, 23, 59).millisecondsSinceEpoch;
+}
+
+Finder get _dialog => find.byType(Dialog);
+
+Finder _inDialog(Finder f) => find.descendant(of: _dialog, matching: f);
+
+void main() {
+  testWidgets(
+    'T-D-2: title and notes edit in place; the Subtasks card shows progress and adds one',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final t = store.addTask(title: 'Plan party', dueAt: _today());
+      store.addTask(title: 'Invite friends', parentId: t.id);
+      final cake = store.addTask(title: 'Order cake', parentId: t.id);
+      store.toggleTask(cake);
+      await settle(tester);
+      await tester.tap(find.text('Plan party'));
+      await settle(tester);
+
+      await tester.enterText(
+        _inDialog(find.widgetWithText(TextField, 'Plan party')),
+        'Plan the party',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(store.task(t.id)!.title, 'Plan the party');
+
+      await tester.enterText(
+        _inDialog(find.widgetWithText(TextField, 'Add notes…')),
+        'Saturday at eight',
+      );
+      expect(_inDialog(find.text('1/2')), findsOneWidget);
+      expect(_inDialog(find.text('50%')), findsOneWidget);
+      final bar = tester.widget<LinearProgressIndicator>(
+        _inDialog(find.byType(LinearProgressIndicator)),
+      );
+      expect(bar.value, 0.5);
+
+      await tester.tap(_inDialog(find.text('Add a subtask')));
+      await settle(tester);
+      await tester.enterText(
+        _inDialog(
+          find.descendant(
+            of: find.byType(QuickAddField),
+            matching: find.byType(EditableText),
+          ),
+        ),
+        'Buy candles',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(
+        store.liveTasks.where(
+          (s) => s.parentId == t.id && s.title == 'Buy candles',
+        ),
+        hasLength(1),
+      );
+      expect(_inDialog(find.text('1/3')), findsOneWidget);
+      // The notes were saved when the focus left them, for the subtask field.
+      expect(store.task(t.id)!.notes, 'Saturday at eight');
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'T-D-4: the header ⋯ opens the task menu: complete, duplicate, copy and delete',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      store.addTask(title: 'Renew passport', dueAt: _today());
+      await settle(tester);
+      Future<void> menu() async {
+        if (_dialog.evaluate().isEmpty) {
+          await tester.tap(find.text('Renew passport').first);
+          await settle(tester);
+        }
+        await tester.tap(_inDialog(find.byTooltip('More')));
+        await settle(tester);
+      }
+
+      await menu();
+      for (final entry in ['Complete', 'Duplicate', 'Copy', 'Delete']) {
+        expect(find.text(entry), findsWidgets, reason: entry);
+      }
+      await tester.tap(find.text('Duplicate').last);
+      await settle(tester);
+      expect(
+        store.liveTasks.where((t) => t.title == 'Renew passport (copy)'),
+        hasLength(1),
+      );
+
+      await menu();
+      await tester.tap(find.text('Complete').last);
+      await settle(tester);
+      expect(
+        store.liveTasks.where(
+          (t) => t.title == 'Renew passport' && t.isCompleted,
+        ),
+        hasLength(1),
+      );
+
+      await menu();
+      await tester.tap(find.text('Delete').last);
+      await settle(tester);
+      expect(
+        store.liveTasks.where((t) => t.title == 'Renew passport'),
+        isEmpty,
+      );
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+}
