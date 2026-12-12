@@ -68,13 +68,17 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 
 - **L-G-1** Group by: none, date, priority, project, label. Sort by: manual, date, priority, name, last
   modified (newest edit first; every edit stamps `updated_at`).
-- **L-G-2** "Show completed" appends a Completed group.
+- **L-G-2** "Show completed" (in the view menu; a switch in the phone's sheet) appends a Completed group,
+  newest first, of the list's completed tasks: on Today those completed today, on Upcoming those due after
+  today, on Inbox those without a project, on a label's list those with the label, on All tasks all of
+  them. A project has its own Show completed in its ⋯ menu (P-*), and a filter says it in its query, so
+  neither offers this one.
 - **L-G-3** On phones the options open in a bottom sheet with large rows; picking one applies it and
   closes the sheet.
 
 ## Checklist
 
-- ✅ L-1…3, L-5, L-6, L-G-3 (L-G-3: `batch1_lists_test`; L-2: `smart_lists_test`) · 🟡 L-4, L-7, L-G-1, L-G-2 (built; no test yet) (Recently deleted is L-6, `trash_test`)
+- ✅ L-1…3, L-5, L-6, L-G-3 (L-G-3: `batch1_lists_test`; L-2: `smart_lists_test`) · ✅ L-4, L-7, L-G-1, L-G-2 (`batch1_lists_test`) (Recently deleted is L-6, `trash_test`)
 - ✅ L-PD-1…4 (core: `plan_day_test`; UI: `smoke_test` "plan day")
 - ✅ L-S-1…4 (UI: `smoke_test` "select mode"; Ctrl+A selects all, Esc clears; paint: `drag_test`)
 - ✅ L-T-1 (`batch1_lists_test`)

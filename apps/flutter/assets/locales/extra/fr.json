@@ -596,5 +596,6 @@
  "It runs in one tab at a time, so your changes never overwrite each other. Use it here, and the other tab steps aside.": "Il fonctionne dans un seul onglet à la fois, pour que vos modifications ne s’écrasent jamais. Utilisez-le ici, et l’autre onglet s’efface.",
  "Use here": "Utiliser ici",
  "Time to focus": "C’est l’heure de se concentrer",
- "Time for a break": "C’est l’heure d’une pause"
+ "Time for a break": "C’est l’heure d’une pause",
+ "Show completed": "Afficher les tâches terminées"
 }

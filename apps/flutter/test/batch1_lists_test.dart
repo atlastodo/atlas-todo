@@ -50,6 +50,86 @@ void main() {
     expect(find.text('File taxes'), findsNothing);
   });
 
+  testWidgets('L-4: All tasks lists every open task, grouped by project', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    final garden = store.addProject('Garden');
+    final work = store.addProject('Work');
+    store.addTask(title: 'Prune roses', projectId: garden.id);
+    store.addTask(title: 'Send invoice', projectId: work.id);
+    store.addTask(title: 'Loose end');
+    store.toggleTask(store.addTask(title: 'Done already', projectId: work.id));
+    await goTo(tester, 'All tasks');
+    for (final t in ['Prune roses', 'Send invoice', 'Loose end']) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+    expect(find.text('Done already'), findsNothing);
+    // Each project heads its own tasks, just above them (headings are in capitals).
+    // A heading reads like "GARDEN  1": its name in capitals, then its count.
+    Finder f(String text) => text == text.toUpperCase()
+        ? find.textContaining(RegExp('^$text '))
+        : find.text(text);
+    double y(String text) => tester.getTopLeft(f(text).last).dy;
+    for (final (head, task) in [
+      ('GARDEN', 'Prune roses'),
+      ('WORK', 'Send invoice'),
+    ]) {
+      expect(y(task) - y(head), inExclusiveRange(0, 70), reason: head);
+    }
+  });
+
+  testWidgets(
+    'L-7, L-G-1, L-G-2: the list toolbar\'s Select and view menu; group, sort and Show completed, remembered per list',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      store.addTask(title: 'Banana', priority: 1);
+      store.addTask(title: 'Apple', priority: 3);
+      store.addTask(title: 'Cherry', priority: 1);
+      store.toggleTask(store.addTask(title: 'Old errand'));
+      await goTo(tester, 'Inbox');
+      expect(find.text('Select'), findsOneWidget);
+
+      /// Picks [entry] in the view menu; Group by comes before Sort by, so its Priority is first.
+      Future<void> pick(String entry) async {
+        await tester.tap(find.byTooltip('View options'));
+        await settle(tester);
+        await tester.tap(find.text(entry).first);
+        await settle(tester);
+      }
+
+      // A heading reads like "GARDEN  1": its name in capitals, then its count.
+      Finder f(String text) => text == text.toUpperCase()
+          ? find.textContaining(RegExp('^$text '))
+          : find.text(text);
+      double y(String text) => tester.getTopLeft(f(text).last).dy;
+      await pick('Priority');
+      expect(f('PRIORITY 1'), findsOneWidget);
+      expect(f('PRIORITY 3'), findsOneWidget);
+      expect(y('PRIORITY 1'), lessThan(y('Banana')));
+      expect(y('Cherry'), lessThan(y('PRIORITY 3')));
+
+      await pick('Name');
+      expect(y('Banana'), lessThan(y('Cherry')));
+
+      expect(find.text('Old errand'), findsNothing);
+      await pick('Show completed');
+      expect(f('COMPLETED'), findsOneWidget);
+      expect(find.text('Old errand'), findsOneWidget);
+      expect(y('Apple'), lessThan(y('Old errand')), reason: 'the last group');
+
+      // Remembered for Inbox, and Inbox alone.
+      await goTo(tester, 'All tasks');
+      expect(find.text('Old errand'), findsNothing);
+      await goTo(tester, 'Inbox');
+      expect(find.text('Old errand'), findsOneWidget);
+      expect(f('PRIORITY 1'), findsOneWidget);
+
+      await pick('Show completed');
+      expect(find.text('Old errand'), findsNothing);
+    },
+  );
+
   test('groupCompleted: This week / This month / Older', () {
     // Bucketing is the shared grouping; the screen collapses the last two.
     expect(groupCompleted([], 0), isEmpty);

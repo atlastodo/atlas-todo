@@ -179,7 +179,11 @@ class _ProjectScreenState extends State<ProjectScreen> {
             onTap: () => store.toggleFavoriteProject(p),
           ),
         if (!compact && p.view == ProjectView.list)
-          ViewOptionsButton(viewKey: key, allowGroup: false),
+          ViewOptionsButton(
+            viewKey: key,
+            allowGroup: false,
+            allowCompleted: false,
+          ),
         if (compact)
           Segmented<ProjectView>(
             value: p.view,

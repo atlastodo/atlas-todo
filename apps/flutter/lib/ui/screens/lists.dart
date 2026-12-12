@@ -26,6 +26,7 @@ Future<void> showViewOptionsSheet(
   String viewKey, {
   ViewOptions fallback = const ViewOptions(),
   bool allowGroup = true,
+  bool allowCompleted = true,
 }) => openOnce(context, 'view-options', () {
   final store = context.readStore;
   final c = context.c;
@@ -78,6 +79,22 @@ Future<void> showViewOptionsSheet(
                   o.sortBy == s,
                   () => store.setViewOptions(viewKey, o.copyWith(sortBy: s)),
                 ),
+              // L-G-2: a switch, not a pick, so it toggles and closes like the rest.
+              if (allowCompleted) ...[
+                const Divider(),
+                SwitchListTile(
+                  key: const ValueKey('show-completed'),
+                  title: Text(
+                    tr('Show completed'),
+                    style: TextStyle(fontSize: 16, color: c.text),
+                  ),
+                  value: o.showCompleted,
+                  onChanged: (v) {
+                    store.setViewOptions(viewKey, o.copyWith(showCompleted: v));
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ],
               SizedBox(height: 12),
             ],
           ),
@@ -93,10 +110,14 @@ class ViewOptionsButton extends StatelessWidget {
     required this.viewKey,
     this.fallback = const ViewOptions(),
     this.allowGroup = true,
+    this.allowCompleted = true,
   });
   final String viewKey;
   final ViewOptions fallback;
   final bool allowGroup;
+
+  /// L-G-2: offers Show completed (projects have their own, filters say it in the query).
+  final bool allowCompleted;
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +164,7 @@ class ViewOptionsButton extends StatelessWidget {
           viewKey,
           fallback: fallback,
           allowGroup: allowGroup,
+          allowCompleted: allowCompleted,
         ),
       );
     }
@@ -168,6 +190,17 @@ class ViewOptionsButton extends StatelessWidget {
             o.sortBy == s,
             () => store.setViewOptions(viewKey, o.copyWith(sortBy: s)),
           ),
+        if (allowCompleted) ...[
+          PopupMenuDivider(),
+          radio(
+            tr('Show completed'),
+            o.showCompleted,
+            () => store.setViewOptions(
+              viewKey,
+              o.copyWith(showCompleted: !o.showCompleted),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -287,6 +320,20 @@ class ListPage extends StatelessWidget {
   }
 }
 
+/// L-G-2: with Show completed on, the list's completed tasks (those [inList] takes) as a last
+/// Completed group, newest first.
+List<TaskGroup> withCompleted(
+  List<TaskGroup> groups,
+  ViewOptions o,
+  AppStore store,
+  bool Function(Task t) inList,
+) {
+  if (!o.showCompleted) return groups;
+  final done = store.completed.where(inList).toList();
+  if (done.isEmpty) return groups;
+  return [...groups, TaskGroup('completed', tr('Completed'), done)];
+}
+
 class TodayScreen extends StatelessWidget {
   const TodayScreen({super.key});
   @override
@@ -296,7 +343,7 @@ class TodayScreen extends StatelessWidget {
     final key = 'today';
     final o = store.viewOptions(key, ViewOptions(sortBy: SortBy.due));
     final tasks = store.today;
-    final List<TaskGroup> groups;
+    List<TaskGroup> groups;
     if (o.groupBy == GroupBy.none) {
       final overdue = tasks.where(store.isOverdue).toList();
       final today = tasks.where((t) => !store.isOverdue(t)).toList();
@@ -314,6 +361,13 @@ class TodayScreen extends StatelessWidget {
     } else {
       groups = groupTasks(tasks, o.groupBy, o.sortBy, store);
     }
+    // L-G-2: what was done today.
+    groups = withCompleted(
+      groups,
+      o,
+      store,
+      (t) => t.completedAt != null && dayOffset(t.completedAt!, now) == 0,
+    );
     final p = zonedParts(now);
     return ListPage(
       title: tr('Today'),
@@ -366,7 +420,7 @@ class UpcomingScreen extends StatelessWidget {
     final now = store.now;
     final tasks = store.upcoming;
     final o = store.viewOptions(viewKey, fallback);
-    final List<TaskGroup> groups;
+    List<TaskGroup> groups;
     if (o.groupBy == GroupBy.date) {
       // One group per day for the coming week, then one per month.
       groups = [];
@@ -398,6 +452,12 @@ class UpcomingScreen extends StatelessWidget {
     } else {
       groups = groupTasks(tasks, o.groupBy, o.sortBy, store);
     }
+    groups = withCompleted(
+      groups,
+      o,
+      store,
+      (t) => t.dueAt != null && dayOffset(t.dueAt!, now) > 0,
+    );
     return ListPage(
       title: tr('Upcoming'),
       selectable: tasks,
@@ -427,7 +487,12 @@ class InboxScreen extends StatelessWidget {
     final store = context.store;
     final key = 'inbox';
     final o = store.viewOptions(key);
-    final groups = groupTasks(store.inbox, o.groupBy, o.sortBy, store);
+    final groups = withCompleted(
+      groupTasks(store.inbox, o.groupBy, o.sortBy, store),
+      o,
+      store,
+      (t) => t.projectId == null && t.parentId == null,
+    );
     return ListPage(
       title: tr('Inbox'),
       selectable: store.inbox,
@@ -456,7 +521,12 @@ class AllTasksScreen extends StatelessWidget {
     final key = 'all';
     final fallback = ViewOptions(groupBy: GroupBy.project);
     final o = store.viewOptions(key, fallback);
-    final groups = groupTasks(store.openTasks, o.groupBy, o.sortBy, store);
+    final groups = withCompleted(
+      groupTasks(store.openTasks, o.groupBy, o.sortBy, store),
+      o,
+      store,
+      (_) => true,
+    );
     return ListPage(
       title: tr('All tasks'),
       selectable: store.openTasks,
@@ -611,6 +681,7 @@ class FilterResultScreen extends StatelessWidget {
         ViewOptionsButton(
           viewKey: key,
           fallback: ViewOptions(sortBy: SortBy.due),
+          allowCompleted: false,
         ),
       ],
       body: Column(
@@ -756,7 +827,12 @@ class LabelScreen extends StatelessWidget {
         .toList();
     final key = 'label:${l.id}';
     final o = store.viewOptions(key, ViewOptions(sortBy: SortBy.due));
-    final groups = groupTasks(tasks, o.groupBy, o.sortBy, store);
+    final groups = withCompleted(
+      groupTasks(tasks, o.groupBy, o.sortBy, store),
+      o,
+      store,
+      (t) => t.labelIds.contains(l.id),
+    );
     return ListPage(
       title: l.name,
       leading: Icon(Icons.label_outline, color: hex(l.color), size: 26),
