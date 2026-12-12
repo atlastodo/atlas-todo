@@ -127,7 +127,7 @@ Checklist: ✅ AR-1…4 (`archive_test`, ported from ArchiveScreen.test.tsx's re
   has **Select**, which starts select mode with that section and its open tasks marked. Test:
   `section_select_test`.
 
-Phones (< 900 px):
+Phones (`isPhone`, native phone apps < 900 px, N-3a):
 
 - **L-S-6** The + button hides while selecting; the selection toolbar has the bottom to itself.
 - **L-S-7** The toolbar's Priority, Move to… and Labels… open bottom sheets, and in select mode a

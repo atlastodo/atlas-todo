@@ -124,9 +124,8 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
 - **SY-A-7** Change password (signed in): the current password proves itself, the keys and the root
   key's password slot are re-wrapped under the new one with the current KDF. The keys never change,
   so other devices keep syncing once they sign in again.
-- **SY-A-8** On the web, Argon2id runs in hash-wasm's WASM build (`web/argon2.umd.min.js`, MIT,
-  loaded by `index.html`), as atlas-todo's web app does: under a second instead of ~30 s. Where it
-  did not load, and on other platforms, the Dart implementation runs. Checked in a browser with a
+- **SY-A-8** On the web, Argon2id runs in the Rust client core WASM (`web/core_loader.js`, loaded
+  by `index.html`): under a second instead of ~30 s. Checked in a browser with a
   `--dart-define=ATLAS_SELFTEST=argon2` build against the core's 64 MiB vector.
 
 - **SY-A-9** Sign-in brings an older account up to date, best effort (it works as it is meanwhile;
@@ -191,7 +190,7 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   `session_vault_test` (the move, the fallback); the platform stores are checked on each platform
   (manual).
 
-Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-16 (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
+Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-15 (manual on Android), SY-A-16, SY-A-17 (`session_vault_test`; platform stores manual) (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
 
 - **SY-A-13** The sign-in and sign-up forms work with the browser's password manager (and Android's
   autofill): email and password form one autofill group (email as the username, the password as
@@ -210,9 +209,8 @@ Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-16 (`sync_server_te
   (a spinning icon), **Offline** (red: the device has no network), **Unreachable** (red: it has a
   network, the server does not answer), **Slow** (amber: the server asked to wait, 429 or 503),
   **Sync error** (amber); changes waiting to go out add a small count. Whether the device has a
-  network: the browser's `navigator.onLine` on the web, any network interface up elsewhere. Collapsed, the dot alone, with the word as its tooltip. The dot sits in the menu's icon
-  column, centred under the icons above it, and the word lines up with their labels, collapsed or
-  not. On phones the same badge heads the Menu sheet.
+  network: the browser's `navigator.onLine` on the web, any network interface up elsewhere. The dot sits in the menu's icon
+  column, centred under the icons above it, and the word lines up with their labels. On phones the same badge heads the Menu sheet.
   Its hover (HV-3) is a rounded highlight hugging the dot and the word, with even space around
   them, not a box wider on one side.
 - **SY-U-2** Tapping it opens **Sync details** (a dialog; a sheet on phones): the status, the account
@@ -338,7 +336,7 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-12 (d
 - **SY-M-3** What the port cannot show is left alone: fields it has no model for (units, …).
   Trashed projects, sections, labels, filters and habits are in its trash (L-6). Folders are projects (PF-1) and sync both
   ways.
-- **SY-M-4** Reminders and attachments sync too (attachments once released, AT-2).
+- **SY-M-4** Reminders and attachments sync too (AT-2).
 - **SY-M-6** Preferences sync as the one `preference` entity (todo-core's `PREFERENCES_ID`), with
   atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`, …): the
   theme, accent, week start, formats, region and language (an empty one keeps the device's),
@@ -349,7 +347,7 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-12 (d
 
 Checklist: ✅ SY-M-1…4, 6 (`sync_engine_test`)
 
-## Passkeys (SY-P)
+## Passkeys (SY-PK)
 
 - **SY-PK-1** Settings → Account → Passkeys → Add a passkey (a name, then the password): the
   platform creates a passkey with the PRF extension (the browser's WebAuthn on the web, Android's
@@ -431,6 +429,8 @@ Checklist: ✅ SY-Q-1…5 (core: `atlas_client`'s `pq_test` against `pq_vectors.
   `api_tokens_test` (create, session, unwrap and revoke against a running server; the token
   crypto: core's `atlas_client` `api_token_test` against its vectors). The list loads as soon as an
   account signs in while on Settings → Account and clears on sign-out (`account_ui_test`).
+
+Checklist: ✅ SY-T-1 (`api_tokens_test`, `account_ui_test`)
 
 ## Sharing (SH)
 

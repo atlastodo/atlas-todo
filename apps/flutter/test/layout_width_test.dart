@@ -1,5 +1,5 @@
-// N-3a: the compact layout starts under 900 px on phones and tablets, under 600 on a computer (the
-// desktop app, or the web in a desktop browser: Flutter reports the browser's OS).
+// N-3a & N-2c: the native phone layout is Android/iOS under 900 px only; desktop and web never use
+// the phone layout and instead hide the sidebar below 600 px behind an overlaid top-left toggle.
 
 import 'package:atlas/ui/shell.dart';
 import 'package:atlas/ui/widgets/sheet.dart';
@@ -33,20 +33,21 @@ void main() {
     expect(await phoneAt(tester, 900), isFalse);
   });
 
-  // The desktop app, and the web in a desktop browser (Flutter reports the browser's OS).
+  // N-3a: desktop apps never use the phone layout, even below 600 px.
   for (final os in [
     TargetPlatform.linux,
     TargetPlatform.macOS,
     TargetPlatform.windows,
   ]) {
-    testWidgets('a computer ($os) keeps the sidebar down to 600', (
+    testWidgets('a computer ($os) never uses the phone layout (N-3a)', (
       tester,
     ) async {
       debugDefaultTargetPlatformOverride = os;
       try {
         expect(await phoneAt(tester, 850), isFalse);
         expect(await phoneAt(tester, 600), isFalse);
-        expect(await phoneAt(tester, 599), isTrue);
+        expect(await phoneAt(tester, 599), isFalse);
+        expect(await phoneAt(tester, 380), isFalse);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -65,24 +66,86 @@ void main() {
   double sidebarWidth(WidgetTester tester) =>
       tester.getSize(find.byType(Sidebar)).width;
 
-  testWidgets('a narrow window starts with the sidebar as icons (N-2b)', (
-    tester,
-  ) async {
-    final store = await pumpApp(tester, size: const Size(1000, 900));
-    expect(sidebarWidth(tester), lessThan(100));
-    await tester.tap(find.byTooltip('Expand sidebar'));
-    await settle(tester);
-    expect(sidebarWidth(tester), greaterThan(200));
-    expect(
-      store.prefs.sidebarCollapsed,
-      isFalse,
-    ); // the saved choice is untouched
-  });
+  testWidgets(
+    'a narrow window (600–1199 px) starts with sidebar closed and opens inline (N-2b)',
+    (tester) async {
+      final store = await pumpApp(tester, size: const Size(1000, 900));
+      expect(find.byType(Sidebar), findsNothing);
+      await tester.tap(find.byTooltip('Expand sidebar'));
+      await settle(tester);
+      expect(sidebarWidth(tester), greaterThan(200));
+      expect(
+        store.prefs.sidebarCollapsed,
+        isFalse,
+      ); // the saved choice is untouched
+      await tester.tap(find.byTooltip('Collapse sidebar'));
+      await settle(tester);
+      expect(find.byType(Sidebar), findsNothing);
+      expect(store.prefs.sidebarCollapsed, isFalse);
+    },
+  );
 
-  testWidgets('a wide window keeps the full sidebar', (tester) async {
-    await pumpApp(tester, size: const Size(1440, 900));
-    expect(sidebarWidth(tester), greaterThan(200));
-  });
+  testWidgets(
+    'desktop below 600 px hides sidebar and overlays a toggle button (N-2c)',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await pumpApp(tester, size: const Size(500, 900));
+
+      // No phone chrome, no inline sidebar; the overlaid top-left toggle is shown.
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(Sidebar), findsNothing);
+      final toggle = find.byKey(const ValueKey('sidebar-overlay-toggle'));
+      expect(toggle, findsOneWidget);
+
+      // Tapping it opens the full sidebar in the drawer.
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(find.byType(Sidebar), findsOneWidget);
+      expect(sidebarWidth(tester), greaterThan(200));
+
+      // Tapping the sidebar header toggle closes the drawer.
+      await tester.tap(find.byTooltip('Collapse sidebar'));
+      await settle(tester);
+      expect(find.byType(Sidebar), findsNothing);
+
+      // Picking a view closes the drawer.
+      await tester.tap(toggle);
+      await settle(tester);
+      await tester.tap(find.text('Inbox'));
+      await settle(tester);
+      expect(find.byType(Sidebar), findsNothing);
+
+      // Re-opening and pressing Esc closes the drawer (N-16).
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(find.byType(Sidebar), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.byType(Sidebar), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a wide window toggles between open and closed and remembers it (N-2)',
+    (tester) async {
+      final store = await pumpApp(tester, size: const Size(1440, 900));
+      expect(sidebarWidth(tester), greaterThan(200));
+      await tester.tap(find.byTooltip('Collapse sidebar'));
+      await settle(tester);
+      expect(find.byType(Sidebar), findsNothing);
+      expect(store.prefs.sidebarCollapsed, isTrue);
+      expect(
+        find.byKey(const ValueKey('sidebar-overlay-toggle')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Expand sidebar'));
+      await settle(tester);
+      expect(sidebarWidth(tester), greaterThan(200));
+      expect(store.prefs.sidebarCollapsed, isFalse);
+    },
+  );
 
   test('a phone stays in portrait, a tablet rotates (N-15)', () {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();

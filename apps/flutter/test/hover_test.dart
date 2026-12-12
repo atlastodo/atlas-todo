@@ -1,5 +1,6 @@
 // HV-1: what a hover or press lights up is the thing itself; menus open from it.
 
+import 'package:atlas/ui/widgets/common.dart' show TapTarget;
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,19 +108,19 @@ void main() {
   );
 
   testWidgets(
-    'N-22: a collapsed sidebar item is a named button that says it is shown, reached with Tab',
+    'N-22: a sidebar item is a named button that says it is shown, reached with Tab',
     (tester) async {
       final handle = tester.ensureSemantics();
       final store = await pumpApp(
         tester,
-        size: const Size(1000, 800),
+        size: const Size(1400, 800),
         empty: true,
       );
       store.addTask(title: 'Pack bags');
       await settle(tester);
       SemanticsNode inbox() => find.semantics
           .byPredicate(
-            (n) => n.tooltip == 'Inbox' && n.label.startsWith('Inbox'),
+            (n) => n.flagsCollection.isButton && n.label.startsWith('Inbox'),
           )
           .evaluate()
           .single;
@@ -130,7 +131,10 @@ void main() {
         return f != null &&
             find
                 .descendant(
-                  of: find.byTooltip('Inbox'),
+                  of: find.ancestor(
+                    of: find.text('Inbox'),
+                    matching: find.byType(TapTarget),
+                  ),
                   matching: find.byWidgetPredicate(
                     (w) => identical(w, f.widget),
                   ),

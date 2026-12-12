@@ -63,37 +63,19 @@ void main() {
     },
   );
 
-  testWidgets('a collapsed sidebar keeps the dot, without the word (SY-U-1)', (
+  testWidgets('the dot sits under the menu icons in the sidebar (SY-U-1)', (
     tester,
   ) async {
-    await pumpApp(
-      tester,
-      size: const Size(1000, 900),
-    ); // N-2b: starts collapsed
-    final badge = find.byKey(const ValueKey('sync-badge'));
-    expect(badge, findsOneWidget);
-    expect(
-      find.descendant(of: badge, matching: find.text('Local')),
-      findsNothing,
+    await pumpApp(tester, size: const Size(1400, 900));
+    final dot = tester.getCenter(
+      find.descendant(
+        of: find.byKey(const ValueKey('sync-badge')),
+        matching: find.byType(Dot),
+      ),
     );
+    final icon = tester.getCenter(find.byIcon(Icons.settings_outlined));
+    expect(dot.dx, moreOrLessEquals(icon.dx, epsilon: 0.5));
   });
-
-  for (final size in const [Size(1000, 900), Size(1400, 900)]) {
-    testWidgets(
-      'the dot sits under the menu icons at ${size.width.toInt()} px (SY-U-1)',
-      (tester) async {
-        await pumpApp(tester, size: size);
-        final dot = tester.getCenter(
-          find.descendant(
-            of: find.byKey(const ValueKey('sync-badge')),
-            matching: find.byType(Dot),
-          ),
-        );
-        final icon = tester.getCenter(find.byIcon(Icons.settings_outlined));
-        expect(dot.dx, moreOrLessEquals(icon.dx, epsilon: 0.5));
-      },
-    );
-  }
 
   testWidgets('SY-U-1, HV-3: the highlight hugs the dot and the word evenly', (
     tester,

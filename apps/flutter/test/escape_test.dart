@@ -41,11 +41,11 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, size: const Size(1000, 900));
-    double width() => tester.getSize(find.byType(Sidebar)).width;
+    expect(find.byType(Sidebar), findsNothing);
     await tester.tap(find.byTooltip('Expand sidebar'));
     await settle(tester);
-    expect(width(), greaterThan(200));
+    expect(tester.getSize(find.byType(Sidebar)).width, greaterThan(200));
     await esc(tester);
-    expect(width(), lessThan(100));
+    expect(find.byType(Sidebar), findsNothing);
   });
 }

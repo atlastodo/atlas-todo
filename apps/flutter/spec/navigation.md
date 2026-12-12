@@ -4,23 +4,29 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
 `ui/CommandPalette.tsx`, `ui/ShortcutsHelp.tsx`, `nav/navModel.ts`; core `hotkeys.ts`.
 Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 
-- **N-1** Wide (≥ 900 px): a sidebar with the app title, collapse toggle; Today, Upcoming, Inbox, All tasks
+- **N-1** Wide (non-phone, ≥ 600 px on web/desktop or ≥ 900 px on native tablets): a sidebar with the app title, sidebar toggle; Today, Upcoming, Inbox, All tasks
   (Assigned to me, Notifications when they apply); then My projects (PF-2) and the saved filters shown
   in the sidebar; then Projects, Calendar, Filters, Habits, Stats, Focus, Countdowns, Activity; then
-  Completed, Archive, Recently deleted. Collapsed, the projects stay as icons and the saved filters
-  are hidden. Counts on the right for Today (overdue in red) and Inbox. Test: `sidebar_polish_test`.
+  Completed, Archive, Recently deleted. Counts on the right for Today (overdue in red) and Inbox. Test: `sidebar_polish_test`.
 - **N-1b** The app's icon and name at the top of the sidebar are one button: it goes to the start
   view (SE "Open on"; Today when that is "Last visited"). With a mouse it shows the sidebar items'
   hover highlight and a pointer cursor. Test: `sidebar_polish_test`.
-- **N-2** The sidebar collapses to icons.
-- **N-2b** In a narrow window (under 1200 logical px, as when tiled or half-screen) the sidebar starts
-  collapsed to icons, to give the list the room. Its toggle still opens it there, for this session,
-  without changing the saved choice that wide windows use. Test: `layout_width_test`.
-- **N-3a** "Phone" below means the compact layout: on a phone or tablet (Android, iOS, the web in
-  their browsers) under 900 logical px of width; on a computer (the desktop app, and the web in a
-  Linux, macOS or Windows browser) under 600, so a tiled, half-screen or narrow browser window keeps
-  the sidebar and only a very thin one turns compact. Every width decision goes through `isPhone`
-  (`lib/ui/widgets/sheet.dart`). Test: `layout_width_test`.
+- **N-2** The sidebar has two states — **open** (full 280 px panel) or **closed** (hidden, giving
+  the content full width) — toggled by the same panel-left icon (in the sidebar header when open,
+  and overlaid borderless at the top-left corner of the page when closed). There is no icon-only
+  rail state.
+- **N-2b** In a narrower window (600–1199 logical px, as when tiled or half-screen) the sidebar
+  starts closed, to give the list room. Its top-left toggle opens it inline for this session,
+  without changing the saved choice that wide windows (≥ 1200 px) use. Test: `layout_width_test`.
+- **N-2c** On web and desktop below 600 logical px (including phones using the web app), the sidebar
+  starts closed and its top-left toggle opens the full sidebar as a slide-over drawer over a dimmed
+  backdrop; picking a view, tapping its header toggle, tapping outside or pressing Esc closes it.
+  Test: `layout_width_test`, `escape_test`.
+- **N-3a** "Phone" below means the native phone layout: **only** native Android and iOS apps under
+  900 logical px of width (native tablets ≥ 900 px keep the sidebar). Desktop apps and the web
+  (including mobile browsers and installed PWAs) **never** use the phone layout; below 600 px they
+  use N-2c instead. Every phone-layout decision goes through `isPhone` (`lib/ui/widgets/sheet.dart`).
+  Test: `layout_width_test`.
 - **N-3** Phones: a bottom tab bar **Inbox · Today · Upcoming · Menu**. Menu opens an 85%-height
   bottom sheet (N-3b) with Undo/Redo, the sync status and large rows in the sidebar's order (N-1):
   Search, Today, Upcoming, Inbox, All tasks, Assigned to me, Notifications; My projects (as the
@@ -57,8 +63,8 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   exists (a project not archived, the habits screen not turned off), else Today. Remembering a view
   is saved but is not an undoable change.
 
-- **N-7** On a wide window (≥ 900 px) `q`/`a` focus the screen's inline quick add when it has one;
-  otherwise, and on phones, they open the compose dialog.
+- **N-7** On desktop and web (`!isPhone`) `q`/`a` focus the screen's inline quick add when it has one;
+  otherwise, and on native phones, they open the compose dialog.
 
 - **N-8** Bottom sheets (drawers: the Menu, task detail, plan my day, habits, sort/view options,
   reminders, task actions, reschedule) close with a pull down from anywhere on them, as atlas-todo's
@@ -234,4 +240,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.

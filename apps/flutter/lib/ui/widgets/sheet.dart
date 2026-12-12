@@ -223,17 +223,20 @@ class _SheetPullState extends State<SheetPull>
   }
 }
 
-/// The narrow layout (N-3): bottom tabs, sheets instead of menus and dialogs.
-/// N-3a: the compact (phone) layout. On a computer (the desktop app, or the web in a desktop
-/// browser, whose OS is [defaultTargetPlatform]) it starts under 600 px, so a tiled or narrow window
-/// keeps the sidebar; on phones and tablets under 900.
+/// N-3a: the native phone layout (bottom tabs, floating +, bottom sheets). Only native Android
+/// and iOS apps under 900 px use it; desktop apps and the web (including mobile browsers and
+/// installed PWAs) never use the phone layout and instead use the compact sidebar overlay below
+/// 600 px (N-2c).
 bool isPhone(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < (_computer ? 600 : 900);
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) &&
+    MediaQuery.sizeOf(context).width < 900;
 
-bool get _computer =>
-    defaultTargetPlatform == TargetPlatform.linux ||
-    defaultTargetPlatform == TargetPlatform.macOS ||
-    defaultTargetPlatform == TargetPlatform.windows;
+/// N-2c: a web or desktop window narrower than 600 px hides the sidebar rail and shows a floating
+/// top-left toggle icon that opens the full sidebar as a slide-over drawer.
+bool isCompactSidebar(BuildContext context) =>
+    !isPhone(context) && MediaQuery.sizeOf(context).width < 600;
 
 /// One row of [showActionSheet].
 class SheetAction<T> {

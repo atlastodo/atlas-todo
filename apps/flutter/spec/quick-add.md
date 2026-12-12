@@ -34,7 +34,7 @@ Checklist: ✅ QA-1 (`vectors_test`), QA-7 · ✅ QA-2, QA-4…6 (`quick_add_ui_
   ✕ on the date chip unlinks the date as well. An unlink is forgotten once its phrase leaves the
   text. Tests `quick_add_compose_test`.
 
-Phones (narrow layout, < 900 px, N-3):
+Phones (`isPhone`, native phone apps < 900 px, N-3a):
 
 - **QA-11** The compose bar is one row that scrolls sideways instead of wrapping onto more lines,
   so the keyboard-pinned sheet stays short. Its end fades out, so a chip cut off at the edge shows

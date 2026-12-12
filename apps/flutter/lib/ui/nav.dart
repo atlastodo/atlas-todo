@@ -50,11 +50,16 @@ class Nav extends InheritedWidget {
     required this.current,
     required this.go,
     required this.openTask,
+    this.sidebarHidden = false,
     required super.child,
   });
   final Destination current;
   final void Function(Destination) go;
   final void Function(Task) openTask;
+
+  /// N-2: true on desktop/web when the inline sidebar is closed and the top-left toggle overlays
+  /// the header area.
+  final bool sidebarHidden;
 
   static Nav of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<Nav>()!;
@@ -62,5 +67,6 @@ class Nav extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<Nav>();
 
   @override
-  bool updateShouldNotify(Nav old) => old.current != current;
+  bool updateShouldNotify(Nav old) =>
+      old.current != current || old.sidebarHidden != sidebarHidden;
 }

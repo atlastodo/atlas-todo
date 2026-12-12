@@ -590,8 +590,9 @@ class PageHeader extends StatelessWidget {
       ),
     );
     if (!narrow) {
+      final sidebarHidden = nav?.sidebarHidden ?? false;
       return Padding(
-        padding: const EdgeInsets.fromLTRB(28, 22, 20, 8),
+        padding: EdgeInsets.fromLTRB(sidebarHidden ? 56 : 28, 22, 20, 8),
         child: Row(
           children: [
             if (leading != null) ...[leading!, const SizedBox(width: 10)],

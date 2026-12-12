@@ -1,5 +1,5 @@
-// Settings (spec/settings.md SE-1…8), after apps/mobile/src/screens/SettingsScreen.tsx and
-// screens/settings/*. Wide: a section list beside one section. Phones: the list, then a section page.
+// Settings (spec/settings.md SE-1…9), after apps/mobile/src/screens/SettingsScreen.tsx and
+// screens/settings/*. Wide: a section list beside one section. Narrow/phones: horizontal pill bar.
 
 import '../../data/storage_persist.dart' show storageEvictable;
 import '../storage_explainer.dart';
@@ -18,7 +18,7 @@ import '../nav.dart';
 import '../palette.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/sheet.dart' show isPhone, openOnce;
+import '../widgets/sheet.dart' show isCompactSidebar, isPhone, openOnce;
 import 'account.dart';
 import 'account_security.dart';
 import 'api_tokens.dart';
@@ -96,7 +96,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final wide = !isPhone(context);
+    final wide = !isPhone(context) && !isCompactSidebar(context);
     Widget sectionTile(
       SettingsSection s, {
       required bool selected,

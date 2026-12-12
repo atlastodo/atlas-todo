@@ -26,7 +26,7 @@ import 'widgets/pickers.dart';
 import 'widgets/quick_add_field.dart';
 import 'widgets/selection_toolbar.dart';
 import 'widgets/sync_badge.dart';
-import 'widgets/sheet.dart' show isPhone;
+import 'widgets/sheet.dart' show isCompactSidebar, isPhone;
 import 'widgets/task_row.dart';
 import 'widgets/update_banner.dart';
 import '../core/haptics.dart';
@@ -340,6 +340,9 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     final before = _location, step = !current.sameEntry(d);
+    if (_scaffold.currentState?.isDrawerOpen == true) {
+      _scaffold.currentState!.closeDrawer();
+    }
     _selection.clear();
     setState(() => _current = d);
     context.readStore.rememberView(_viewKey(d));
@@ -489,6 +492,10 @@ class _AppShellState extends State<AppShell> {
     // N-16: Esc closes one layer at a time: select mode, then the sidebar opened over a narrow
     // window.
     if (e.logicalKey == LogicalKeyboardKey.escape) {
+      if (_scaffold.currentState?.isDrawerOpen == true) {
+        _scaffold.currentState!.closeDrawer();
+        return KeyEventResult.handled;
+      }
       if (_selection.active) {
         _selection.clear();
         return KeyEventResult.handled;
@@ -616,9 +623,36 @@ class _AppShellState extends State<AppShell> {
     _maybeExplainStorage(store);
     _startUrl();
     final wide = !isPhone(context);
-    // N-2b: a narrow window (tiled, half-screen) starts with the sidebar as icons.
+    // N-2c: web/desktop under 600 px opens the sidebar as a slide-over drawer.
+    final compactSidebar = isCompactSidebar(context);
+    // N-2b: a narrower window (600–1199 px) starts closed for this session; >= 1200 px remembers
+    // the saved open/closed preference.
     final narrow = MediaQuery.sizeOf(context).width < 1200;
-    final collapsed = narrow ? !_narrowOpen : store.prefs.sidebarCollapsed;
+    final inlineOpen =
+        wide &&
+        !compactSidebar &&
+        (narrow ? _narrowOpen : !store.prefs.sidebarCollapsed);
+    final sidebarHidden = wide && !inlineOpen;
+    void openSidebar() {
+      if (compactSidebar) {
+        _scaffold.currentState?.openDrawer();
+      } else if (narrow) {
+        setState(() => _narrowOpen = true);
+      } else {
+        store.setPrefs((p) => p.sidebarCollapsed = false);
+      }
+    }
+
+    void closeSidebar() {
+      if (compactSidebar) {
+        _scaffold.currentState?.closeDrawer();
+      } else if (narrow) {
+        setState(() => _narrowOpen = false);
+      } else {
+        store.setPrefs((p) => p.sidebarCollapsed = true);
+      }
+    }
+
     final c = context.c;
     final content = AnimatedSwitcher(
       duration: const Duration(milliseconds: 180),
@@ -634,6 +668,7 @@ class _AppShellState extends State<AppShell> {
       current: current,
       go: _go,
       openTask: _openTask,
+      sidebarHidden: sidebarHidden,
       child: SelectionScope(
         controller: _selection,
         child: Builder(
@@ -645,6 +680,20 @@ class _AppShellState extends State<AppShell> {
               onKeyEvent: _onKey,
               child: Scaffold(
                 key: _scaffold,
+                drawer: compactSidebar
+                    ? Drawer(
+                        width: 280,
+                        backgroundColor: c.bg,
+                        surfaceTintColor: Colors.transparent,
+                        shape: const RoundedRectangleBorder(),
+                        child: SafeArea(
+                          child: Sidebar(
+                            inDrawer: true,
+                            onToggle: closeSidebar,
+                          ),
+                        ),
+                      )
+                    : null,
                 // L-S-6: the + hides while selecting, for the selection toolbar.
                 floatingActionButton: !wide && _hasFab
                     ? ListenableBuilder(
@@ -669,25 +718,16 @@ class _AppShellState extends State<AppShell> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (wide)
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                curve: Curves.easeOut,
-                                width: collapsed ? 64 : 280,
+                            if (inlineOpen)
+                              Container(
+                                width: 280,
                                 decoration: BoxDecoration(
                                   border: Border(
                                     right: BorderSide(color: c.border),
                                   ),
                                 ),
                                 child: ClipRect(
-                                  child: Sidebar(
-                                    collapsed: collapsed,
-                                    onToggle: narrow
-                                        ? () => setState(
-                                            () => _narrowOpen = collapsed,
-                                          )
-                                        : null,
-                                  ),
+                                  child: Sidebar(onToggle: closeSidebar),
                                 ),
                               ),
                             // FO-2: a running focus timer stays in sight off its own view.
@@ -703,6 +743,18 @@ class _AppShellState extends State<AppShell> {
                                     child: Stack(
                                       children: [
                                         Positioned.fill(child: content),
+                                        if (sidebarHidden)
+                                          Positioned(
+                                            top: 21,
+                                            left: 14,
+                                            child: _SidebarPanelBtn(
+                                              key: const ValueKey(
+                                                'sidebar-overlay-toggle',
+                                              ),
+                                              tooltip: tr('Expand sidebar'),
+                                              onTap: openSidebar,
+                                            ),
+                                          ),
                                         Positioned(
                                           right: 16,
                                           bottom: wide ? 16 : 88,
@@ -942,20 +994,12 @@ class Sidebar extends StatelessWidget {
                     onTap: store.canRedo ? () => redoWithToast(context) : null,
                   ),
                 ],
-                if (!inDrawer)
-                  IconBtn(
-                    icon: collapsed
-                        ? Icons.keyboard_double_arrow_right
-                        : Icons.keyboard_double_arrow_left,
-                    tooltip: collapsed
-                        ? tr('Expand sidebar')
-                        : tr('Collapse sidebar'),
-                    onTap:
-                        onToggle ??
-                        () => store.setPrefs(
-                          (p) => p.sidebarCollapsed = !p.sidebarCollapsed,
-                        ),
-                  ),
+                _SidebarPanelBtn(
+                  tooltip: tr('Collapse sidebar'),
+                  onTap:
+                      onToggle ??
+                      () => store.setPrefs((p) => p.sidebarCollapsed = true),
+                ),
               ],
             ),
           ),
@@ -1256,4 +1300,71 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// The sidebar's footer: where the data lives, and how sync is doing (spec/sync.md SY-A-4).
+/// N-2: borderless panel-left icon button used both to open the hidden sidebar (floating top-left)
+/// and to close it (in the sidebar header), styled like [IconBtn].
+class _SidebarPanelBtn extends StatelessWidget {
+  const _SidebarPanelBtn({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+  });
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return TapTarget(
+      tooltip: tooltip,
+      onTap: onTap,
+      builder: (hovered, focused) => AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          // HV-2: fades from a clear grey, never through transparent black.
+          color: hovered || focused
+              ? c.selected
+              : c.selected.withValues(alpha: 0),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: CustomPaint(
+          size: const Size.square(20),
+          painter: _SidebarPanelPainter(
+            color: hovered || focused ? c.text : c.muted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Rounded rectangle outline with a left sidebar divider (panel-left icon).
+class _SidebarPanelPainter extends CustomPainter {
+  const _SidebarPanelPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.75
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final rect = Rect.fromLTWH(1.5, 2.5, size.width - 3, size.height - 5);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(4)),
+      paint,
+    );
+    final dividerX = rect.left + rect.width * 0.34;
+    canvas.drawLine(
+      Offset(dividerX, rect.top),
+      Offset(dividerX, rect.bottom),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SidebarPanelPainter oldDelegate) =>
+      oldDelegate.color != color;
+}

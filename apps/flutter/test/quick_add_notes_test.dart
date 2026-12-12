@@ -59,6 +59,6 @@ void main() {
       await settle(tester);
       expect(sheet, findsOneWidget);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 }
