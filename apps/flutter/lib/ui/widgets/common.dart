@@ -993,9 +993,12 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
     vsync: this,
     duration: const Duration(milliseconds: 220),
   )..forward();
+  // TO-1: the drain is the toast's clock, so it keeps real time when the system asks for less
+  // motion (which shortens every other animation, N-26).
   late final _drain = AnimationController(
     vsync: this,
     duration: widget.duration,
+    animationBehavior: AnimationBehavior.preserve,
   )..forward().whenComplete(_close);
   bool _closing = false;
 

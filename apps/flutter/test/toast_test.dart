@@ -105,6 +105,25 @@ void main() {
     await settle(tester);
     expect(card, findsNothing);
   });
+
+  testWidgets(
+    'with reduce motion on it still stays its full time (N-26, TO-1)',
+    (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final store = await pumpApp(tester);
+      toast(tester.element(find.byType(Sidebar)), 'Archived');
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(card, findsOneWidget);
+      await tester.pump(Duration(seconds: store.prefs.toastSeconds));
+      await settle(tester);
+      expect(card, findsNothing);
+    },
+  );
 }
 
 bool _isUnder(RenderObject t, RenderObject ancestor) {
