@@ -1542,26 +1542,18 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Create from quick-add text; [defaults] fills what the text does not say.
-  /// [draft] holds what the compose bar picked (QA-9); it overrides what the text says. With
-  /// [ignoreDates], [ignorePriority] and [ignoreRecurrence] the text's date, priority word or
-  /// repeat phrase stays in the title (QA-10).
+  /// [draft] holds what the compose bar picked (QA-9); it overrides what the text says. What
+  /// [unlinked] names stays as words in the title (QA-10).
   Task? addFromQuickAdd(
     String text, {
     String? projectId,
     String? sectionId,
     String? parentId,
     int? defaultDue,
-    bool ignoreDates = false,
-    bool ignorePriority = false,
-    bool ignoreRecurrence = false,
+    QuickAddUnlinked unlinked = QuickAddUnlinked.none,
     ComposeDraft? draft,
   }) {
-    final r = parse(
-      text,
-      ignoreDates: ignoreDates || (draft?.dueSet ?? false),
-      ignorePriority: ignorePriority,
-      ignoreRecurrence: ignoreRecurrence,
-    );
+    final r = parse(text, unlinked: unlinked, draft: draft);
     if (r.title.isEmpty) return null;
     final labelIds = <String>[];
     for (final name in r.labels) {
@@ -1626,22 +1618,23 @@ class AppStore extends ChangeNotifier {
     isKnownLabel: (_) => true,
   );
 
+  /// Quick add's reading of [text], leaving what [unlinked] names as words (QA-10). A date picked
+  /// in the compose bar's [draft] wins over the text's (QA-9).
   QuickAddResult parse(
     String text, {
-    bool ignoreDates = false,
-    bool ignorePriority = false,
-    bool ignoreRecurrence = false,
+    QuickAddUnlinked unlinked = QuickAddUnlinked.none,
+    ComposeDraft? draft,
   }) {
     final c = quickAddContext;
+    if (draft?.dueSet ?? false) unlinked = unlinked.copyWith(date: true);
     return parseQuickAdd(
       text,
       now,
       lexicons,
       QuickAddContext(
         language: c.language,
-        disableDates: c.disableDates || ignoreDates,
-        disablePriority: ignorePriority,
-        disableRecurrence: ignoreRecurrence,
+        disableDates: c.disableDates,
+        unlinked: unlinked,
         projectIdByName: c.projectIdByName,
         isKnownLabel: c.isKnownLabel,
       ),

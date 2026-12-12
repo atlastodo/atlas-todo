@@ -204,6 +204,35 @@ class QuickAddResult {
   ];
 }
 
+/// QA-10: what the user unlinked in the field, kept as words in the title: whole kinds, and labels
+/// by name (a task can have several).
+class QuickAddUnlinked {
+  const QuickAddUnlinked({
+    this.date = false,
+    this.priority = false,
+    this.recurrence = false,
+    this.project = false,
+    this.labels = const {},
+  });
+  final bool date;
+  final bool priority;
+  final bool recurrence;
+  final bool project;
+
+  /// Label names, lower case.
+  final Set<String> labels;
+
+  static const none = QuickAddUnlinked();
+
+  QuickAddUnlinked copyWith({bool? date}) => QuickAddUnlinked(
+    date: date ?? this.date,
+    priority: priority,
+    recurrence: recurrence,
+    project: project,
+    labels: labels,
+  );
+}
+
 class QuickAddContext {
   const QuickAddContext({
     this.projectIdByName,
@@ -211,18 +240,14 @@ class QuickAddContext {
     this.zone,
     this.language,
     this.disableDates = false,
-    this.disablePriority = false,
-    this.disableRecurrence = false,
+    this.unlinked = QuickAddUnlinked.none,
   });
   final String? Function(String name)? projectIdByName;
   final bool Function(String name)? isKnownLabel;
   final TimeZoneRules? zone;
   final String? language;
   final bool disableDates;
-
-  /// QA-10: a priority word (`p1`) or repeat phrase the user unlinked stays in the title.
-  final bool disablePriority;
-  final bool disableRecurrence;
+  final QuickAddUnlinked unlinked;
 }
 
 class _Match {
@@ -621,7 +646,7 @@ QuickAddResult parseQuickAdd(
     final w = words[i];
     final lw = lower[i];
 
-    if (!ctx.disablePriority && prio.hasMatch(lw)) {
+    if (!ctx.unlinked.priority && prio.hasMatch(lw)) {
       priority = int.parse(lw[1]);
       priorityMatch = Span(wordStarts[i], wordStarts[i] + w.length, w);
       consumed.add(i);
@@ -643,7 +668,8 @@ QuickAddResult parseQuickAdd(
         }
       }
       final end = wordStarts[i + count - 1] + words[i + count - 1].length;
-      if (ctx.projectIdByName == null || resolvedId != null) {
+      if (!ctx.unlinked.project &&
+          (ctx.projectIdByName == null || resolvedId != null)) {
         projectName = nameOf(count);
         projectMatch = Span(
           wordStarts[i],
@@ -660,7 +686,8 @@ QuickAddResult parseQuickAdd(
     }
     if (w.startsWith('@') && w.length > 1) {
       final labelName = w.substring(1);
-      if (ctx.isKnownLabel == null || ctx.isKnownLabel!(labelName)) {
+      if (!ctx.unlinked.labels.contains(labelName.toLowerCase()) &&
+          (ctx.isKnownLabel == null || ctx.isKnownLabel!(labelName))) {
         labels.add(labelName);
         labelMatches.add(Span(wordStarts[i], wordStarts[i] + w.length, w));
         consumed.add(i);
@@ -669,7 +696,7 @@ QuickAddResult parseQuickAdd(
       continue;
     }
 
-    final rec = ctx.disableRecurrence
+    final rec = ctx.unlinked.recurrence
         ? null
         : _firstOf(lexicons, (lex) => _matchRecurrence(folded, i, lex));
     if (rec != null) {
@@ -686,7 +713,7 @@ QuickAddResult parseQuickAdd(
       i += rec.$2;
       continue;
     }
-    final date = ctx.disableDates
+    final date = ctx.disableDates || ctx.unlinked.date
         ? null
         : _firstOf(lexicons, (lex) => _matchDate(folded, i, now, tz, lex));
     if (date != null && matchedDate == null) {
@@ -702,7 +729,7 @@ QuickAddResult parseQuickAdd(
       i += date.consumed;
       continue;
     }
-    final time = ctx.disableDates
+    final time = ctx.disableDates || ctx.unlinked.date
         ? null
         : _firstOf(lexicons, (lex) => _matchTime(folded, i, lex));
     if (time != null && matchedTime == null) {

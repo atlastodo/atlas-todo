@@ -27,10 +27,10 @@ Checklist: ✅ QA-1 (`vectors_test`), QA-7 · ✅ QA-2, QA-4…6 (`quick_add_ui_
   it: Date, Priority, Project (not for subtasks), Labels, Repeat and Notes chips. A picked value shows
   on its chip with ✕ to clear, and overrides what the text says (a picked date also stops the text's
   date being read); labels are added to the text's. Adding resets the bar.
-- **QA-10** The first Backspace with the caret right after a recognised date, priority (`p1`) or repeat
-  phrase unlinks it instead of deleting a character: the words stay in the field and the title, and
-  that date, priority or repeat is not set ("Buy tomorrow's bread"). A second Backspace deletes as
-  usual. A phone's on-screen keyboard counts too (its Backspace arrives as an edit, which is undone).
+- **QA-10** The first Backspace with the caret right after a recognised phrase (a date, a repeat,
+  `p1`, `#project`, `@label`) unlinks it instead of deleting a character: the words stay in the field
+  and the title, and that date, repeat, priority, project or label is not set ("Buy tomorrow's
+  bread"); the # / @ suggestions close, so Enter adds the task. A second Backspace deletes as usual. A phone's on-screen keyboard counts too (its Backspace arrives as an edit, which is undone).
   ✕ on the date chip unlinks the date as well. An unlink is forgotten once its phrase leaves the
   text. Tests `quick_add_compose_test`.
 

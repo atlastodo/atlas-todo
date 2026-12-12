@@ -85,9 +85,10 @@ void main() {
   );
 
   testWidgets(
-    'QA-10: the first Backspace after p1 or a repeat keeps the words; a phone keyboard\'s too; the next one deletes',
+    'QA-10: the first Backspace after p1, a repeat, #project or @label keeps the words; a phone keyboard\'s too; the next one deletes',
     (tester) async {
       final store = await open(tester);
+      store.addProject('Home');
       String text() => tester.widget<TextField>(field()).controller!.text;
       Future<void> add() async {
         await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -106,6 +107,31 @@ void main() {
         [store.tasks.last.title, store.tasks.last.priority],
         ['Pack the p1', 4],
       );
+
+      // #project and @label: the words stay, nothing is linked, and Enter adds (no suggestion).
+      await tester.enterText(field(), 'Plan #Home');
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await settle(tester);
+      expect(text(), 'Plan #Home');
+      await add();
+      expect(
+        [store.tasks.last.title, store.tasks.last.projectId],
+        ['Plan #Home', null],
+      );
+      await tester.enterText(field(), 'Call @work @phone');
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await settle(tester);
+      await add();
+      final call = store.tasks.last;
+      expect(call.title, 'Call @phone');
+      expect(
+        [for (final id in call.labelIds) store.label(id)!.name],
+        ['work'],
+        reason: 'only the unlinked label stays words',
+      );
+      expect(store.labels.where((l) => l.name == 'phone'), isEmpty);
 
       // A phone keyboard: its Backspace arrives as the edit itself, here inside the text.
       Future<void> phoneBackspace(String before, int caret) async {
