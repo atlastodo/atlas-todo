@@ -245,7 +245,7 @@ void main() {
   );
 
   testWidgets(
-    'C-9: a dated subtask shows on the calendar; a swipe changes month',
+    'C-8, C-9: a dated subtask shows on the calendar; a swipe changes month',
     (tester) async {
       final store = await pumpApp(tester, empty: true);
       final parent = store.addTask(title: 'Trip');

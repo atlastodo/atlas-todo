@@ -19,5 +19,5 @@ Flutter: `lib/core/calendar.dart` (tests `test/calendar_test.dart`), `lib/ui/scr
 - **C-10** With no open task that has a due date, a hint under the toolbar says "Tasks with a due
   date show up here."; the grid stays. Test: `calendar_screen_test`.
 
-Checklist: ✅ C-1, C-10, C-2, C-4, C-7, C-9 (C-9: test/batch1_lists_test.dart) · 🟡 C-3, C-5, C-6, C-8 (built; no test yet) (tests: test/calendar_screen_test.dart, ported from CalendarScreen.test.tsx; move mode by
+Checklist: ✅ C-1, C-10, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9 (C-8, C-9: test/batch1_lists_test.dart) (tests: test/calendar_screen_test.dart, ported from CalendarScreen.test.tsx; move mode by
 long-press everywhere, mouse drag on wide screens)
