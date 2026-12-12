@@ -947,6 +947,17 @@ class AccountController extends ChangeNotifier {
     await vault.write(_sessionKey, jsonEncode(s.toJson()));
   }
 
+  /// N-25: saves the data and, signed in, the sync state (its unsent changes) before another tab
+  /// takes the app over.
+  Future<void> saveForHandOver() async {
+    final e = engine;
+    if (e != null) {
+      await _saveState(e.state);
+    } else {
+      await store.saveNow();
+    }
+  }
+
   Future<void> _saveState(SyncState state) async {
     if (session == null) return;
     // SY-S-12: the data first, so the state is never ahead of it.

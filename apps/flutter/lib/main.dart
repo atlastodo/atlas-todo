@@ -32,6 +32,8 @@ import 'sync/account_controller.dart';
 import 'sync/todo_sync.dart';
 import 'ui/browser_menu.dart';
 import 'ui/errors.dart';
+import 'ui/other_tab.dart';
+import 'ui/tabs.dart';
 import 'ui/deep_link.dart';
 import 'ui/screens/account.dart';
 import 'ui/shell.dart';
@@ -52,6 +54,8 @@ Future<void> main() async {
 }
 
 Future<void> _start() async {
+  // N-25: on the web, a tab opened while another runs the app waits until it is used here.
+  if (!await tryActivateTab()) await waitForThisTab();
   lockPhonePortrait();
   browserMenuOnlyInTextFields(web: kIsWeb);
   await coreReady(); // the Rust client core (WebAssembly on the web)
@@ -88,6 +92,8 @@ Future<void> _start() async {
   unawaited(store.reminderService!.start());
   final account = AccountController(store);
   await account.load();
+  // N-25: before another tab takes the app over, everything is saved.
+  onTabHandOver(account.saveForHandOver);
   runApp(
     StoreScope(
       store: store,

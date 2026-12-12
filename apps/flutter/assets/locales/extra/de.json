@@ -591,5 +591,8 @@
  "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Du wurdest abgemeldet. Melde dich erneut an, um weiter zu synchronisieren. Deine Änderungen auf diesem Gerät bleiben erhalten.",
  "This account predates encryption and cannot sign in.": "Dieses Konto stammt aus der Zeit vor der Verschlüsselung und kann sich nicht anmelden.",
  "Could not save the file.": "Die Datei konnte nicht gespeichert werden.",
- "Tasks with a due date show up here.": "Aufgaben mit Fälligkeitsdatum erscheinen hier."
+ "Tasks with a due date show up here.": "Aufgaben mit Fälligkeitsdatum erscheinen hier.",
+ "Atlas Todo is open in another tab": "Atlas Todo ist in einem anderen Tab geöffnet",
+ "It runs in one tab at a time, so your changes never overwrite each other. Use it here, and the other tab steps aside.": "Es läuft immer nur in einem Tab, damit sich deine Änderungen nie gegenseitig überschreiben. Nutze es hier, dann tritt der andere Tab zurück.",
+ "Use here": "Hier nutzen"
 }

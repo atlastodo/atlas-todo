@@ -591,5 +591,8 @@
  "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "A sua sessão foi terminada. Inicie sessão novamente para continuar a sincronizar. As suas alterações neste dispositivo são mantidas.",
  "This account predates encryption and cannot sign in.": "Esta conta é anterior à criptografia e não pode entrar.",
  "Could not save the file.": "Não foi possível salvar o arquivo.",
- "Tasks with a due date show up here.": "Tarefas com data de vencimento aparecem aqui."
+ "Tasks with a due date show up here.": "Tarefas com data de vencimento aparecem aqui.",
+ "Atlas Todo is open in another tab": "O Atlas Todo está aberto em outra aba",
+ "It runs in one tab at a time, so your changes never overwrite each other. Use it here, and the other tab steps aside.": "Ele roda em uma aba por vez, para que suas alterações nunca se sobrescrevam. Use aqui e a outra aba sai do caminho.",
+ "Use here": "Usar aqui"
 }

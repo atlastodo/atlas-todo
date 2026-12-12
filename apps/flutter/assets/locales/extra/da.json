@@ -591,5 +591,8 @@
  "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Du blev logget ud. Log ind igen for at fortsætte synkroniseringen. Dine ændringer på denne enhed bevares.",
  "This account predates encryption and cannot sign in.": "Denne konto er ældre end krypteringen og kan ikke logge ind.",
  "Could not save the file.": "Filen kunne ikke gemmes.",
- "Tasks with a due date show up here.": "Opgaver med en forfaldsdato vises her."
+ "Tasks with a due date show up here.": "Opgaver med en forfaldsdato vises her.",
+ "Atlas Todo is open in another tab": "Atlas Todo er åben i en anden fane",
+ "It runs in one tab at a time, so your changes never overwrite each other. Use it here, and the other tab steps aside.": "Den kører i én fane ad gangen, så dine ændringer aldrig overskriver hinanden. Brug den her, så træder den anden fane til side.",
+ "Use here": "Brug her"
 }

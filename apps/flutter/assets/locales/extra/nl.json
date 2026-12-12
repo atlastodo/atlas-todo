@@ -591,5 +591,8 @@
  "You were signed out. Sign in again to keep syncing. Your changes on this device are kept.": "Je bent uitgelogd. Log opnieuw in om te blijven synchroniseren. Je wijzigingen op dit apparaat blijven bewaard.",
  "This account predates encryption and cannot sign in.": "Dit account is van vóór de versleuteling en kan niet inloggen.",
  "Could not save the file.": "Het bestand kon niet worden opgeslagen.",
- "Tasks with a due date show up here.": "Taken met een deadline verschijnen hier."
+ "Tasks with a due date show up here.": "Taken met een deadline verschijnen hier.",
+ "Atlas Todo is open in another tab": "Atlas Todo is geopend in een ander tabblad",
+ "It runs in one tab at a time, so your changes never overwrite each other. Use it here, and the other tab steps aside.": "Het draait in één tabblad tegelijk, zodat je wijzigingen elkaar nooit overschrijven. Gebruik het hier, dan stapt het andere tabblad opzij.",
+ "Use here": "Hier gebruiken"
 }
