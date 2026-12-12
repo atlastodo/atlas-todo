@@ -32,6 +32,7 @@ import 'sync/account_controller.dart';
 import 'sync/todo_sync.dart';
 import 'ui/browser_menu.dart';
 import 'ui/errors.dart';
+import 'ui/widgets/announcer.dart';
 import 'ui/other_tab.dart';
 import 'ui/page_language.dart';
 import 'ui/tabs.dart';
@@ -154,6 +155,8 @@ class _AtlasAppState extends State<AtlasApp> {
       theme: buildTheme(store.prefs.accent, false),
       darkTheme: buildTheme(store.prefs.accent, true),
       routerConfig: _router,
+      // N-27: screen-reader announcements for what changes on its own.
+      builder: (context, child) => Announcer(child: child!),
     );
   }
 }

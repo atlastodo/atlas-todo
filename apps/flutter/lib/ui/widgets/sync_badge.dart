@@ -13,20 +13,32 @@ import '../theme.dart';
 import 'common.dart';
 import 'sheet.dart';
 
+/// SY-U-1: the badge's one word for [s].
+String syncStatusWord(SyncStatus s) => switch (s) {
+  SyncStatus.local => tr('Local'),
+  SyncStatus.syncing => tr('Syncing…'),
+  SyncStatus.offline => tr('Offline'),
+  SyncStatus.unreachable => tr('Unreachable'),
+  SyncStatus.slow => tr('Slow'),
+  SyncStatus.updateRequired => tr('Update needed'),
+  SyncStatus.error => tr('Sync error'),
+  SyncStatus.synced => tr('Synced'),
+};
+
 /// What the badge shows: a colour (null: the spinning icon) and one word.
 (Color?, String) _state(BuildContext context, AccountController? account) {
   final c = context.c;
   const amber = Color(0xFFF59E0B);
-  return switch (account?.syncStatus ?? SyncStatus.local) {
-    SyncStatus.local => (c.faint, tr('Local')),
-    SyncStatus.syncing => (null, tr('Syncing…')),
-    SyncStatus.offline => (c.danger, tr('Offline')),
-    SyncStatus.unreachable => (c.danger, tr('Unreachable')),
-    SyncStatus.slow => (amber, tr('Slow')),
-    SyncStatus.updateRequired => (c.danger, tr('Update needed')),
-    SyncStatus.error => (amber, tr('Sync error')),
-    SyncStatus.synced => (c.success, tr('Synced')),
+  final s = account?.syncStatus ?? SyncStatus.local;
+  final color = switch (s) {
+    SyncStatus.local => c.faint,
+    SyncStatus.syncing => null,
+    SyncStatus.offline || SyncStatus.unreachable => c.danger,
+    SyncStatus.updateRequired => c.danger,
+    SyncStatus.slow || SyncStatus.error => amber,
+    SyncStatus.synced => c.success,
   };
+  return (color, syncStatusWord(s));
 }
 
 Widget _mark(Color? color) => color == null

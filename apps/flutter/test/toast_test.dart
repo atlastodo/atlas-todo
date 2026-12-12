@@ -96,11 +96,18 @@ void main() {
     expect(_isUnder(top, tester.renderObject(card)), isTrue);
   });
 
-  testWidgets('it goes once its time is up (TO-1)', (tester) async {
+  testWidgets('it is announced and goes once its time is up (TO-1, N-27)', (
+    tester,
+  ) async {
     final store = await pumpApp(tester);
+    tester.takeAnnouncements();
     toast(tester.element(find.byType(Sidebar)), 'Archived');
     await settle(tester);
     expect(card, findsOneWidget);
+    expect(
+      [for (final a in tester.takeAnnouncements()) a.message],
+      ['Archived'],
+    );
     await tester.pump(Duration(seconds: store.prefs.toastSeconds));
     await settle(tester);
     expect(card, findsNothing);

@@ -22,13 +22,16 @@ missing.
 - **Text size:** text follows the system's font size; every screen is checked at 130% and 200%
   on a phone and at 200% on a desktop, and in the longer languages, for anything cut off or
   overflowing (spec N-15).
+- **Announcements:** a screen reader says each toast, the sync status when it runs into trouble
+  and when it recovers, and the end of a focus phase (spec N-27). On the web the page's
+  language follows the app's, so it is read with the right pronunciation.
+- **Reduced motion:** with the system setting on, animations are cut short on Android and the
+  Linux desktop, and a toast still stays its full time (spec N-26).
 
 ## Known gaps
 
-- With the system's reduce-motion setting on, animations still play.
-- Toasts, the sync status and the focus timer are shown, not announced to screen readers.
-- On the web, the page's language stays English whatever the UI language, so a screen reader
-  reads Danish with English pronunciation.
+- On the web, animations play even with the browser's reduce-motion setting on: Flutter's web
+  engine doesn't read it. On Android and the Linux desktop they are cut short.
 - Reordering tasks and habits needs dragging; only sections have "Move up" and "Move down" in
   their menu.
 - Single-key shortcuts (such as `j`, `k`, `a`, `c`, `t`) can't be turned off or remapped, which

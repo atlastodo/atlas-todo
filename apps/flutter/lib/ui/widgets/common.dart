@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'sheet.dart';
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/store.dart';
@@ -1002,6 +1003,15 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
   )..forward().whenComplete(_close);
   bool _closing = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // N-27: a screen reader says the toast; its actions are reachable as buttons.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) announce(context, widget.message);
+    });
+  }
+
   Future<void> _close() async {
     if (_closing || !mounted) return;
     _closing = true;
@@ -1200,4 +1210,14 @@ class ColorSwatchButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// N-27: says [message] through the screen reader, if one is on; politely, after what it is
+/// reading.
+void announce(BuildContext context, String message) {
+  SemanticsService.sendAnnouncement(
+    View.of(context),
+    message,
+    Directionality.of(context),
+  );
 }

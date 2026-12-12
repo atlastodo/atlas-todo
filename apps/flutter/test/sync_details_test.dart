@@ -76,6 +76,8 @@ void main() {
       account.notifyListeners();
       await settle(tester);
       expect(badgeWord(tester), 'Slow');
+      // N-27: trouble is announced as it starts.
+      expect([for (final a in tester.takeAnnouncements()) a.message], ['Slow']);
 
       engine
         ..phase = SyncPhase.offline
@@ -89,8 +91,29 @@ void main() {
       account.notifyListeners();
       await settle(tester);
       expect(badgeWord(tester), 'Unreachable');
+      expect(
+        [for (final a in tester.takeAnnouncements()) a.message],
+        ['Offline', 'Unreachable'],
+      );
       await openDetails(tester);
       expect(find.textContaining('can’t reach the server'), findsOneWidget);
+
+      // N-27: the way back is said once; the routine rounds after it are not.
+      engine
+        ..phase = SyncPhase.idle
+        ..lastError = null;
+      account.notifyListeners();
+      await settle(tester);
+      engine.phase = SyncPhase.syncing;
+      account.notifyListeners();
+      await settle(tester);
+      engine.phase = SyncPhase.idle;
+      account.notifyListeners();
+      await settle(tester);
+      expect(
+        [for (final a in tester.takeAnnouncements()) a.message],
+        ['Synced'],
+      );
     },
   );
 

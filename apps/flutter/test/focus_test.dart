@@ -8,6 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app.dart';
 
+/// N-27: what the screen reader was told since the last call.
+List<String> _said(WidgetTester tester) => [
+  for (final a in tester.takeAnnouncements()) a.message,
+];
+
 void main() {
   testWidgets(
     'controller: a completed work phase logs a session and parks on the break',
@@ -38,7 +43,7 @@ void main() {
   );
 
   testWidgets(
-    'FO-4: a clock running out chimes; a skip, a stop or Chime off does not',
+    'FO-4, N-27: a clock running out chimes and is announced; a skip, a stop or Chime off does not chime',
     (tester) async {
       final store = await pumpApp(tester);
       var t = 0, chimes = 0;
@@ -53,6 +58,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(chimes, 1);
       expect(store.focus.run!.phase, Phase.shortBreak);
+      expect(_said(tester), ['Time for a break']);
 
       store.focus.resume(); // the break starts
       store.focus.skip();
@@ -65,6 +71,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(store.focus.run!.phase, Phase.shortBreak);
       expect(chimes, 1, reason: 'Chime is off');
+      expect(_said(tester), [
+        'Time for a break',
+      ], reason: 'said with the chime off too');
       store.focus.stop();
       await tester.pump(const Duration(seconds: 15));
     },

@@ -594,5 +594,7 @@
  "Tasks with a due date show up here.": "Les tâches avec une échéance s’affichent ici.",
  "Atlas Todo is open in another tab": "Atlas Todo est ouvert dans un autre onglet",
  "It runs in one tab at a time, so your changes never overwrite each other. Use it here, and the other tab steps aside.": "Il fonctionne dans un seul onglet à la fois, pour que vos modifications ne s’écrasent jamais. Utilisez-le ici, et l’autre onglet s’efface.",
- "Use here": "Utiliser ici"
+ "Use here": "Utiliser ici",
+ "Time to focus": "C’est l’heure de se concentrer",
+ "Time for a break": "C’est l’heure d’une pause"
 }

@@ -594,5 +594,7 @@
  "Tasks with a due date show up here.": "Opgaver med en forfaldsdato vises her.",
  "Atlas Todo is open in another tab": "Atlas Todo er åben i en anden fane",
  "It runs in one tab at a time, so your changes never overwrite each other. Use it here, and the other tab steps aside.": "Den kører i én fane ad gangen, så dine ændringer aldrig overskriver hinanden. Brug den her, så træder den anden fane til side.",
- "Use here": "Brug her"
+ "Use here": "Brug her",
+ "Time to focus": "Tid til fokus",
+ "Time for a break": "Tid til en pause"
 }
