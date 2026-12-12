@@ -389,12 +389,11 @@ void main() async {
       await c.signUp(email: e, password: pw);
       expect(await c.verifyPassword(pw), isTrue); // online; keeps the check
       // The same device, later, with its server out of reach.
-      const vault = FlutterSecureStorage();
       final saved =
-          jsonDecode((await vault.read(key: 'atlas.account.v1'))!) as Map;
-      await vault.write(
-        key: 'atlas.account.v1',
-        value: jsonEncode({...saved, 'server': 'http://127.0.0.1:9'}),
+          jsonDecode((await c.vault.read('atlas.account.v1'))!) as Map;
+      await c.vault.write(
+        'atlas.account.v1',
+        jsonEncode({...saved, 'server': 'http://127.0.0.1:9'}),
       );
       final later = AccountController(emptyStore());
       await later.load();

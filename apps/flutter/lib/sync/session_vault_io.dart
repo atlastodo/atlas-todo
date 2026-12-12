@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -21,11 +22,30 @@ Future<void> lockAppFolder() async {
 }
 
 /// SY-A-17: the Android Keystore, or the desktop's keyring (Secret Service) on Linux. Where the
-/// keyring can't be used (a desktop without one), a file in the app's folder that only this user
-/// can read.
+/// keyring can't be used (a desktop without one, or one that drops writes), a file in the app's
+/// folder that only this user can read.
 class _SecureVault implements SessionVault {
   static const _storage = FlutterSecureStorage();
+  // SY-A-17: flutter_secure_storage_linux packs values into a JSON object, turning inner quotes
+  // into `\"`. Passwordless GNOME keyrings write secrets unescaped and read them with
+  // g_key_file_get_string, which rejects `\"` and drops the secret. Base64 keeps only safe ASCII.
+  static const _b64Prefix = 'b64:';
   bool _keyringFailed = false;
+
+  static String _encode(String value) => Platform.isLinux
+      ? '$_b64Prefix${base64.encode(utf8.encode(value))}'
+      : value;
+
+  static String? _decode(String raw) {
+    if (Platform.isLinux && raw.startsWith(_b64Prefix)) {
+      try {
+        return utf8.decode(base64.decode(raw.substring(_b64Prefix.length)));
+      } on Object {
+        return null;
+      }
+    }
+    return raw;
+  }
 
   @override
   Future<bool> get durable async => true;
@@ -41,7 +61,10 @@ class _SecureVault implements SessionVault {
     if (!_keyringFailed) {
       try {
         final v = await _storage.read(key: name);
-        if (v != null) return v;
+        if (v != null && v.isNotEmpty) {
+          final decoded = _decode(v);
+          if (decoded != null) return decoded;
+        }
       } on Object {
         _keyringFailed = true;
       }
@@ -57,11 +80,23 @@ class _SecureVault implements SessionVault {
 
   @override
   Future<void> write(String name, String value) async {
+    final encoded = _encode(value);
     if (!_keyringFailed) {
       try {
-        await _storage.write(key: name, value: value);
-        if (Platform.isLinux) await _deleteFile(name);
-        return;
+        await _storage.write(key: name, value: encoded);
+        if (!Platform.isLinux) return;
+        // SY-A-17: verify the keyring kept what was written; some desktop keyrings silently drop
+        // or mangle values without returning an error.
+        if (await _storage.read(key: name) == encoded) {
+          await _deleteFile(name);
+          return;
+        }
+        _keyringFailed = true;
+        try {
+          await _storage.delete(key: name);
+        } on Object {
+          // Best effort so a stale keyring entry cannot shadow the fallback file.
+        }
       } on Object {
         _keyringFailed = true;
         if (!Platform.isLinux) rethrow;
