@@ -1,33 +1,22 @@
-## v0.2.0-rc.9
+## v0.2.0-rc.10
 
 ### Features
-- A desktop entry and icons in the release tarball
-- Third-party licences and the source address in About
-- The server holds the commenter role
-- Keep the session in the platform's secure store
-- Say when the server needs a newer app
-- Folders open Projects with them expanded
+- Calendar, Stats and an empty project say what will show there
+- Export saves a file on every platform, and a passkey-only account can export
 
 ### Fixes
-- Sign in again after a server sign-out, the sidebar's order on the phone, dimmed menus
-- Every tapped control is a named button the keyboard reaches
-- Nothing overflows in longer languages or at larger text sizes
-- Pick dates and times in the app's time zone
-- Never wipe or overwrite the account after a crash or a sign-out
-- Refuse an account on the PBKDF2 password scheme
-- Icon buttons are named buttons the keyboard reaches
-- White text on a set compose chip
-- Chips, tooltips, menus and snackbars in Inter
-- Start even when IndexedDB does not answer
-- Removing an account's data, failed saves and plain-http servers
+- Secondary and overdue text read on selected rows, the phone's chosen tab is a solid pill
+- An unexpected error says so in words, never raw
+- Nothing overflows a small phone, the keyboard leaves the buttons in view
+- Undo after completing recurring tasks from the toolbar leaves no duplicate
+- A data file that does not read is kept aside before it is saved over
+- Notifications show in release builds, and a tap that starts the app opens its task
+
+### Changes
+- Lists build only the rows in view, and a change costs what it changed
 
 ### Documentation
-- Sign-out, CI and lint details brought up to date; a roadmap
-- Tick only what a test covers; mark 0.1 sources as history
-- Where the focus chime comes from
-- Describe the Flutter app, not 0.1's React Native and Electron apps
-- Unique passkey ids and checklists that name real tests
-- Screenshots of the Flutter app
+- The admin panel's bug reports are 0.1's
 
 ### Maintenance
-- 7 maintenance commits (CI, build, tests) ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0-rc.8...v0.2.0-rc.9))
+- 1 dependency update, 4 maintenance commits (CI, build, tests) ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0-rc.9...v0.2.0-rc.10))
