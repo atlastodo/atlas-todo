@@ -339,12 +339,15 @@ class _ProjectScreenState extends State<ProjectScreen> {
                           TaskTile(key: ValueKey(t.id), task: t),
                         if (sections.isEmpty || tasksIn(null).isNotEmpty)
                           _SectionDropTarget(
+                            // QA-3: keyed, so an open field stays open as tasks are added above it.
+                            key: const ValueKey('add/'),
                             projectId: p.id,
                             sectionId: null,
                             child: InlineAddTask(projectId: p.id),
                           ),
                         for (final s in sections) ...[
                           _SectionDropTarget(
+                            key: ValueKey('section/${s.id}'),
                             projectId: p.id,
                             sectionId: s.id,
                             before: tasksIn(s.id).firstOrNull,
@@ -368,6 +371,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                             for (final t in tasksIn(s.id))
                               TaskTile(key: ValueKey(t.id), task: t),
                             _SectionDropTarget(
+                              key: ValueKey('add/${s.id}'),
                               projectId: p.id,
                               sectionId: s.id,
                               child: InlineAddTask(
@@ -413,6 +417,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
 /// Drop onto a section header (lands first) or its "Add task" row (lands last).
 class _SectionDropTarget extends StatelessWidget {
   const _SectionDropTarget({
+    super.key,
     required this.projectId,
     required this.sectionId,
     required this.child,

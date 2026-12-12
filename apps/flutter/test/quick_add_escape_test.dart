@@ -19,14 +19,36 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('an empty quick add closes with one Esc (QA-19)', (tester) async {
-    await pumpApp(tester);
-    await openInProject(tester);
-    expect(find.byType(QuickAddField), findsOneWidget);
-    await esc(tester);
-    expect(find.byType(QuickAddField), findsNothing);
-    expect(find.text('Discard task?'), findsNothing);
-  });
+  testWidgets(
+    'Enter adds and keeps it open; an empty one closes with one Esc (QA-3, QA-19)',
+    (tester) async {
+      final store = await pumpApp(tester);
+      await openInProject(tester);
+      expect(find.byType(QuickAddField), findsOneWidget);
+      await tester.enterText(
+        find.byType(EditableText).first,
+        'Draft the brief',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(store.liveTasks.any((t) => t.title == 'Draft the brief'), isTrue);
+      expect(
+        find.byType(QuickAddField),
+        findsOneWidget,
+        reason: 'open for the next',
+      );
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .controller
+            .text,
+        isEmpty,
+      );
+      await esc(tester);
+      expect(find.byType(QuickAddField), findsNothing);
+      expect(find.text('Discard task?'), findsNothing);
+    },
+  );
 
   testWidgets(
     'with a draft, Esc asks first: Cancel keeps it, Discard closes it (QA-19)',
