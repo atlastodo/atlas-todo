@@ -12,9 +12,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/zones.dart';
 
 dynamic vectors(String name) =>
-    jsonDecode(File('test/vectors/$name.json').readAsStringSync());
+    jsonDecode(File('../../test-vectors/$name.json').readAsStringSync());
 
 void main() {
+  test('quick_add_lexicons.json matches Rust rules copy', () {
+    final flutterLex = File('assets/quick_add_lexicons.json')
+        .readAsStringSync();
+    final rustLex = File(
+      '../../crates/atlas-todo-rules/src/rules/quick_add_lexicons.json',
+    ).readAsStringSync();
+    expect(flutterLex, rustLex);
+  });
+
   group('recurrence', () {
     final v = vectors('recurrence_vectors');
     for (final c in v['vectors'] as List) {

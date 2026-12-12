@@ -1,5 +1,5 @@
 name: atlas
-description: "Atlas Todo, ported to Flutter (local-first)."
+description: "Atlas Todo: an end-to-end encrypted to-do app."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -52,8 +52,8 @@ dependencies:
   package_info_plus: ^10.2.2
   device_info_plus: ^13.3.0
   # The sync client (with the Rust client core's Dart binding), from the core repository at the
-  # release this app pins (the same version as the @atlastodo/* packages and the atlas-client tag in
-  # Cargo.toml). A gitignored pubspec_overrides.yaml points them at a local checkout instead.
+  # release this app pins (matching the atlas-client tag in Cargo.toml and nix/core.json). A
+  # gitignored pubspec_overrides.yaml points them at a local checkout instead.
   atlas_client:
     git:
       url: https://github.com/atlastodo/atlas

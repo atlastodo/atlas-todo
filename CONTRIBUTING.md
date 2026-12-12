@@ -239,12 +239,6 @@ no secrets, so they get the same checks:
 
 The audit is informational, so a red audit check on a pull request does not block it.
 
-## Bug reports from the app
-
-The app's _Report a problem_ screen sends a report to the server it is connected to. It shows up
-in that server's admin panel, not in this repository. To report a bug in Atlas Todo itself, open
-a GitHub issue.
-
 ## License
 
 By contributing you agree that your contributions are licensed under the repository's

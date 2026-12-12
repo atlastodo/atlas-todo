@@ -5,7 +5,7 @@ core `stats.ts`. Flutter: `lib/core/stats.dart` (tests `test/stats_test.dart`), 
 
 - **S-1** Range chips: **7 days | 30 days | 90 days** (default 30).
 - **S-2** Stat cards: completed in the range (green check), current streak in days (`completedStreak`, flame),
-  and a third card (the original: focused time; here: best habit streak, since focus is out of scope).
+  and focused time (FO-3) / best habit streak.
 - **S-3** "COMPLETED PER DAY": a bar chart over the range (`completionsByDay`); for 90 days per week
   (`completionsByWeek`). "Peak N" top-right, the first date bottom-left, "Today" bottom-right.
 - **S-4** "BY PROJECT": bars per project (`completionsByProject`) in the project colour, count on the right; Inbox for none.

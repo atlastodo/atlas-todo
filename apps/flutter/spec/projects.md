@@ -37,8 +37,8 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
   its Add task (the list view). Test: `projects_test`.
 
 Checklist: ✅ P-8 (`projects_test`) · ✅ IC-1 · ✅ P-H-1 (`projects_test`) · ✅ P-1…3, P-5, P-7, T-DD-1…3 · ✅ P-4 (`board_extras_test`), P-6 (`projects_test`) (drag and drop: `drag_test`; core: `duplicate.dart`, tests `duplicate_test` ported from duplicateProject.test.ts,
-duplicateSection.test.ts and sectionOps.test.ts; UI: `projects_test`). Sections move up/down from their menu
-rather than by drag.
+duplicateSection.test.ts and sectionOps.test.ts; UI: `projects_test`). In list view, sections move up/down from their menu
+rather than by drag; on the board, section columns drag to reorder (B-5).
 
 ## Board extras
 

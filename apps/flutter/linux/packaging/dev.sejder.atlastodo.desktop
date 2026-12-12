@@ -2,7 +2,7 @@
 Type=Application
 Name=Atlas Todo
 GenericName=Todo & Task Management
-Comment=Local-first todo and task management
+Comment=End-to-end encrypted to-do and task management
 Exec=atlas_todo
 Icon=dev.sejder.atlastodo
 Terminal=false

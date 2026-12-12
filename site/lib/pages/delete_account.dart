@@ -22,7 +22,7 @@ final deleteAccount = Page(
         li([
           'Tap ',
           strong('Delete account'),
-          ' and confirm with your password.',
+          ' and confirm with your password or passkey.',
         ]),
       ]),
     ]),

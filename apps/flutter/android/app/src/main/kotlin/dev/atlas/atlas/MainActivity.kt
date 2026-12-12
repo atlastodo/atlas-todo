@@ -23,6 +23,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -144,6 +145,12 @@ class MainActivity : FlutterActivity() {
         result.error("io", e.message, null)
       }
     }
+  }
+
+  override fun onDestroy() {
+    pendingSave = null
+    scope.cancel()
+    super.onDestroy()
   }
 
   private companion object {

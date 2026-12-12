@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 rust-version.workspace = true
-description = "Atlas Todo's rules on Atlas core's engine: its app definition, the task rules, recurrence, quick add, filters and the todo client, at parity with @atlastodo/todo-core."
+description = "Atlas Todo's rules on Atlas core's engine: its app definition, the task rules, recurrence, quick add, filters and the todo client, shared with the Flutter app."
 
 [dependencies]
 atlas-client = { workspace = true }

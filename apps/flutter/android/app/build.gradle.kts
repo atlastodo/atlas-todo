@@ -21,20 +21,18 @@ android {
     }
 
     defaultConfig {
-        // The React Native app's id: the Play listing's. A pre-release uploads this app to its
-        // internal track (release.yml), so testers' installs update from React Native to Flutter.
-        // ATLAS_APP_ID overrides it for a fork, as apps/mobile/app.config.ts reads it.
+        // The Play listing's application id; ATLAS_APP_ID overrides it for a fork.
         applicationId = System.getenv("ATLAS_APP_ID")?.takeIf { it.isNotEmpty() } ?: "dev.sejder.atlastodo"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // From pubspec.yaml's `version: X.Y.Z+CODE`, which version:bump keeps in step with app.json.
+        // From pubspec.yaml's `version: X.Y.Z+CODE`, updated by version:bump.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["appLabel"] = "Atlas Todo"
     }
 
-    // The release's upload key when ANDROID_KEYSTORE names one (release.yml, as the React Native
-    // app's), else the debug key so `flutter run --release` works locally.
+    // The release's upload key when ANDROID_KEYSTORE names one (release.yml),
+    // else the debug key so `flutter run --release` works locally.
     val keystore = System.getenv("ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
     signingConfigs {
         if (keystore != null) {

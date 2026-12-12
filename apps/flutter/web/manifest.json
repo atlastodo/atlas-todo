@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#ffffff",
     "theme_color": "#4f46e5",
-    "description": "Atlas Todo: a local-first to-do app.",
+    "description": "Atlas Todo: an end-to-end encrypted to-do app.",
     "prefer_related_applications": false,
     "icons": [
         {

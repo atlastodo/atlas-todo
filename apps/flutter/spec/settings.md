@@ -1,9 +1,9 @@
 # Settings
 
 Ported from 0.1 (React Native; the files are in git history, before the Flutter app replaced them): `screens/SettingsScreen.tsx`, `screens/settings/*`, `nav/settingsNav.ts`, `hooks/usePreferences.ts`.
-Flutter: `lib/ui/screens/more.dart` (SettingsScreen), `lib/data/store.dart` (Preferences).
+Flutter: `lib/ui/screens/settings.dart` (SettingsScreen), `lib/data/store.dart` (Preferences).
 
-One section at a time on wide screens (a section list on the left), a list on phones. Sections in scope:
+One section at a time on wide screens (a section list on the left), and on phones a horizontal pill bar switching sections in place (SE-P-1). Sections in scope:
 
 - **SE-1 Appearance**: theme (System/Light/Dark), accent (6), quick-add language.
 - **SE-1b Readable colours** ("Bold selection", picked from the schemes in `theme.dart`): every
@@ -32,7 +32,7 @@ One section at a time on wide screens (a section list on the left), a list on ph
   preview; Auto is Medium) and **region format** (15 regions after todo-core's `regions.ts`, or the
   app's own "8 Oct" English). The region decides day/month order and month names in due chips and
   full dates. Older `use_24h` settings carry over. Tests: `format_test`.
-- **SE-5 Features**: Habits and Stats on/off (hides their nav entries).
+- **SE-5 Features**: Habits, Stats, Countdowns (CD-1) and Focus timer (FO-1, FO-4) on/off (hides their nav entries).
 - **SE-6 Labels**: rename, recolour, delete labels.
 - **SE-7 Data**: export JSON, import JSON, delete everything.
 - **SE-7b** A new install starts empty: no sample tasks, projects or habits, with or without an
@@ -62,8 +62,8 @@ One section at a time on wide screens (a section list on the left), a list on ph
 - **SE-H-1** Haptic feedback (on by default) gates every vibration: tab switches, opening the menu
   and the task menu, completing a task, checking in a habit, swipe thresholds, drag lift and drop.
 
-Checklist: ✅ SE-1…SE-8, SE-8b (`settings_screen_test`), SE-H-1 (`haptics_test`) (tests: test/settings_screen_test.dart, ported from SettingsScreen.test.tsx). Wide
-screens show the section list beside the section; phones push a page per section.
+Checklist: ✅ SE-1…SE-9, SE-1b, SE-7b, SE-7c, SE-8b, SE-P-1 (`settings_screen_test`, `theme_test`, `sidebar_polish_test`, `demo_test`), SE-H-1 (`haptics_test`) (tests: test/settings_screen_test.dart, ported from SettingsScreen.test.tsx). Wide
+screens show the section list beside the section; phones switch sections in place via a horizontal pill bar (SE-P-1).
 
 ## Time zone
 

@@ -170,5 +170,5 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   person picks (a download on the web). Bytes come from this device, else the server, and are
   checked against the blob's address and the plaintext hash before use. Tests `attachments_test`.
   Flutter: different. No thumbnails (the original writes none either), no upload queue screen:
-  retries ride the sync rounds. The web keeps blobs in local storage, so large files there are
-  fetched again when opened.
+  retries ride the sync rounds. On the web, attachment blobs are cached in IndexedDB (DT-6); when
+  IndexedDB is unavailable (some private windows, SY-A-17), files are fetched again when opened.

@@ -129,10 +129,10 @@ flutter.buildFlutterApplication (
 
     desktopItems = [
       (makeDesktopItem {
-        name = "atlas-desktop";
+        name = "dev.sejder.atlastodo";
         desktopName = "Atlas Todo";
         genericName = "Todo & Task Management";
-        comment = "Local-first todo and task management";
+        comment = "End-to-end encrypted to-do and task management";
         exec = "atlas-desktop";
         icon = "atlas-todo";
         terminal = false;

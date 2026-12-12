@@ -36,7 +36,7 @@ The design and the code have not had an independent security audit.
 
 ## Verifying a release
 
-Release files (APK, AAB, Linux tarball, web app tarball) carry GitHub build provenance
+Release files (APK, AAB, Linux tarball, web app tarball, CLI archives) carry GitHub build provenance
 attestations, which show they were built by this repository's release workflow from the tagged
 commit:
 
@@ -46,8 +46,9 @@ gh attestation verify atlas-todo-X.Y.Z.apk --repo atlastodo/atlas-todo
 
 Each release also lists `SHA256SUMS.txt`. Releases up to 0.1.11-rc.5 were made in the core repository (then named
 `atlastodo/atlas-todo`, now `atlastodo/atlas`); verify those with `--repo atlastodo/atlas`.
-Releases before 0.1.10 have no attestations. The server image is verified against the core
-repository, as its SECURITY.md shows.
+Releases before 0.1.10 have no attestations. The combined Docker image (`ghcr.io/atlastodo/atlas-todo`)
+is verified against this repository (`atlastodo/atlas-todo`), while the core server image
+(`ghcr.io/atlastodo/atlas`) is verified against the core repository, as its SECURITY.md shows.
 
 ## Scope
 

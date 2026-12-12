@@ -12,8 +12,8 @@ AGPL-3.0-only). It is built spec-first:
 3. **UI.** The Flutter screens follow the spec, in Flutter's own idiom: widgets, `ChangeNotifier`
    state, Material where it fits. The aim is a very similar app, not a pixel copy.
 
-The port started **local-first** (one device, data in `shared_preferences`) and is being extended
-to the full app; see [What is left](#what-is-left).
+The port is **local-first** (works offline on one device, with optional end-to-end encrypted account
+sync and sharing). Data is stored in app files / IndexedDB (`SY-S-12`).
 
 ## Status
 
@@ -40,9 +40,8 @@ Each spec ends with its own checklist (✅ done · 🟡 partial · ⬜ to do · 
 
 ## What is left
 
-The port is growing from local-first into the full app: accounts, end-to-end encrypted sync and
-sharing, plus the local features it skipped. [MISSING.md](MISSING.md) is the working list, in build
-order; items move into the area specs as they land.
+All planned local, sync, and sharing features in [MISSING.md](MISSING.md) are implemented; remaining
+work is tracked in the area specs and `0.2` stabilisation checklists.
 
 ## Running
 

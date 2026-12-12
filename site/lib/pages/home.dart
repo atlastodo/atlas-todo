@@ -80,10 +80,7 @@ final home = Page(
         p([
           'Use it in the browser, on Android or on the Linux desktop, or run your own server with '
               'Docker: see the ',
-          a(
-            '$coreRepoUrl/blob/main/docs/self-hosting.md',
-            'self-hosting guide',
-          ),
+          a('$repoUrl/blob/main/docs/self-hosting.md', 'self-hosting guide'),
           '.',
         ]),
       ]),
