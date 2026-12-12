@@ -293,11 +293,14 @@ Checklist: ✅ SY-U-1…8 (`sidebar_polish_test`, `sync_details_test`)
   still beats what it beat before, and later edits elsewhere beat it), and pushes again, once.
 - **SY-S-12** The sync state is kept compactly: stamps as `[wall, counter, node#]` against one table
   of device nodes (the older form still reads), in its own file on phones and desktops (written
-  whole, then swapped in; moved over from shared_preferences once), in browser storage on the web.
-  The app's data is kept the same way, in its own file. It is saved before the sync state that
+  whole, then swapped in; moved over from shared_preferences once), on the web in IndexedDB (which
+  holds far more than localStorage's 5 MB a site; moved over from localStorage at the first write
+  after reading it there, so nothing is lost; a browser without a working IndexedDB keeps
+  localStorage). The app's data is kept the same way, in its own file or IndexedDB entry. It is saved before the sync state that
   matches it, and at once when the app goes to the background or closes, so a crash between the
   two never leaves a sync state ahead of the data (which would read the data's absence as local
-  deletes). Test: `sync_details_test`.
+  deletes). Test: `sync_details_test`; the web's IndexedDB and the move checked in a browser
+  (manual).
 - **SY-S-16** Data that is gone or unreadable while the sync state is not (a lost or damaged file)
   is never taken for deleting everything: the sync state's baseline is dropped and the next round
   rebuilds the data from a snapshot with the queue on top (as SY-S-15), so nothing is deleted on

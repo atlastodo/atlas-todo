@@ -1,12 +1,12 @@
 // SY-S-12: where a signed-in device keeps its sync state (the merged entities, the outbox, the
 // cursor), and every device its data: each in its own file in the app's support folder, written
-// whole and swapped in, so a crash mid-write leaves the last good copy. The web, and anywhere that
-// folder is not to be had, keeps it in shared_preferences, where it always was (and from where a
-// native device moves it once).
+// whole and swapped in, so a crash mid-write leaves the last good copy. The web keeps each in
+// IndexedDB; anywhere neither is to be had keeps it in shared_preferences, where it always was
+// (and from where a device moves it once).
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'state_store_stub.dart' if (dart.library.io) 'state_store_io.dart';
+import 'state_store_web.dart' if (dart.library.io) 'state_store_io.dart';
 
 abstract class SyncStateStore {
   Future<String?> read();
