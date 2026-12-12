@@ -1245,13 +1245,31 @@ class ProjectsScreen extends StatelessWidget {
                     style: TextStyle(color: c.muted, fontSize: 13),
                   ),
                 ),
-                if (archived)
+                if (archived) ...[
                   TextButton(
                     onPressed: () =>
                         store.updateProject(p, (x) => x.archivedAt = null),
                     child: Text(tr('Unarchive')),
-                  )
-                else
+                  ),
+                  // P-6: an archived project can go for good, as an open one can from its menu.
+                  IconBtn(
+                    icon: Icons.delete_outline,
+                    tooltip: tr('Delete'),
+                    color: c.danger,
+                    onTap: () async {
+                      if (await confirm(
+                        context,
+                        title: tr('Delete project?'),
+                        message: tr(
+                          '“{{name}}” and all its tasks will be deleted.',
+                          {'name': p.name},
+                        ),
+                      )) {
+                        store.deleteProject(p);
+                      }
+                    },
+                  ),
+                ] else
                   Icon(Icons.chevron_right, color: c.faint),
               ],
             ),

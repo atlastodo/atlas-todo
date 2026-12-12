@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:atlas/ui/nav.dart';
+import 'package:atlas/ui/screens/lists.dart';
 import 'package:atlas/ui/widgets/common.dart';
 
 import 'support/app.dart';
@@ -36,6 +37,55 @@ void main() {
       expect(store.liveTasks.where((t) => t.projectId == copy.id).length, open);
       // We land on the copy.
       expect(find.text('Website relaunch (copy)'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'P-6: Projects lists the active ones, then Archived (unarchive or delete), then Labels',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      store.addProject('Alpha');
+      final bravo = store.addProject('Bravo');
+      final charlie = store.addProject('Charlie');
+      for (final p in [bravo, charlie]) {
+        store.updateProject(p, (x) => x.archivedAt = store.now);
+      }
+      final home = store.addLabel('home');
+      store.addTask(title: 'Fix shelf', labelIds: [home.id]);
+      await openSidebar(tester, 'Projects');
+      double y(Finder f) => tester.getTopLeft(f).dy;
+      final archivedHead = find.textContaining(RegExp('^ARCHIVED'));
+      final labelsHead = find.textContaining(RegExp('^LABELS'));
+      final page = find.byType(ListPage);
+      Finder onPage(String t) =>
+          find.descendant(of: page, matching: find.text(t));
+      expect(y(onPage('Alpha')), lessThan(y(archivedHead)));
+      expect(y(onPage('Bravo')), greaterThan(y(archivedHead)));
+      expect(y(onPage('Bravo')), lessThan(y(labelsHead)));
+      expect(y(onPage('home')), greaterThan(y(labelsHead)));
+      expect(
+        find.descendant(
+          of: find
+              .ancestor(of: onPage('home'), matching: find.byType(Row))
+              .first,
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+        reason: 'its open tasks',
+      );
+
+      await tester.tap(find.text('Unarchive').first);
+      await settle(tester);
+      expect(store.project(bravo.id)!.archivedAt, isNull);
+      expect(y(onPage('Bravo')), lessThan(y(archivedHead)));
+
+      await tester.tap(find.byTooltip('Delete'));
+      await settle(tester);
+      expect(find.text('Delete project?'), findsOneWidget);
+      await tester.tap(find.text('Delete').last);
+      await settle(tester);
+      expect(store.project(charlie.id), isNull);
+      expect(archivedHead, findsNothing);
     },
   );
 

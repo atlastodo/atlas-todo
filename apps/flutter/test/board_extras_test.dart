@@ -32,6 +32,45 @@ void main() {
     return (store as dynamic, p, todo, doing);
   }
 
+  testWidgets(
+    'P-4: a column per section (and No section once used), each ending in Add task, then Add section; cards drag between columns',
+    (tester) async {
+      final (store, p, _, doing) = await board(tester);
+      expect(find.text('TO DO (2)'), findsOneWidget);
+      expect(find.text('DOING (0)'), findsOneWidget);
+      expect(find.textContaining('NO SECTION'), findsNothing);
+      expect(find.text('Add task'), findsNWidgets(2));
+      expect(find.text('Add section'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Add section')).dx,
+        greaterThan(tester.getTopLeft(find.text('DOING (0)')).dx),
+      );
+
+      // A card dragged onto another column moves into its section.
+      final from = tester.getCenter(find.text('Write copy'));
+      final to = tester.getCenter(find.text('DOING (0)')) + const Offset(0, 60);
+      final g = await tester.startGesture(from);
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.moveTo(from + const Offset(20, 0));
+      await tester.pump();
+      await g.moveTo(to);
+      await tester.pump();
+      await g.up();
+      await settle(tester);
+      final moved = (store.liveTasks as Iterable<Task>).singleWhere(
+        (t) => t.title == 'Write copy',
+      );
+      expect(moved.sectionId, doing.id);
+      expect(find.text('DOING (1)'), findsOneWidget);
+
+      store.addTask(title: 'Loose idea', projectId: p.id);
+      await settle(tester);
+      expect(find.text('NO SECTION (1)'), findsOneWidget);
+      expect(find.text('Add task'), findsNWidgets(3));
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
   testWidgets('Show completed adds a Done column, remembered per project', (
     tester,
   ) async {
