@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/strings.dart';
+import 'page_language.dart';
 import 'tabs.dart';
 import 'theme.dart';
 
@@ -15,6 +16,7 @@ import 'theme.dart';
 Future<void> waitForThisTab() async {
   final lang = PlatformDispatcher.instance.locale.languageCode;
   await Strings.load(lang, rootBundle.loadString);
+  setPageLanguage(Strings.language);
   final done = Completer<void>();
   runApp(
     OtherTabScreen(

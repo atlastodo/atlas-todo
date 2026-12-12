@@ -172,7 +172,9 @@ screens show the section list beside the section; phones push a page per section
   quick add's second date language also follows). Text comes from atlas-todo's own catalogs
   (`todo-core/src/locales/*.json`), looked up by their English wording, plus this port's own
   strings in `assets/locales/extra/<lang>.json`; anything untranslated stays English. Material's
-  date pickers and dialogs follow too. Switching redraws at once. Tests `i18n_test`.
+  date pickers and dialogs follow too. Switching redraws at once. On the web the page's `lang`
+  follows (`pt-BR` for Português), so a screen reader pronounces the text in its language
+  (checked in a browser, manual). Tests `i18n_test`.
   Flutter: different. The original keys strings by id through i18next; here the English text is
   the key, so a string worded differently from the original's stays English until the supplement
   catalog has it.

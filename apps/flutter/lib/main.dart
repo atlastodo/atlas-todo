@@ -33,6 +33,7 @@ import 'sync/todo_sync.dart';
 import 'ui/browser_menu.dart';
 import 'ui/errors.dart';
 import 'ui/other_tab.dart';
+import 'ui/page_language.dart';
 import 'ui/tabs.dart';
 import 'ui/deep_link.dart';
 import 'ui/screens/account.dart';
@@ -82,8 +83,8 @@ Future<void> _start() async {
     unawaited(argon2SelfTest());
   }
   store.attachmentService = AttachmentService(BlobCache.platform());
-  await Strings.load(store.prefs.language, rootBundle.loadString);
-  store.languageLoader = (lang) => Strings.load(lang, rootBundle.loadString);
+  await _loadLanguage(store.prefs.language);
+  store.languageLoader = _loadLanguage;
   store.reminderService = ReminderService(store, LocalNotifier());
   store.focus.chime = () => unawaited(playChime()); // FO-4
   // L-6: what has been in the trash for 30 days goes, now and every 6 hours.
@@ -100,6 +101,12 @@ Future<void> _start() async {
       child: AccountScope(account: account, child: const AtlasApp()),
     ),
   );
+}
+
+/// L10N-1: the app's text in [lang], and on the web the page's `lang` with it.
+Future<void> _loadLanguage(String lang) async {
+  await Strings.load(lang, rootBundle.loadString);
+  setPageLanguage(Strings.language);
 }
 
 class AtlasApp extends StatefulWidget {
