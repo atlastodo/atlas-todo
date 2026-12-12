@@ -5,7 +5,8 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
 
 - **QA-1** Natural-language parsing of dates and times, `every …` recurrence, `p1`–`p4`, `@label` and `#project`,
   in English plus the chosen language (9 lexicons).
-- **QA-2** Recognised spans are highlighted in the field as you type, with chips underneath.
+- **QA-2** The recognised date, `#project` and `@labels` are highlighted in the field as you type, with chips
+  underneath for everything recognised (priority and repeat included).
 - **QA-3** Enter adds and keeps the field open for the next task; Esc closes it (QA-19).
 - **QA-4** Adding in a list uses that list's defaults (project/section; Today → due today; Upcoming →
   due tomorrow; a label's list → that label), the + button's compose sheet included.
@@ -16,7 +17,7 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
   backdrop, pulling the handle down or Esc with a draft asks "Discard task?" (Cancel keeps it); an
   empty sheet just closes (`phone_compose_test`).
 
-Checklist: ✅ QA-1 (`vectors_test`), QA-7 · 🟡 QA-2…6 (built; no test yet)
+Checklist: ✅ QA-1 (`vectors_test`), QA-7 · ✅ QA-2, QA-4…6 (`quick_add_ui_test`), QA-3 (`quick_add_escape_test`)
 
 - **QA-8** Typing `#` or `@` and letters opens a suggestion list under the field: matching projects
   (or labels), then "Create project/label “…”" when none matches exactly. ↑/↓ move the highlight,
