@@ -16,7 +16,8 @@ import '../palette.dart' show showCompose;
 import 'task_row.dart' show pickLabels;
 import '../../core/strings.dart';
 
-/// Highlights the phrases quick add recognised (dates, #project, @labels) as you type.
+/// Highlights the phrases quick add recognised (dates, #project, @labels, priority, repeat) as you
+/// type.
 class QuickAddController extends TextEditingController {
   List<Span> spans = [];
   Color highlight = Colors.transparent;

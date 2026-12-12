@@ -5,8 +5,8 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
 
 - **QA-1** Natural-language parsing of dates and times, `every …` recurrence, `p1`–`p4`, `@label` and `#project`,
   in English plus the chosen language (9 lexicons).
-- **QA-2** The recognised date, `#project` and `@labels` are highlighted in the field as you type, with chips
-  underneath for everything recognised (priority and repeat included).
+- **QA-2** Everything recognised (the date, the repeat, `#project`, `@labels`, the priority) is highlighted in
+  the field as you type, with chips underneath.
 - **QA-3** Enter adds and keeps the field open for the next task; Esc closes it (QA-19).
 - **QA-4** Adding in a list uses that list's defaults (project/section; Today → due today; Upcoming →
   due tomorrow; a label's list → that label), the + button's compose sheet included.

@@ -174,6 +174,7 @@ class QuickAddResult {
     this.dateMatch,
     this.projectMatch,
     this.labelMatches = const [],
+    this.otherMatches = const [],
   });
   final String title;
   final List<ParsedChip> chips;
@@ -188,8 +189,16 @@ class QuickAddResult {
   final Span? projectMatch;
   final List<Span> labelMatches;
 
+  /// QA-2: the priority and repeat phrases.
+  final List<Span> otherMatches;
+
   /// Every matched span, for highlighting the input.
-  List<Span> get spans => [?dateMatch, ?projectMatch, ...labelMatches];
+  List<Span> get spans => [
+    ?dateMatch,
+    ?projectMatch,
+    ...labelMatches,
+    ...otherMatches,
+  ];
 }
 
 class QuickAddContext {
@@ -587,6 +596,7 @@ QuickAddResult parseQuickAdd(
   Span? projectMatch;
   final labels = <String>[];
   final labelMatches = <Span>[];
+  final otherMatches = <Span>[];
   String? recurrence;
   int? dueDay;
   int? dueTime;
@@ -603,6 +613,7 @@ QuickAddResult parseQuickAdd(
 
     if (prio.hasMatch(lw)) {
       priority = int.parse(lw[1]);
+      otherMatches.add(Span(wordStarts[i], wordStarts[i] + w.length, w));
       consumed.add(i);
       i += 1;
       continue;
@@ -651,6 +662,10 @@ QuickAddResult parseQuickAdd(
     final rec = _firstOf(lexicons, (lex) => _matchRecurrence(folded, i, lex));
     if (rec != null) {
       recurrence = rec.$1;
+      final end = wordStarts[i + rec.$2 - 1] + words[i + rec.$2 - 1].length;
+      otherMatches.add(
+        Span(wordStarts[i], end, text.substring(wordStarts[i], end)),
+      );
       for (var k = 0; k < rec.$2; k++) {
         consumed.add(i + k);
       }
@@ -774,5 +789,6 @@ QuickAddResult parseQuickAdd(
     dateMatch: dateMatch,
     projectMatch: projectMatch,
     labelMatches: labelMatches,
+    otherMatches: otherMatches,
   );
 }

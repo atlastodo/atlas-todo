@@ -44,7 +44,7 @@ void main() {
       final store = await pumpApp(tester, empty: true);
       store.addProject('Home');
       await settle(tester);
-      await tester.enterText(_field, 'Fix the tap tomorrow p1 #Home');
+      await tester.enterText(_field, 'Fix the tap every day p1 #Home');
       await settle(tester);
 
       final field = tester.widget<EditableText>(_field);
@@ -57,8 +57,7 @@ void main() {
         for (final c in span.children!.cast<TextSpan>())
           if (c.style?.backgroundColor != null) c.text!,
       ];
-      // The date and the #project (and @labels); P1 shows as a chip only.
-      expect(marked, containsAll(['tomorrow', '#Home']));
+      expect(marked, containsAll(['every day', 'p1', '#Home']));
       expect(marked, isNot(contains('Fix the tap ')));
 
       final chips = find.byType(QuickAddField);
