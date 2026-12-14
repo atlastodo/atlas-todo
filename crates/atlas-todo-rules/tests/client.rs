@@ -369,3 +369,320 @@ fn deletes_to_the_trash_and_refuses_unknown_ids() {
         .unwrap_err();
     assert_eq!(err.to_string(), "no label \"nope\"");
 }
+
+#[test]
+fn empty_project_string_clears_project_id_to_null() {
+    let server = FakeServer::new();
+    let mut app = connect(&server);
+    let home = app_project(&mut app, "Home");
+    app.session_mut().push().unwrap();
+
+    let mut atlas = connect(&server);
+    let task = atlas
+        .create_task(CreateTask {
+            title: "Move to inbox".into(),
+            project_id: Some(home),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(task.project_name.as_deref(), Some("Home"));
+
+    let updated = atlas
+        .update_task(&task.task.id, vec![("project_id".into(), json!(""))])
+        .unwrap();
+    assert_eq!(updated.task.project_id, None);
+    assert_eq!(updated.project_name, None);
+}
+
+#[test]
+fn resolves_own_project_from_project_member_without_owner_id() {
+    use atlas_core::{Hlc, Operation};
+    use uuid::Uuid;
+
+    let server = FakeServer::new();
+    let mut app = connect(&server);
+    let store = &mut app.session_mut().store;
+
+    // Flutter never writes `owner_id` on project entities: ownership comes from `project_member`
+    // (or absence of member rows for unshared projects).
+    let own_id = store.new_entity_id();
+    for (field, value) in [("name", json!("Work")), ("kind", json!("project"))] {
+        store.set(EntityKind::Project, &own_id, field, value);
+    }
+
+    let shared_id = store.new_entity_id();
+    for (field, value) in [("name", json!("work")), ("kind", json!("project"))] {
+        store.set(EntityKind::Project, &shared_id, field, value);
+    }
+    app.session_mut().push().unwrap();
+
+    // `project_member` rows are server-authored: write them directly into the fake server log.
+    {
+        let mut st = server.state.lock().unwrap();
+        let server_node = Uuid::nil();
+        let mut counter = 0u32;
+        for (user_id, role) in [
+            ("01920000-0000-7000-8000-0000000000bb", "owner"),
+            (USER_ID, "editor"),
+        ] {
+            let member_id = Uuid::new_v4();
+            for (field, value) in [
+                ("project_id", json!(shared_id)),
+                ("user_id", json!(user_id)),
+                ("role", json!(role)),
+                ("state", json!("active")),
+            ] {
+                counter += 1;
+                let op = Operation::set(
+                    EntityKind::ProjectMember,
+                    member_id,
+                    field,
+                    value,
+                    Hlc {
+                        wall_ms: 1_700_000_000_000,
+                        counter,
+                        node: server_node,
+                    },
+                );
+                st.seq += 1;
+                let seq = st.seq;
+                st.ops.push((seq, serde_json::to_value(&op).unwrap()));
+            }
+        }
+    }
+
+    let mut atlas = connect(&server);
+    let created = atlas
+        .create_task(CreateTask {
+            title: "Own work".into(),
+            project: Some("Work".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(created.task.project_id.as_deref(), Some(own_id.as_str()));
+
+    let quick = atlas.quick_add("Quick work #Work").unwrap();
+    assert_eq!(quick.task.project_id.as_deref(), Some(own_id.as_str()));
+}
+
+#[test]
+fn disallows_filing_tasks_into_folders() {
+    let server = FakeServer::new();
+    let mut app = connect(&server);
+    let store = &mut app.session_mut().store;
+
+    let folder_id = store.new_entity_id();
+    for (field, value) in [("name", json!("Areas")), ("kind", json!("folder"))] {
+        store.set(EntityKind::Project, &folder_id, field, value);
+    }
+    // A folder and a project with the same name: task resolution must pick the project.
+    let dup_folder = store.new_entity_id();
+    for (field, value) in [("name", json!("Work")), ("kind", json!("folder"))] {
+        store.set(EntityKind::Project, &dup_folder, field, value);
+    }
+    let real_project = store.new_entity_id();
+    for (field, value) in [("name", json!("Work")), ("kind", json!("project"))] {
+        store.set(EntityKind::Project, &real_project, field, value);
+    }
+    app.session_mut().push().unwrap();
+
+    let mut atlas = connect(&server);
+    // `projects()` still lists folders (used by `projects list`).
+    assert!(atlas.projects().iter().any(|p| p.id == folder_id));
+
+    for input in [
+        CreateTask {
+            title: "In folder by name".into(),
+            project: Some("Areas".into()),
+            ..Default::default()
+        },
+        CreateTask {
+            title: "In folder by id".into(),
+            project_id: Some(folder_id.clone()),
+            ..Default::default()
+        },
+    ] {
+        let err = atlas.create_task(input).unwrap_err();
+        assert!(
+            matches!(err, atlas_client::Error::Atlas { ref code, .. } if code == "unknown_project"),
+            "expected unknown_project, got {err:?}"
+        );
+    }
+
+    let task = atlas
+        .create_task(CreateTask {
+            title: "In real work".into(),
+            project: Some("Work".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(task.task.project_id.as_deref(), Some(real_project.as_str()));
+
+    let err = atlas
+        .update_task(&task.task.id, vec![("project_id".into(), json!(folder_id))])
+        .unwrap_err();
+    assert!(
+        matches!(err, atlas_client::Error::Atlas { ref code, .. } if code == "unknown_project")
+    );
+
+    let quick = atlas.quick_add("Note #Areas").unwrap();
+    assert_eq!(quick.task.project_id, None);
+}
+
+#[test]
+fn changes_handles_writes_landing_after_initial_sync() {
+    use atlas_client::api::{HttpResponse, Transport};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    struct RacingTransport {
+        inner: Box<dyn Transport>,
+        pull_since: Arc<Mutex<Option<String>>>,
+        hits: AtomicUsize,
+        on_second_pull: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    }
+
+    impl Transport for RacingTransport {
+        fn send(
+            &self,
+            method: &str,
+            url: &str,
+            headers: &[(&str, String)],
+            body: Option<Vec<u8>>,
+        ) -> std::result::Result<HttpResponse, String> {
+            let matches_pull = self
+                .pull_since
+                .lock()
+                .unwrap()
+                .as_deref()
+                .is_some_and(|p| url.contains(p));
+            if method == "GET" && matches_pull {
+                let n = self.hits.fetch_add(1, Ordering::SeqCst);
+                if n == 1 {
+                    if let Some(cb) = self.on_second_pull.lock().unwrap().take() {
+                        cb();
+                    }
+                }
+            }
+            self.inner.send(method, url, headers, body)
+        }
+    }
+
+    let server = FakeServer::new();
+    let mut app = connect(&server);
+    app_task(
+        &mut app,
+        CreateTaskInput {
+            title: "Initial".into(),
+            ..Default::default()
+        },
+    );
+    app.session_mut().push().unwrap();
+
+    let server_for_cb = server.clone();
+    let pull_since: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let raced_id: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let raced_id_cb = Arc::clone(&raced_id);
+    // Inside `changes(since)`, `sync_now()` pulls from `since` (hit 0) and the pull loop queries
+    // `since` again (hit 1) right when another device pushes "Raced task".
+    let transport = RacingTransport {
+        inner: server.transport(),
+        pull_since: Arc::clone(&pull_since),
+        hits: AtomicUsize::new(0),
+        on_second_pull: Mutex::new(Some(Box::new(move || {
+            let mut writer = connect(&server_for_cb);
+            let id = app_task(
+                &mut writer,
+                CreateTaskInput {
+                    title: "Raced task".into(),
+                    ..Default::default()
+                },
+            );
+            writer.session_mut().push().unwrap();
+            *raced_id_cb.lock().unwrap() = Some(id);
+        }))),
+    };
+    let mut opts = ConnectOptions::new("http://atlas.test/", &server.token_string());
+    opts.transport = Some(Box::new(transport));
+    opts.time_zone = Some(TZ.into());
+    let mut atlas = TodoClient::connect(opts).unwrap();
+    let since = atlas.cursor();
+    *pull_since.lock().unwrap() = Some(format!("/sync/pull?since={since}"));
+
+    app_task(
+        &mut app,
+        CreateTaskInput {
+            title: "Before pull".into(),
+            ..Default::default()
+        },
+    );
+    app.session_mut().push().unwrap();
+
+    let changes = atlas.changes(since).unwrap();
+    let raced_id = raced_id.lock().unwrap().clone().expect("race callback ran");
+    assert!(
+        changes.deleted.is_empty(),
+        "raced task must not be emitted as Deleted::Purged: {:?}",
+        changes.deleted
+    );
+    let created_titles: Vec<&str> = changes
+        .created
+        .iter()
+        .map(|t| t.task.title.as_str())
+        .collect();
+    assert!(created_titles.contains(&"Before pull"));
+    assert!(created_titles.contains(&"Raced task"));
+    assert!(changes.created.iter().any(|t| t.task.id == raced_id));
+
+    let next = atlas.changes(changes.cursor).unwrap();
+    assert!(next.created.is_empty() && next.updated.is_empty() && next.deleted.is_empty());
+}
+
+#[test]
+fn read_only_token_refuses_mutations_without_dirtying_store() {
+    let server = FakeServer::new();
+    let mut writer = connect(&server);
+    let existing = writer
+        .create_task(CreateTask {
+            title: "Existing".into(),
+            ..Default::default()
+        })
+        .unwrap();
+
+    server.state.lock().unwrap().write = false;
+    let mut ro = connect(&server);
+    let since = ro.cursor();
+
+    let assert_ro = |err: atlas_client::Error, ro: &TodoClient| {
+        assert!(
+            matches!(err, atlas_client::Error::Atlas { ref code, .. } if code == "api_token_read_only"),
+            "expected api_token_read_only, got {err:?}"
+        );
+        assert!(
+            ro.session().store.unsynced_ops().is_empty(),
+            "read-only refusal must not leave unsynced ops in the store"
+        );
+    };
+
+    assert_ro(
+        ro.create_task(CreateTask {
+            title: "New".into(),
+            ..Default::default()
+        })
+        .unwrap_err(),
+        &ro,
+    );
+    assert_ro(ro.quick_add("Quick task").unwrap_err(), &ro);
+    assert_ro(
+        ro.update_task(&existing.task.id, vec![("title".into(), json!("Edited"))])
+            .unwrap_err(),
+        &ro,
+    );
+    assert_ro(ro.complete_task(&existing.task.id).unwrap_err(), &ro);
+    assert_ro(ro.reopen_task(&existing.task.id).unwrap_err(), &ro);
+    assert_ro(ro.delete_task(&existing.task.id).unwrap_err(), &ro);
+
+    // Read operations still work on a read-only token.
+    assert_eq!(ro.tasks(&TaskQuery::default()).unwrap().len(), 1);
+    assert!(ro.changes(since).unwrap().created.is_empty());
+}
