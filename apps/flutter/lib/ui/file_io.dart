@@ -100,26 +100,26 @@ class FileIo {
     return (name: f.name, bytes: await f.readAsBytes(), mime: f.mimeType);
   }
 
-  /// AT-4: saves [bytes] where the person picks (a download on the web). False when cancelled
-  /// or not possible here.
+  /// AT-4: saves [bytes] where the person picks (a download on the web). False when cancelled;
+  /// throws when it could not be written.
   Future<bool> saveBytes(String name, List<int> bytes, String mime) async {
-    try {
-      final file = XFile.fromData(
-        Uint8List.fromList(bytes),
-        mimeType: mime,
-        name: name,
-      );
-      if (kIsWeb) {
-        await file.saveTo(name);
-        return true;
-      }
-      final loc = await getSaveLocation(suggestedName: name);
-      if (loc == null) return false;
-      await file.saveTo(loc.path);
+    final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    if (kIsWeb) {
+      downloadWeb(name, data, mime);
       return true;
-    } on Object {
-      return false;
     }
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return await _files.invokeMethod<bool>('saveBytes', {
+            'name': name,
+            'bytes': data,
+            'mime': mime,
+          }) ??
+          false;
+    }
+    final loc = await getSaveLocation(suggestedName: name);
+    if (loc == null) return false;
+    await XFile.fromData(data, mimeType: mime, name: name).saveTo(loc.path);
+    return true;
   }
 }
 

@@ -73,6 +73,7 @@ ProjectCopy planProjectDuplicate(
     id: mkId(),
     name: tr('{{title}} (copy)', {'title': project.name}),
     color: project.color,
+    icon: project.icon,
     view: project.view,
     sortOrder: now.toDouble(),
   );
@@ -88,7 +89,9 @@ ProjectCopy planProjectDuplicate(
   ];
   // A section link pointing outside the copy (e.g. a deleted section) is dropped.
   final open = tasks
-      .where((t) => !t.isCompleted && t.deletedAt == null)
+      .where(
+        (t) => !t.isCompleted && t.deletedAt == null && t.archivedAt == null,
+      )
       .toList();
   final newTasks = openTaskCopies(
     open,
@@ -116,7 +119,10 @@ SectionCopy planSectionDuplicate(
   final open = tasks
       .where(
         (t) =>
-            t.sectionId == section.id && !t.isCompleted && t.deletedAt == null,
+            t.sectionId == section.id &&
+            !t.isCompleted &&
+            t.deletedAt == null &&
+            t.archivedAt == null,
       )
       .toList();
   return (

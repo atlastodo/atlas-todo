@@ -22,10 +22,18 @@ class _IdbStateStore implements SyncStateStore {
   static Future<JSObject?>? _db;
 
   /// The database; null where IndexedDB does not open within seconds.
-  static Future<JSObject?> _database() => _db ??= _open().timeout(
-    const Duration(seconds: 3),
-    onTimeout: () => null,
-  );
+  static Future<JSObject?> _database() {
+    final cached = _db;
+    if (cached != null) return cached;
+    late final Future<JSObject?> pending;
+    pending = _open()
+        .timeout(const Duration(seconds: 3), onTimeout: () => null)
+        .then((db) {
+          if (db == null && identical(_db, pending)) _db = null;
+          return db;
+        });
+    return _db = pending;
+  }
 
   static Future<JSObject?> _open() {
     final idb = globalContext.getProperty<JSObject?>('indexedDB'.toJS);

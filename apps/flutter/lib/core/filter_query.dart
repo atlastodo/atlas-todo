@@ -170,7 +170,13 @@ FilterNode _atomToNode(String value, int at) {
   if (value.toLowerCase().startsWith('due:')) {
     final raw = value.substring(4).toLowerCase();
     final window = RegExp(r'^(\d+)d$').firstMatch(raw);
-    if (window != null) return DueWithinNode(int.parse(window[1]!));
+    if (window != null) {
+      final days = int.tryParse(window[1]!);
+      if (days == null) {
+        throw _ParseError("invalid due window '$raw'", at);
+      }
+      return DueWithinNode(days);
+    }
     final when = _dueSynonyms[raw] ?? raw;
     if (!dueValues.contains(when)) {
       throw _ParseError(

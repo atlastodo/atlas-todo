@@ -77,14 +77,20 @@ Map<String, Object?> parseBundle(String text) {
   }
   if (raw is! Map<String, dynamic>) throw const BundleError('invalid-bundle');
   if (raw['app'] == null && raw['tasks'] is List) {
-    final entities = <String, List<Map<String, Object?>>>{};
-    for (final e in entitiesOfData(raw).entries) {
-      (entities[e.value.kind] ??= []).add({
-        'id': e.key,
-        'fields': e.value.fields,
-      });
+    try {
+      final entities = <String, List<Map<String, Object?>>>{};
+      for (final e in entitiesOfData(raw).entries) {
+        (entities[e.value.kind] ??= []).add({
+          'id': e.key,
+          'fields': e.value.fields,
+        });
+      }
+      return {'app': 'atlas-todo', 'version': 1, 'entities': entities};
+    } on TypeError {
+      throw const BundleError('invalid-bundle');
+    } on FormatException {
+      throw const BundleError('invalid-bundle');
     }
-    return {'app': 'atlas-todo', 'version': 1, 'entities': entities};
   }
   if (raw['app'] != 'atlas-todo') throw const BundleError('not-atlas-bundle');
   if (raw['version'] != 1) throw const BundleError('unsupported-version');
@@ -94,15 +100,17 @@ Map<String, Object?> parseBundle(String text) {
 
 /// Merges [bundle] into [store] as one undoable change. Returns how many entities it carried.
 int importBundle(AppStore store, Map<String, Object?> bundle) {
+  final rawEntities = bundle['entities'];
+  if (rawEntities is! Map) throw const BundleError('invalid-bundle');
   final merged = entitiesOfData(store.dataJson());
   var count = 0;
-  for (final MapEntry(key: kind, value: rows)
-      in (bundle['entities'] as Map).entries) {
+  for (final MapEntry(key: kind, value: rows) in rawEntities.entries) {
     if (!portableKinds.contains(kind) || rows is! List) continue;
     for (final row in rows) {
       if (row is! Map) continue;
       final id = row['id'], fields = row['fields'];
       if (id is! String || !_uuid.hasMatch(id) || fields is! Map) continue;
+      if (!fields.keys.every((k) => k is String)) continue;
       final had = merged[id];
       merged[id] = MappedEntity(kind as String, {
         if (had != null && had.kind == kind) ...had.fields,
@@ -111,6 +119,15 @@ int importBundle(AppStore store, Map<String, Object?> bundle) {
       count++;
     }
   }
-  if (count > 0) store.replaceData(dataOfEntities(merged.entries));
+  if (count > 0) {
+    final data = dataOfEntities(merged.entries)..remove('members');
+    try {
+      store.replaceData(data);
+    } on TypeError {
+      throw const BundleError('invalid-bundle');
+    } on FormatException {
+      throw const BundleError('invalid-bundle');
+    }
+  }
   return count;
 }

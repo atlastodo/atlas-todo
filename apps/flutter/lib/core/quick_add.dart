@@ -423,12 +423,26 @@ _Match? _matchDateCore(
     return addDays(today, delta, tz);
   }
 
-  int unitDay(Freq freq, int n) => switch (freq) {
-    Freq.daily => addDays(today, n, tz),
-    Freq.weekly => addDays(today, n * 7, tz),
-    Freq.monthly => _addMonthsZoned(today, n, tz),
-    Freq.yearly => _addMonthsZoned(today, n * 12, tz),
-  };
+  int? unitDay(Freq freq, int n) {
+    if (n < 0) return null;
+    final maxN = switch (freq) {
+      Freq.daily => 365000,
+      Freq.weekly => 52000,
+      Freq.monthly => 12000,
+      Freq.yearly => 1000,
+    };
+    if (n > maxN) return null;
+    try {
+      return switch (freq) {
+        Freq.daily => addDays(today, n, tz),
+        Freq.weekly => addDays(today, n * 7, tz),
+        Freq.monthly => _addMonthsZoned(today, n, tz),
+        Freq.yearly => _addMonthsZoned(today, n * 12, tz),
+      };
+    } on Object {
+      return null;
+    }
+  }
 
   final rel = _keyAt(words, i, lex.relativeDays);
   if (rel != null) return _Match(addDays(today, rel.$1, tz), rel.$2);
@@ -438,11 +452,13 @@ _Match? _matchDateCore(
     final n = _countAt(words, i + inP, lex);
     final unit = n != null ? _keyAt(words, i + inP + 1, lex.units) : null;
     if (n != null && unit != null) {
-      return _Match(unitDay(unit.$1, n), inP + 1 + unit.$2);
+      final dt = unitDay(unit.$1, n);
+      if (dt != null) return _Match(dt, inP + 1 + unit.$2);
     }
     final bareUnit = lex.inBareUnit ? _keyAt(words, i + inP, lex.units) : null;
     if (bareUnit != null) {
-      return _Match(unitDay(bareUnit.$1, 1), inP + bareUnit.$2);
+      final dt = unitDay(bareUnit.$1, 1);
+      if (dt != null) return _Match(dt, inP + bareUnit.$2);
     }
   }
 
@@ -454,7 +470,8 @@ _Match? _matchDateCore(
     if (wd != null) return _Match(weekdayDay(wd.$1, nextP > 0), j - i + wd.$2);
     final unit = _keyAt(words, j, lex.units);
     if (unit != null && unit.$1 != Freq.daily) {
-      return _Match(unitDay(unit.$1, 1), j - i + unit.$2);
+      final dt = unitDay(unit.$1, 1);
+      if (dt != null) return _Match(dt, j - i + unit.$2);
     }
   }
 
@@ -466,7 +483,10 @@ _Match? _matchDateCore(
   final unit = _keyAt(words, i, lex.units);
   if (unit != null && unit.$1 != Freq.daily) {
     final next = _anyAt(words, i + unit.$2, lex.nextSuffixes);
-    if (next > 0) return _Match(unitDay(unit.$1, 1), unit.$2 + next);
+    if (next > 0) {
+      final dt = unitDay(unit.$1, 1);
+      if (dt != null) return _Match(dt, unit.$2 + next);
+    }
   }
 
   if (lex.monthFirst) {

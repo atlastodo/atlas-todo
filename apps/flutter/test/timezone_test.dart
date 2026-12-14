@@ -5,6 +5,7 @@ import 'package:atlas/core/iana_zone.dart';
 import 'package:atlas/core/format.dart' show formatDateLong;
 import 'package:atlas/core/quick_schedule.dart';
 import 'package:atlas/core/zoned_time.dart';
+import 'package:atlas/data/models.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,46 @@ void main() {
     expect([p.month, p.day, p.hour, p.minute], [5, 10, 9, 0]);
     expect(moved - nine, 6 * 3600000);
   });
+
+  testWidgets(
+    'TZ-2: acknowledgeTimezone(reschedule: true) shifts startAt and absolute reminders, skipping read-only shared projects',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final cph = zoneByName('Europe/Copenhagen');
+      final atNine = makeInstant(2026, 5, 10, 9, 0, 0, cph);
+      final atEight = makeInstant(2026, 5, 10, 8, 0, 0, cph);
+      final editable = store.addTask(title: 'Mine', dueAt: atNine)
+        ..startAt = atEight;
+      final rem = store.setReminder(editable, at: atEight);
+
+      final roProject = store.addProject('Read only');
+      store.actorId = 'me';
+      store.members = [
+        ProjectMember(projectId: roProject.id, userId: 'owner', role: 'owner'),
+        ProjectMember(projectId: roProject.id, userId: 'me', role: 'commenter'),
+      ];
+      final roTask = store.addTask(
+        title: 'Commenter task',
+        projectId: roProject.id,
+        dueAt: atNine,
+      )..startAt = atEight;
+      final roRem = store.setReminder(roTask, at: atEight);
+
+      store.setPrefs((p) => p.lastSeenTimezone = 'Europe/Copenhagen');
+      store.deviceZone = 'America/New_York';
+      store.acknowledgeTimezone(reschedule: true);
+
+      expect(store.task(editable.id)!.dueAt, atNine + 6 * 3600000);
+      expect(store.task(editable.id)!.startAt, atEight + 6 * 3600000);
+      expect(store.reminderOf(editable.id)!.at, atEight + 6 * 3600000);
+      expect(rem.at, atEight + 6 * 3600000);
+      // Read-only shared project tasks and reminders stay untouched.
+      expect(store.task(roTask.id)!.dueAt, atNine);
+      expect(store.task(roTask.id)!.startAt, atEight);
+      expect(roRem.at, atEight);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 
   testWidgets(
     'a pinned zone becomes the app zone; clearing it follows the device',

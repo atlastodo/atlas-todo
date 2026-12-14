@@ -128,6 +128,25 @@ void main() {
       expect(t.labelIds, ['l1']);
       expect(t.completedAt, isNull);
     });
+
+    test('preserves project.icon and excludes archived tasks', () {
+      final src = Project(
+        id: 'p',
+        name: 'Launch',
+        color: '#ff0000',
+        icon: 'rocket',
+      );
+      final archived = task('t2', title: 'Archived')..archivedAt = 500;
+      final plan = planProjectDuplicate(
+        src,
+        [],
+        [task('t1', title: 'Open'), archived],
+        mkId: seqIds(),
+        now: 1,
+      );
+      expect(plan.project.icon, 'rocket');
+      expect(plan.tasks.map((t) => t.title), ['Open']);
+    });
   });
 
   group('planSectionDuplicate', () {

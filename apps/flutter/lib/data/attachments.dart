@@ -32,8 +32,16 @@ abstract class AttachmentRemote {
   Future<void> putBlob(String sha, Uint8List blob);
   Future<Uint8List> getBlob(String sha);
 
-  /// [aek] wrapped for [a] under the key of its task's scope.
-  Future<Map<String, Object?>> wrap(Uint8List aek, Attachment a);
+  /// The key id [a] should be wrapped under for its task's current [projectId], or null when
+  /// that scope's key is not held yet.
+  String? targetKeyId(Attachment a, String? projectId);
+
+  /// [aek] wrapped for [a] under the key of its task's [projectId]; null when that key is missing.
+  Future<Map<String, Object?>?> wrap(
+    Uint8List aek,
+    Attachment a, {
+    String? projectId,
+  });
 
   /// [a]'s AEK from its `wrapped_key`; null when no held key opens it.
   Future<Uint8List?> unwrap(Attachment a);
@@ -71,6 +79,13 @@ class AttachmentService {
   final _keys = <String, Uint8List>{};
   final _meta = <String, AttachmentMeta>{};
   final _refused = <String>{};
+
+  /// Drops in-memory decrypted keys, metadata and refusal flags (sign-out / forget account data).
+  void clearMemory() {
+    _keys.clear();
+    _meta.clear();
+    _refused.clear();
+  }
 
   /// Whether the server refused [a]'s blob (it stays on this device).
   bool refused(Attachment a) => _refused.contains(a.id);
@@ -179,17 +194,34 @@ class AttachmentService {
     return plain;
   }
 
-  /// AT-2: uploads each attachment made here that is not out yet, then wraps its key so its
-  /// metadata syncs. Returns how many went out. A network failure stops the pass (the next sync
-  /// round tries again); a refused blob is left local.
+  /// AT-2, SH-1: uploads each attachment made here that is not out yet, wraps its key under its
+  /// task's current scope so its metadata syncs, and re-wraps already-released attachments whose
+  /// task moved into/between/out of a shared project (or whose project key changed). Returns how
+  /// many were released or re-wrapped. A network failure stops the pass (the next sync round tries
+  /// again); a refused blob is left local.
   Future<int> release(AppStore store) async {
     final r = remote;
     if (r == null) return 0;
     var n = 0;
     for (final a in [...store.attachments]) {
-      if (a.released || a.deletedAt != null) continue;
+      if (a.deletedAt != null) continue;
       final t = store.task(a.taskId);
       if (t == null || t.deletedAt != null) continue;
+      final wantKid = r.targetKeyId(a, t.projectId);
+      if (wantKid == null) continue;
+      if (a.released) {
+        final curKid = a.wrappedKey?['v'] == 2
+            ? a.wrappedKey!['kid'] as String?
+            : null;
+        if (curKid == wantKid || !store.canEdit(t.projectId)) continue;
+        final key = await keyOf(a);
+        if (key == null) continue;
+        final wrapped = await r.wrap(key, a, projectId: t.projectId);
+        if (wrapped == null) continue;
+        store.releaseAttachment(a, wrapped);
+        n++;
+        continue;
+      }
       final key = await keyOf(a);
       final blob = await cache.get(a.blobSha);
       if (key == null || blob == null) continue;
@@ -205,7 +237,9 @@ class AttachmentService {
         ); // 400/403/409/413: no retry helps; it stays on this device
         continue;
       }
-      store.releaseAttachment(a, await r.wrap(key, a));
+      final wrapped = await r.wrap(key, a, projectId: t.projectId);
+      if (wrapped == null) continue;
+      store.releaseAttachment(a, wrapped);
       n++;
     }
     return n;

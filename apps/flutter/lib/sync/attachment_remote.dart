@@ -29,9 +29,28 @@ class SyncAttachmentRemote implements AttachmentRemote {
       engine.keyForEntity('task', taskId) ??
       ScopeKey(keyring.dek, dekKeyId, const KeyScope.personal());
 
+  ScopeKey? _scopeKeyForProject(String? projectId) {
+    if (projectId != null && engine.isShared(projectId)) {
+      final k = keyring.canonicalProjectKey(projectId);
+      return k == null
+          ? null
+          : ScopeKey(k.key, k.keyId, KeyScope.project(projectId));
+    }
+    return ScopeKey(keyring.dek, dekKeyId, const KeyScope.personal());
+  }
+
   @override
-  Future<Map<String, Object?>> wrap(Uint8List aek, Attachment a) {
-    final k = _taskKey(a.taskId);
+  String? targetKeyId(Attachment a, String? projectId) =>
+      _scopeKeyForProject(projectId)?.keyId;
+
+  @override
+  Future<Map<String, Object?>?> wrap(
+    Uint8List aek,
+    Attachment a, {
+    String? projectId,
+  }) async {
+    final k = _scopeKeyForProject(projectId);
+    if (k == null) return null;
     return wrapAttachmentKey(aek, k.key, k.keyId, k.scope, a.id);
   }
 

@@ -213,7 +213,7 @@ class Preferences {
     'pomodoro_short_break_min': pomodoroShortBreakMin,
     'pomodoro_long_break_min': pomodoroLongBreakMin,
     'pomodoro_long_break_every': pomodoroLongBreakEvery,
-    'default_countdowns': countdownPresets,
+    'default_countdowns': [...countdownPresets],
     'smart_dates': smartDates,
     'toast_seconds': toastSeconds,
     'activity_retention_days': activityRetentionDays,
@@ -473,15 +473,37 @@ class AppStore extends ChangeNotifier {
 
   /// The data part of a document: everything but the preferences.
   void _readData(Map<String, dynamic> j) {
-    _indexRev++;
     List<Map<String, dynamic>> list(String k) =>
         ((j[k] as List?) ?? const []).cast<Map<String, dynamic>>();
-    tasks = list('tasks').map(Task.fromJson).toList();
-    projects = list('projects').map(Project.fromJson).toList();
-    sections = list('sections').map(Section.fromJson).toList();
-    labels = list('labels').map(Label.fromJson).toList();
-    filters = list('filters').map(SavedFilter.fromJson).toList();
-    habits = list('habits').map(Habit.fromJson).toList();
+    final nextTasks = list('tasks').map(Task.fromJson).toList();
+    final nextProjects = list('projects').map(Project.fromJson).toList();
+    final nextSections = list('sections').map(Section.fromJson).toList();
+    final nextLabels = list('labels').map(Label.fromJson).toList();
+    final nextFilters = list('filters').map(SavedFilter.fromJson).toList();
+    final nextHabits = list('habits').map(Habit.fromJson).toList();
+    final nextCheckins = list('checkins').map(HabitCheckin.fromJson).toList();
+    final nextFocus = list('focus_sessions')
+        .map(FocusSession.fromJson)
+        .toList();
+    final nextActivities = [
+      for (final a in list('activities')) ?Activity.fromJson(a),
+    ];
+    final nextComments = list('comments').map(TaskComment.fromJson).toList();
+    final nextMembers = j.containsKey('members')
+        ? list('members').map(ProjectMember.fromJson).toList()
+        : null;
+    final nextReminders = list('reminders').map(Reminder.fromJson).toList();
+    final nextAttachments = [
+      for (final a in list('attachments')) ?Attachment.fromJson(a),
+    ];
+
+    _indexRev++;
+    tasks = nextTasks;
+    projects = nextProjects;
+    sections = nextSections;
+    labels = nextLabels;
+    filters = nextFilters;
+    habits = nextHabits;
     _binProjects = [];
     _binSections = [];
     _binLabels = [];
@@ -489,17 +511,13 @@ class AppStore extends ChangeNotifier {
     _binHabits = [];
     _binOrder.clear();
     _sortBin();
-    checkins = list('checkins').map(HabitCheckin.fromJson).toList();
-    focusSessions = list('focus_sessions').map(FocusSession.fromJson).toList();
-    activities = [for (final a in list('activities')) ?Activity.fromJson(a)];
-    comments = list('comments').map(TaskComment.fromJson).toList();
-    if (j.containsKey('members')) {
-      members = list('members').map(ProjectMember.fromJson).toList();
-    }
-    reminders = list('reminders').map(Reminder.fromJson).toList();
-    attachments = [
-      for (final a in list('attachments')) ?Attachment.fromJson(a),
-    ];
+    checkins = nextCheckins;
+    focusSessions = nextFocus;
+    activities = nextActivities;
+    comments = nextComments;
+    if (nextMembers != null) members = nextMembers;
+    reminders = nextReminders;
+    attachments = nextAttachments;
     _snapActivity();
   }
 
@@ -1000,7 +1018,7 @@ class AppStore extends ChangeNotifier {
 
   /// Replaces the data with what sync merged (spec/sync.md SY-S-5). The history restarts: undoing
   /// past another device's change would silently revert it there too.
-  void applySynced(Map<String, dynamic> data) {
+  void applySynced(Map<String, dynamic> data, {bool keepUnreleased = true}) {
     // AT-2: attachments not yet released stay, and this device's file keys stay with theirs.
     final local = {for (final a in attachments) a.id: a};
     _readData(data);
@@ -1008,9 +1026,13 @@ class AppStore extends ChangeNotifier {
       a.localKey ??= local[a.id]?.localKey;
     }
     final have = {for (final a in attachments) a.id};
-    attachments.addAll(
-      local.values.where((a) => !a.released && !have.contains(a.id)),
-    );
+    if (keepUnreleased) {
+      attachments.addAll(
+        local.values.where((a) => !a.released && !have.contains(a.id)),
+      );
+    } else {
+      _dropOrphanBlobs(local.values);
+    }
     // SY-M-6: the shared settings another device changed.
     final synced = data['prefs'];
     if (synced is Map) {
@@ -1100,11 +1122,19 @@ class AppStore extends ChangeNotifier {
     filters = [];
     habits = [];
     checkins = [];
+    focusSessions = [];
+    activities = [];
+    comments = [];
+    reminders = [];
+    attachments = [];
     _binProjects = [];
     _binSections = [];
     _binLabels = [];
     _binFilters = [];
     _binHabits = [];
+    _goneProjects = {};
+    _goneSections = {};
+    _binOrder.clear();
     _sortBin();
     seedDemo(this);
     changed();
@@ -1116,6 +1146,10 @@ class AppStore extends ChangeNotifier {
     _readData(const {});
     members = [];
     prefs.favorites = {};
+    prefs.projectPinned = {};
+    prefs.projectShowDone = {};
+    prefs.folderCollapsed = {};
+    attachmentService?.clearMemory();
     _resetHistory();
     _persist();
     await attachmentService?.cache.clear();
@@ -1129,6 +1163,19 @@ class AppStore extends ChangeNotifier {
     filters = [];
     habits = [];
     checkins = [];
+    focusSessions = [];
+    activities = [];
+    comments = [];
+    reminders = [];
+    attachments = [];
+    _binProjects = [];
+    _binSections = [];
+    _binLabels = [];
+    _binFilters = [];
+    _binHabits = [];
+    _goneProjects = {};
+    _goneSections = {};
+    _binOrder.clear();
     changed(newStep: true); // DT-4: undone alone
   }
 
@@ -1401,6 +1448,7 @@ class AppStore extends ChangeNotifier {
 
   /// The active members of [projectId], owner first (empty when it is not shared).
   List<ProjectMember> membersOf(String? projectId) {
+    if (actorId == null || projectId == null) return const [];
     final out = [
       for (final m in members)
         if (m.projectId == projectId && m.active) m,
@@ -1418,7 +1466,7 @@ class AppStore extends ChangeNotifier {
 
   /// This account's role in [projectId] ('owner' for a project that is not shared).
   String roleIn(String? projectId) {
-    if (!isShared(projectId)) return 'owner';
+    if (actorId == null || !isShared(projectId)) return 'owner';
     return membersOf(projectId)
             .where((m) => m.userId == actorId)
             .firstOrNull
@@ -1669,6 +1717,8 @@ class AppStore extends ChangeNotifier {
           notify: false,
         );
         if (t.startAt != null) spawned.startAt = t.startAt! + shift;
+        spawned.estimateMin = t.estimateMin;
+        spawned.assigneeId = t.assigneeId;
         spawned.sortOrder = t.sortOrder;
       }
     }
@@ -1720,52 +1770,69 @@ class AppStore extends ChangeNotifier {
     changed();
   }
 
-  List<Task> _descendants(String id) {
+  List<Task> _descendants(String id, [Set<String>? seen]) {
+    final visited = seen ?? <String>{id};
     final out = <Task>[];
-    for (final c in tasks.where(
-      (x) => x.parentId == id && x.deletedAt == null,
-    )) {
-      out
-        ..add(c)
-        ..addAll(_descendants(c.id));
+    for (final c in tasks) {
+      if (c.parentId == id && c.deletedAt == null && visited.add(c.id)) {
+        out
+          ..add(c)
+          ..addAll(_descendants(c.id, visited));
+      }
     }
     return out;
   }
 
   Task duplicateTask(Task t) {
-    final copy = addTask(
-      title: tr('{{title}} (copy)', {'title': t.title}),
-      notes: t.notes,
-      projectId: t.projectId,
-      sectionId: t.sectionId,
-      parentId: t.parentId,
-      priority: t.priority,
-      dueAt: t.dueAt,
-      recurrence: t.recurrence,
-      labelIds: t.labelIds,
-      notify: false,
-    );
-    for (final s in subtasks(t.id)) {
-      addTask(
-        title: s.title,
-        notes: s.notes,
+    final seen = <String>{t.id};
+    Task copyOne(Task src, {required String title, required String? parentId}) {
+      final copy = addTask(
+        title: title,
+        notes: src.notes,
         projectId: t.projectId,
         sectionId: t.sectionId,
-        parentId: copy.id,
-        priority: s.priority,
-        dueAt: s.dueAt,
+        parentId: parentId,
+        priority: src.priority,
+        dueAt: src.dueAt,
+        recurrence: src.recurrence,
+        labelIds: src.labelIds,
         notify: false,
       );
+      copy
+        ..startAt = src.startAt
+        ..estimateMin = src.estimateMin;
+      for (final child in subtasks(src.id)) {
+        if (seen.add(child.id)) {
+          copyOne(child, title: child.title, parentId: copy.id);
+        }
+      }
+      return copy;
     }
+
+    final copy = copyOne(
+      t,
+      title: tr('{{title}} (copy)', {'title': t.title}),
+      parentId: t.parentId,
+    );
     changed();
     return copy;
   }
 
+  void _clearInvalidAssignee(Task t) {
+    final a = t.assigneeId;
+    if (a == null) return;
+    if (!membersOf(t.projectId).any((m) => m.userId == a)) {
+      t.assigneeId = null;
+    }
+  }
+
   /// Move into a project/section (with the subtree), at the end.
   void moveTask(Task t, {String? projectId, String? sectionId}) {
+    final projectChanged = t.projectId != projectId;
     t.projectId = projectId;
     t.sectionId = sectionId;
     t.parentId = null;
+    if (projectChanged) _clearInvalidAssignee(t);
     t.sortOrder = _nextSortOrder(
       (x) =>
           x.projectId == projectId &&
@@ -1776,6 +1843,7 @@ class AppStore extends ChangeNotifier {
     for (final d in _descendants(t.id)) {
       d.projectId = projectId;
       d.sectionId = sectionId;
+      if (projectChanged) _clearInvalidAssignee(d);
     }
     t.updatedAt = now;
     changed();
@@ -1790,6 +1858,7 @@ class AppStore extends ChangeNotifier {
     Task? before,
     String? parentId,
   }) {
+    final projectChanged = t.projectId != projectId;
     final siblings =
         liveTasks
             .where(
@@ -1805,6 +1874,7 @@ class AppStore extends ChangeNotifier {
     t.projectId = projectId;
     t.sectionId = sectionId;
     t.parentId = parentId;
+    if (projectChanged) _clearInvalidAssignee(t);
     final idx = before == null ? siblings.length : siblings.indexOf(before);
     siblings.insert(idx < 0 ? siblings.length : idx, t);
     for (var i = 0; i < siblings.length; i++) {
@@ -1813,6 +1883,7 @@ class AppStore extends ChangeNotifier {
     for (final d in _descendants(t.id)) {
       d.projectId = projectId;
       d.sectionId = sectionId;
+      if (projectChanged) _clearInvalidAssignee(d);
     }
     t.updatedAt = now;
     changed();
@@ -1876,8 +1947,15 @@ class AppStore extends ChangeNotifier {
     if (t.parentId != target.parentId) {
       t.parentId = target.parentId;
       if (target.parentId != null) {
+        final projectChanged = t.projectId != target.projectId;
         t.projectId = target.projectId;
         t.sectionId = target.sectionId;
+        if (projectChanged) _clearInvalidAssignee(t);
+        for (final d in _descendants(t.id)) {
+          d.projectId = target.projectId;
+          d.sectionId = target.sectionId;
+          if (projectChanged) _clearInvalidAssignee(d);
+        }
       }
     }
     t.updatedAt = now;
@@ -1888,13 +1966,16 @@ class AppStore extends ChangeNotifier {
   /// Drops [t] onto [parent], making it [parent]'s last subtask (spec T-DD-3). False on a cycle.
   bool nestUnder(Task t, Task parent) {
     if (wouldCycle(liveTasks.toList(), t.id, parent.id)) return false;
+    final projectChanged = t.projectId != parent.projectId;
     t.sortOrder = rankAfterChildren(liveTasks.toList(), parent.id, t.id);
     t.parentId = parent.id;
     t.projectId = parent.projectId;
     t.sectionId = parent.sectionId;
+    if (projectChanged) _clearInvalidAssignee(t);
     for (final d in _descendants(t.id)) {
       d.projectId = parent.projectId;
       d.sectionId = parent.sectionId;
+      if (projectChanged) _clearInvalidAssignee(d);
     }
     t.updatedAt = now;
     changed();
@@ -1978,6 +2059,7 @@ class AppStore extends ChangeNotifier {
         notify: false,
       );
       next.estimateMin = before.estimateMin;
+      next.assigneeId = before.assigneeId;
       if (before.startAt != null) {
         next.startAt = before.startAt! + (adv.next - before.dueAt!);
       }
@@ -2085,8 +2167,24 @@ class AppStore extends ChangeNotifier {
     tasks.removeWhere((x) => ids.contains(x.id));
     reminders.removeWhere((x) => ids.contains(x.taskId));
     comments.removeWhere((x) => ids.contains(x.taskId));
+    final gone = [
+      for (final a in attachments)
+        if (ids.contains(a.taskId)) a,
+    ];
     attachments.removeWhere((x) => ids.contains(x.taskId));
     activities.removeWhere((x) => ids.contains(x.taskId));
+    _dropOrphanBlobs(gone);
+  }
+
+  void _dropOrphanBlobs(Iterable<Attachment> gone) {
+    final service = attachmentService;
+    if (service == null || gone.isEmpty) return;
+    final kept = {for (final a in attachments) a.blobSha};
+    for (final sha in {for (final a in gone) a.blobSha}) {
+      if (!kept.contains(sha)) {
+        unawaited(service.cache.remove(sha).catchError((Object _) {}));
+      }
+    }
   }
 
   /// AC-4: deletes [actor]'s activity entries older than [days] days (others' are theirs);
@@ -2358,9 +2456,18 @@ class AppStore extends ChangeNotifier {
       for (final h in _binHabits)
         if (old(h.deletedAt)) (TrashKind.habit, h.id),
     ];
-    if (due.isEmpty) return 0;
+    final expiredAtts = [
+      for (final a in attachments)
+        if (old(a.deletedAt)) a,
+    ];
+    if (due.isEmpty && expiredAtts.isEmpty) return 0;
     for (final (kind, id) in due) {
       _purgeItem(kind, id);
+    }
+    if (expiredAtts.isNotEmpty) {
+      final ids = {for (final a in expiredAtts) a.id};
+      attachments.removeWhere((a) => ids.contains(a.id));
+      _dropOrphanBlobs(expiredAtts);
     }
     _sortBin();
     changedQuietly();
@@ -2482,8 +2589,16 @@ class AppStore extends ChangeNotifier {
 
   /// P-2: moves a section, with its tasks, to the end of another project.
   void moveSection(Section s, String projectId) {
+    final projectChanged = s.projectId != projectId;
     final target = sectionsOf(projectId);
     moveSectionToProject(s, projectId, tasks, now);
+    if (projectChanged) {
+      for (final t in tasks) {
+        if (t.sectionId == s.id && t.deletedAt == null) {
+          _clearInvalidAssignee(t);
+        }
+      }
+    }
     s.sortOrder = target.isEmpty ? 1 : target.last.sortOrder + 1;
     changed();
   }
@@ -2748,10 +2863,30 @@ class AppStore extends ChangeNotifier {
         isValidZoneName(from) &&
         isValidZoneName(to)) {
       final f = zoneByName(from), t = zoneByName(to);
+      final editableOpen = <String>{};
       for (final task in tasks) {
-        if (task.dueAt != null && !task.isCompleted && task.deletedAt == null) {
+        if (task.isCompleted ||
+            task.deletedAt != null ||
+            !canEdit(task.projectId)) {
+          continue;
+        }
+        editableOpen.add(task.id);
+        var touched = false;
+        if (task.dueAt != null) {
           task.dueAt = shiftWallClockToZone(task.dueAt!, f, t);
-          task.updatedAt = now;
+          touched = true;
+        }
+        if (task.startAt != null) {
+          task.startAt = shiftWallClockToZone(task.startAt!, f, t);
+          touched = true;
+        }
+        if (touched) task.updatedAt = now;
+      }
+      for (final r in reminders) {
+        if (r.deletedAt == null &&
+            r.at != null &&
+            editableOpen.contains(r.taskId)) {
+          r.at = shiftWallClockToZone(r.at!, f, t);
         }
       }
     }

@@ -82,7 +82,10 @@ class Task {
   factory Task.fromJson(Map<String, dynamic> j) => Task(
     id: j['id'] as String,
     title: j['title'] as String? ?? '',
-    projectId: j['project_id'] as String?,
+    projectId:
+        j['project_id'] is String && (j['project_id'] as String).isNotEmpty
+        ? j['project_id'] as String
+        : null,
     sectionId: j['section_id'] as String?,
     parentId: j['parent_id'] as String?,
     notes: j['notes'] as String? ?? '',

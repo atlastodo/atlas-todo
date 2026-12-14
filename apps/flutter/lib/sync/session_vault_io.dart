@@ -32,6 +32,20 @@ class _SecureVault implements SessionVault {
   static const _b64Prefix = 'b64:';
   bool _keyringFailed = false;
 
+  /// Writes and deletes go one after another so parallel writes never race on `.part`.
+  Future<void>? _queue;
+
+  Future<T> _serial<T>(Future<T> Function() job) {
+    final prev = _queue;
+    final next = prev == null ? job() : prev.then((_) => job());
+    late final Future<void> tail;
+    tail = next.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    _queue = tail;
+    return next;
+  }
+
   static String _encode(String value) => Platform.isLinux
       ? '$_b64Prefix${base64.encode(utf8.encode(value))}'
       : value;
@@ -79,7 +93,7 @@ class _SecureVault implements SessionVault {
   }
 
   @override
-  Future<void> write(String name, String value) async {
+  Future<void> write(String name, String value) => _serial(() async {
     final encoded = _encode(value);
     if (!_keyringFailed) {
       try {
@@ -108,7 +122,7 @@ class _SecureVault implements SessionVault {
     await Process.run('chmod', ['600', tmp.path]);
     await tmp.writeAsString(value, flush: true);
     await tmp.rename(f.path);
-  }
+  });
 
   Future<void> _deleteFile(String name) async {
     try {
@@ -120,7 +134,7 @@ class _SecureVault implements SessionVault {
   }
 
   @override
-  Future<void> delete(String name) async {
+  Future<void> delete(String name) => _serial(() async {
     if (!_keyringFailed) {
       try {
         await _storage.delete(key: name);
@@ -129,5 +143,5 @@ class _SecureVault implements SessionVault {
       }
     }
     if (Platform.isLinux) await _deleteFile(name);
-  }
+  });
 }

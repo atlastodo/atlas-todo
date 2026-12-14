@@ -91,6 +91,24 @@ void main() {
     await tester.pump(const Duration(seconds: 15));
   });
 
+  testWidgets('starting a new task banks elapsed work from the running phase', (
+    tester,
+  ) async {
+    final store = await pumpApp(tester, empty: true);
+    final t1 = store.addTask(title: 'First');
+    final t2 = store.addTask(title: 'Second');
+    var t = 1000;
+    store.focus.clock = () => t;
+    store.focus.start(t1.id);
+    t += 5 * 60000;
+    store.focus.start(t2.id);
+    expect(store.focusSessions, hasLength(1));
+    expect(store.focusSessions.single.taskId, t1.id);
+    expect(store.focusSessions.single.durationMs, 5 * 60000);
+    store.focus.stop();
+    await tester.pump(const Duration(seconds: 15));
+  });
+
   testWidgets('view: start, pause and the bar elsewhere', (tester) async {
     final store = await pumpApp(tester, size: desktop);
     Nav.of(tester.element(find.byType(PageHeader).first))

@@ -187,7 +187,10 @@ void lockPhonePortrait() {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
   if (!mobile) return;
-  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  final views = WidgetsBinding.instance.platformDispatcher.views;
+  if (views.isEmpty) return;
+  final view = views.first;
+  if (view.physicalSize.isEmpty || view.devicePixelRatio <= 0) return;
   final size = view.physicalSize / view.devicePixelRatio;
   if (size.shortestSide < 600) {
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);

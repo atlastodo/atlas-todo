@@ -2,6 +2,8 @@
 // Spec: spec/habits.md.
 
 import 'package:atlas/core/habits.dart';
+import 'package:atlas/core/iana_zone.dart';
+import 'package:atlas/core/zoned_time.dart';
 import 'package:atlas/data/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -54,6 +56,22 @@ void main() {
       expect(weekdayOfKey('2026-07-06'), 1);
       expect(weekdayOfKey('2026-07-11'), 6);
     });
+    test(
+      'TZ-1: dateKeyFromMs and dateKeyToMs honour TimeZoneRules.current',
+      () {
+        final prev = TimeZoneRules.current;
+        addTearDown(() => TimeZoneRules.current = prev);
+        final utcLate = DateTime.utc(2026, 7, 6, 22, 0).millisecondsSinceEpoch;
+        TimeZoneRules.current = zoneByName('Asia/Tokyo');
+        expect(dateKeyFromMs(utcLate), '2026-07-07');
+        expect(
+          dateKeyToMs('2026-07-07'),
+          makeInstant(2026, 6, 7, 12, 0, 0, zoneByName('Asia/Tokyo')),
+        );
+        TimeZoneRules.current = zoneByName('America/New_York');
+        expect(dateKeyFromMs(utcLate), '2026-07-06');
+      },
+    );
   });
 
   group('isScheduledOn (H-E-1)', () {

@@ -32,6 +32,8 @@ class FocusController extends ChangeNotifier {
 
   RunSnapshot? _run;
   int _lastTick = 0;
+  int _lastSaved = 0;
+  static const _saveIntervalMs = 30 * 1000;
   Timer? _timer;
 
   RunSnapshot? get run => _run;
@@ -71,6 +73,7 @@ class FocusController extends ChangeNotifier {
 
   /// Begins a fresh run on [taskId] (null: tracked, but against no task).
   void start(String? taskId) {
+    _tick();
     _bankWork();
     final now = _clock();
     _set(
@@ -144,7 +147,7 @@ class FocusController extends ChangeNotifier {
     _lastTick = now;
     res.sessions.forEach(_log);
     final ranOut = res.run.phase != r.phase || !res.run.running;
-    _set(res.run, ticking: true);
+    _set(res.run, ticking: true, persist: ranOut);
     // FO-4: a clock that ran out while running here (not a skip, a stop or a closed app).
     if (ranOut && store.prefs.focusSound) chime();
     if (ranOut) phaseEnded?.call(res.run.phase);
@@ -169,15 +172,19 @@ class FocusController extends ChangeNotifier {
     store.addFocusSession(s);
   }
 
-  void _set(RunSnapshot? r, {bool ticking = false}) {
+  void _set(RunSnapshot? r, {bool ticking = false, bool persist = true}) {
     _run = r;
-    if (!ticking) _lastTick = _clock();
+    final now = _clock();
+    if (!ticking) _lastTick = now;
     _timer?.cancel();
     _timer = r != null && r.running
         ? Timer.periodic(const Duration(seconds: 1), (_) => _tick())
         : null;
     notifyListeners();
-    _save();
+    if (persist || (now - _lastSaved).abs() >= _saveIntervalMs) {
+      _lastSaved = now;
+      _save();
+    }
   }
 
   Future<void> _save() async {

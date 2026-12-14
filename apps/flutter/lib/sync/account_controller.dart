@@ -145,6 +145,7 @@ class AccountController extends ChangeNotifier {
   StreamSubscription? _socketSub;
   Timer? _reconnect;
   bool _disposed = false;
+  int _sessionGen = 0;
 
   bool get signedIn => session != null;
 
@@ -165,6 +166,7 @@ class AccountController extends ChangeNotifier {
         final state =
             await _keptState(s) ??
             SyncState(userId: s.userId, node: s.deviceId);
+        if (_disposed) return;
         // SY-S-16: the data is gone but the sync state is not; rebuild it from the server instead
         // of reading its absence as deletes.
         final lost = store.dataMissing && state.baseline.isNotEmpty;
@@ -179,6 +181,7 @@ class AccountController extends ChangeNotifier {
         await vault.delete(_sessionKey);
       }
     }
+    if (_disposed) return;
     notifyListeners();
   }
 
@@ -364,6 +367,9 @@ class AccountController extends ChangeNotifier {
     final api = _api;
     if (api == null) return;
     await acct.removePassword(api, await _prove(password));
+    final sp = await SharedPreferences.getInstance();
+    await sp.remove(_passwordCheckKey);
+    await vault.delete(_passwordCheckKey);
   }
 
   /// SY-A-1b: a blank code is no code.
@@ -599,6 +605,11 @@ class AccountController extends ChangeNotifier {
     final s = session, api = _api;
     if (s == null || api == null) return;
     await acct.changePassword(api, s, current: current, next: next);
+    try {
+      await _refreshPasswordCheck(api, s);
+    } on Object {
+      // Best effort: refreshed on the next online verifyPassword too.
+    }
   }
 
   Future<void> _begin(
@@ -607,11 +618,20 @@ class AccountController extends ChangeNotifier {
     required bool keepLocal,
     bool newAccount = true,
   }) async {
+    _stop();
+    final gen = _sessionGen;
     _api = api;
     final kept = keepLocal ? await _keptState(s) : null;
+    if (_disposed || gen != _sessionGen) return;
     final state = kept ?? SyncState(userId: s.userId, node: s.deviceId);
     // The account's data replaces the device's unless it merges in.
-    if (!keepLocal) store.applySynced({'version': 1});
+    if (!keepLocal) {
+      store.applySynced(const {
+        'version': 1,
+        'members': <Object?>[],
+      }, keepUnreleased: false);
+      store.attachmentService?.clearMemory();
+    }
     // An existing account keeps its settings: this device's count as already known (SY-M-6).
     if (!newAccount && kept == null) {
       state.baseline[preferencesId] = MappedEntity(
@@ -627,10 +647,12 @@ class AccountController extends ChangeNotifier {
       final sp = await SharedPreferences.getInstance();
       await sp.remove(_signedOutKey);
       await sp.remove(_signedOutEmailKey);
+      if (_disposed || gen != _sessionGen) return;
     }
     session = s;
     store.actorId = s.userId;
     await _saveSession();
+    if (_disposed || gen != _sessionGen) return;
     _start(s, state, api: api);
     notifyListeners();
     // DT-2: kept for an export made offline later (a passkey-only account has no password slot).
@@ -645,6 +667,7 @@ class AccountController extends ChangeNotifier {
   }
 
   void _start(AccountSession s, SyncState state, {AtlasApi? api}) {
+    final gen = ++_sessionGen;
     session = s;
     store.actorId = s.userId;
     server = s.server;
@@ -675,18 +698,19 @@ class AccountController extends ChangeNotifier {
       attachments.remote = SyncAttachmentRemote(_api!, ring, engine!);
       engine!.beforeRound = () async => attachments.release(store);
       unawaited(
-        _api!.attachmentMaxBlobBytes().then(
-          (n) => attachments.maxBlobBytes = n ?? defaultMaxBlobBytes,
-          onError: (_) {},
-        ),
+        _api!.attachmentMaxBlobBytes().then((n) {
+          if (_disposed || gen != _sessionGen) return;
+          attachments.maxBlobBytes = n ?? defaultMaxBlobBytes;
+        }, onError: (_) {}),
       );
     }
     store.addListener(_onStoreChanged);
     _periodic = Timer.periodic(const Duration(minutes: 1), (_) => _autoSync());
-    unawaited(_fetchPolicy(_api!));
-    unawaited(_fetchMe(_api!));
+    unawaited(_fetchPolicy(_api!, gen));
+    unawaited(_fetchMe(_api!, gen));
     unawaited(
       syncNow().then((_) {
+        if (_disposed || gen != _sessionGen) return;
         _firstSyncDone = true;
         pruneActivity();
         _connectRealtime();
@@ -706,9 +730,10 @@ class AccountController extends ChangeNotifier {
   /// AD-1: whether the server lets this account reach `/admin/*` (`is_admin` of `GET /auth/me`).
   bool isAdmin = false;
 
-  Future<void> _fetchMe(AtlasApi api) async {
+  Future<void> _fetchMe(AtlasApi api, int gen) async {
     try {
       final me = await api.request<Object?>('GET', '/auth/me');
+      if (_disposed || gen != _sessionGen) return;
       isAdmin = me is Map && me['is_admin'] == true;
       notifyListeners();
     } catch (_) {
@@ -723,9 +748,10 @@ class AccountController extends ChangeNotifier {
     return api.request<Object?>(method, path, body);
   }
 
-  Future<void> _fetchPolicy(AtlasApi api) async {
+  Future<void> _fetchPolicy(AtlasApi api, int gen) async {
     try {
       final p = await api.request<Object?>('GET', '/instance/policy');
+      if (_disposed || gen != _sessionGen) return;
       final d = p is Map
           ? (p['activity_retention_days'] as num?)?.toInt()
           : null;
@@ -778,11 +804,13 @@ class AccountController extends ChangeNotifier {
   bool networkUp = false;
 
   void _onEngine() {
+    if (_disposed) return;
     notifyListeners();
     if (engine?.phase != SyncPhase.offline) return;
+    final gen = _sessionGen;
     unawaited(
       deviceHasNetwork().then((up) {
-        if (up == networkUp) return;
+        if (_disposed || gen != _sessionGen || up == networkUp) return;
         networkUp = up;
         notifyListeners();
       }),
@@ -843,22 +871,29 @@ class AccountController extends ChangeNotifier {
     final api = _api, e = engine;
     if (api == null || e == null || _disposed || _socket != null) return;
     if (updateRequired) return;
+    final gen = _sessionGen;
     try {
       final url = await api.wsUrl(e.state.cursor);
+      if (_disposed || gen != _sessionGen || _socket != null) return;
       final ch = WebSocketChannel.connect(url);
+      if (_disposed || gen != _sessionGen) {
+        unawaited(ch.sink.close());
+        return;
+      }
       _socket = ch;
       _socketSub = ch.stream.listen(
         (_) => _autoSync(),
-        onDone: _socketClosed,
-        onError: (_) => _socketClosed(),
+        onDone: () => _socketClosed(gen),
+        onError: (_) => _socketClosed(gen),
         cancelOnError: true,
       );
     } catch (_) {
-      _socketClosed();
+      _socketClosed(gen);
     }
   }
 
-  void _socketClosed() {
+  void _socketClosed(int gen) {
+    if (gen != _sessionGen) return;
     final code = _socket?.closeCode;
     _socketSub?.cancel();
     _socketSub = null;
@@ -872,14 +907,23 @@ class AccountController extends ChangeNotifier {
     // 4410: ops above our cursor were purged; rebuild from a snapshot, then reconnect.
     if (code == 4410) {
       engine!.resetPending = true;
-      unawaited(syncNow().then((_) => _connectRealtime()));
+      unawaited(
+        syncNow().then((_) {
+          if (_disposed || gen != _sessionGen) return;
+          _connectRealtime();
+        }),
+      );
       return;
     }
     _reconnect?.cancel();
-    _reconnect = Timer(const Duration(seconds: 15), _connectRealtime);
+    _reconnect = Timer(const Duration(seconds: 15), () {
+      if (_disposed || gen != _sessionGen) return;
+      _connectRealtime();
+    });
   }
 
   void _stop() {
+    _sessionGen++;
     _debounce?.cancel();
     _periodic?.cancel();
     _prune?.cancel();

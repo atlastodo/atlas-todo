@@ -1,9 +1,13 @@
 // RM-*, HR-1: reminders (partly ported from reminders.test.ts and reminderSchedule.test.ts).
 
+import 'dart:io';
+
+import 'package:atlas/core/quick_add.dart';
 import 'package:atlas/core/reminders.dart';
 import 'package:atlas/core/zoned_time.dart';
 import 'package:atlas/data/models.dart';
 import 'package:atlas/data/notifications.dart';
+import 'package:atlas/data/store.dart';
 import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,6 +34,12 @@ Reminder rem({
 );
 int utc(int y, int m, int d, int h, int mi) =>
     DateTime.utc(y, m, d, h, mi).millisecondsSinceEpoch;
+
+AppStore emptyStoreForReminders() => AppStore(
+  QuickAddLexicons.fromJson(
+    File('assets/quick_add_lexicons.json').readAsStringSync(),
+  ),
+);
 
 void main() {
   final u = zone('UTC'),
@@ -221,6 +231,66 @@ void main() {
     // The week (Mon 2 – Sun 8 March) is met: the first nudge is next Monday's.
     expect(out.first.reminderId, habitReminderId('w', '2026-03-09'));
     expect(habitReminders([h..reminderTime = null], (_) => {}, start), isEmpty);
+    expect(
+      habitReminders([h..reminderTime = '25:99'], (_) => {}, start),
+      isEmpty,
+      reason: 'invalid HH:MM is rejected',
+    );
+  });
+
+  test('HR-1: habit reminders respect TimeZoneRules.current and fire in check() on non-scheduling platforms', () async {
+    final prev = TimeZoneRules.current;
+    addTearDown(() => TimeZoneRules.current = prev);
+    TimeZoneRules.current = tokyo;
+
+    SharedPreferences.setMockInitialValues({});
+    final store = emptyStoreForReminders();
+    final t0 = makeInstant(2026, 3, 2, 9, 5, 0, tokyo); // 09:05 Tokyo
+    final h = Habit(
+      id: 'h-tz',
+      name: 'Stretch',
+      color: '#000',
+      createdAt: t0 - 86400000,
+      reminderTime: '09:00',
+    );
+    store.habits.add(h);
+
+    final io = RecordingNotifier(schedules: false);
+    final service = ReminderService(store, io)..clock = () => t0;
+    await service.start();
+    expect(io.shown, ['Stretch']);
+    // Second check does not double-fire.
+    service.check();
+    expect(io.shown, ['Stretch']);
+    service.dispose();
+
+    // Future schedule also uses TimeZoneRules.current (Tokyo), not OS local.
+    final before = makeInstant(2026, 3, 2, 8, 0, 0, tokyo);
+    final scheduled = habitReminders([h], (_) => {}, before);
+    expect(scheduled.first.fireAt, makeInstant(2026, 3, 2, 9, 0, 0, tokyo));
+  });
+
+  test('RM-3, SH-8: notification Complete and Snooze are ignored for read-only shared projects', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = emptyStoreForReminders();
+    final p = store.addProject('Shared');
+    store.actorId = 'me';
+    store.members = [
+      ProjectMember(projectId: p.id, userId: 'owner', role: 'owner'),
+      ProjectMember(projectId: p.id, userId: 'me', role: 'commenter'),
+    ];
+    final t = store.addTask(title: 'Locked', projectId: p.id);
+    final r = store.setReminder(t, at: store.now - 1000);
+    final origAt = r.at;
+
+    final io = RecordingNotifier();
+    final service = ReminderService(store, io)..clock = () => store.now;
+    await service.start();
+    io.respond!(r.id, reminderSnoozeAction);
+    expect(store.reminderOf(t.id)!.at, origAt);
+    io.respond!(r.id, reminderCompleteAction);
+    expect(store.task(t.id)!.isCompleted, isFalse);
+    service.dispose();
   });
 
   test('planReminderResponse: complete, snooze an hour, ignore the rest', () {

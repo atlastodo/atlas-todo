@@ -1,7 +1,12 @@
 // Ported from packages/todo-core/src/taskTree.test.ts, rank.test.ts and reorder.test.ts.
 
+import 'dart:io';
+
+import 'package:atlas/core/quick_add.dart';
 import 'package:atlas/core/rank.dart';
 import 'package:atlas/core/task_tree.dart';
+import 'package:atlas/data/models.dart';
+import 'package:atlas/data/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/zones.dart';
@@ -258,6 +263,116 @@ void main() {
         task('b', sortOrder: 20),
       ];
       expect(indentTarget(visible, 'b', all)!.sortOrder, 51);
+    });
+  });
+
+  group('store task tree & mutations', () {
+    AppStore makeStore() => AppStore(
+      QuickAddLexicons.fromJson(
+        File('assets/quick_add_lexicons.json').readAsStringSync(),
+      ),
+    );
+
+    test(
+      '_descendants cycle guard prevents stack overflow on cyclic parent links',
+      () {
+        final s = makeStore();
+        final a = s.addTask(title: 'A');
+        final b = s.addTask(title: 'B', parentId: a.id);
+        a.parentId = b.id; // corrupt cycle
+        final deleted = s.deleteTask(a);
+        expect(deleted.map((t) => t.id).toSet(), {a.id, b.id});
+      },
+    );
+
+    test('reorderNextTo updates descendants projectId and sectionId when reparenting', () {
+      final s = makeStore();
+      final p1 = s.addProject('P1'), p2 = s.addProject('P2');
+      final sec2 = s.addSection(p2.id, 'S2');
+      final parent2 = s.addTask(
+        title: 'Target Parent',
+        projectId: p2.id,
+        sectionId: sec2.id,
+      );
+      final targetChild = s.addTask(
+        title: 'Target Child',
+        projectId: p2.id,
+        sectionId: sec2.id,
+        parentId: parent2.id,
+      );
+      final moving = s.addTask(title: 'Moving', projectId: p1.id);
+      final grand = s.addTask(
+        title: 'Grandchild',
+        projectId: p1.id,
+        parentId: moving.id,
+      );
+      expect(s.reorderNextTo(moving, targetChild), isTrue);
+      expect(moving.projectId, p2.id);
+      expect(moving.sectionId, sec2.id);
+      expect(grand.projectId, p2.id);
+      expect(grand.sectionId, sec2.id);
+    });
+
+    test('toggleTask preserves estimateMin and assigneeId on recurring next occurrence', () {
+      final s = makeStore();
+      final t = s.addTask(
+        title: 'Standup',
+        dueAt: DateTime.utc(2026, 6, 10, 9).millisecondsSinceEpoch,
+        recurrence: 'FREQ=DAILY',
+      );
+      t
+        ..estimateMin = 45
+        ..assigneeId = 'bob';
+      final next = s.toggleTask(t)!;
+      expect(next.estimateMin, 45);
+      expect(next.assigneeId, 'bob');
+    });
+
+    test('duplicateTask recursively duplicates descendants and preserves startAt, estimateMin and labelIds', () {
+      final s = makeStore();
+      final l1 = s.addLabel('work'), l2 = s.addLabel('sub');
+      final root = s.addTask(title: 'Root', labelIds: [l1.id])
+        ..startAt = 1000
+        ..estimateMin = 60;
+      final child =
+          s.addTask(title: 'Child', parentId: root.id, labelIds: [l2.id])
+            ..startAt = 2000
+            ..estimateMin = 30;
+      s.addTask(title: 'Grandchild', parentId: child.id, labelIds: [l1.id]);
+
+      final copy = s.duplicateTask(root);
+      expect(copy.startAt, 1000);
+      expect(copy.estimateMin, 60);
+      expect(copy.labelIds, [l1.id]);
+      final copiedChild = s.subtasks(copy.id).single;
+      expect(copiedChild.title, 'Child');
+      expect(copiedChild.startAt, 2000);
+      expect(copiedChild.estimateMin, 30);
+      expect(copiedChild.labelIds, [l2.id]);
+      final copiedGrand = s.subtasks(copiedChild.id).single;
+      expect(copiedGrand.title, 'Grandchild');
+      expect(copiedGrand.labelIds, [l1.id]);
+    });
+
+    test('moveTask clears assigneeId when moving out of a shared project or where assignee is not a member', () {
+      final s = makeStore()..actorId = 'me';
+      final shared1 = s.addProject('Shared 1');
+      final shared2 = s.addProject('Shared 2');
+      final personal = s.addProject('Personal');
+      s.members = [
+        ProjectMember(projectId: shared1.id, userId: 'me', role: 'owner'),
+        ProjectMember(projectId: shared1.id, userId: 'bob', role: 'editor'),
+        ProjectMember(projectId: shared2.id, userId: 'me', role: 'owner'),
+        ProjectMember(projectId: shared2.id, userId: 'bob', role: 'editor'),
+      ];
+      final t = s.addTask(title: 'Task', projectId: shared1.id)
+        ..assigneeId = 'bob';
+      // Moving to another shared project where bob is a member keeps assigneeId.
+      s.moveTask(t, projectId: shared2.id);
+      expect(t.assigneeId, 'bob');
+      // Moving to a personal project clears assigneeId.
+      s.moveTask(t, projectId: personal.id);
+      expect(t.assigneeId, isNull);
     });
   });
 }

@@ -126,5 +126,28 @@ void main() {
         expect(got, c['expected']);
       });
     }
+
+    test('extreme due:<N>d overflow returns FilterParseResult.error instead of throwing', () {
+      final r = parseFilter('due:999999999999999999999999d');
+      expect(r.ok, isFalse);
+      expect(r.error, isNotNull);
+    });
+  });
+
+  test('quick add extreme offsets never throw', () {
+    final lexicons = QuickAddLexicons.fromJson(
+      File('assets/quick_add_lexicons.json').readAsStringSync(),
+    );
+    final now = DateTime.utc(2026, 7, 1, 12).millisecondsSinceEpoch;
+    for (final text in [
+      'Buy milk in 999999999 years',
+      'Buy milk in 9999999999999999999999 days',
+      'Pay rent in 999999999 months',
+      'Call mom in 999999999 weeks',
+    ]) {
+      final r = parseQuickAdd(text, now, lexicons);
+      expect(r.dueAt, isNull, reason: text);
+      expect(r.title, text);
+    }
   });
 }

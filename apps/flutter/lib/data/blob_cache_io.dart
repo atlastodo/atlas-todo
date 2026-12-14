@@ -24,13 +24,27 @@ class _FileBlobCache implements BlobCache {
     return File('${(await _folder()).path}/$sha');
   }
 
+  /// Writes and deletes go one after another so parallel writes never race on `.part`.
+  Future<void>? _queue;
+
+  Future<T> _serial<T>(Future<T> Function() job) {
+    final prev = _queue;
+    final next = prev == null ? job() : prev.then((_) => job());
+    late final Future<void> tail;
+    tail = next.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    _queue = tail;
+    return next;
+  }
+
   @override
-  Future<void> put(String sha, Uint8List blob) async {
+  Future<void> put(String sha, Uint8List blob) => _serial(() async {
     final f = await _file(sha);
     final tmp = File('${f.path}.part');
     await tmp.writeAsBytes(blob, flush: true);
     await tmp.rename(f.path);
-  }
+  });
 
   @override
   Future<Uint8List?> get(String sha) async {
@@ -39,16 +53,16 @@ class _FileBlobCache implements BlobCache {
   }
 
   @override
-  Future<void> remove(String sha) async {
+  Future<void> remove(String sha) => _serial(() async {
     final f = await _file(sha);
     if (await f.exists()) await f.delete();
-  }
+  });
 
   @override
-  Future<void> clear() async {
+  Future<void> clear() => _serial(() async {
     final d = await _folder();
     await for (final f in d.list()) {
       if (f is File) await f.delete();
     }
-  }
+  });
 }

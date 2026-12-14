@@ -70,10 +70,18 @@ class _WebCryptoVault implements SessionVault {
 
   /// The vault's key: read from IndexedDB, or made (not extractable) and kept there. A browser
   /// whose IndexedDB does not answer within seconds gets none, so the app still starts.
-  Future<JSObject?> _cryptoKey() => _key ??= _makeKey().timeout(
-    const Duration(seconds: 3),
-    onTimeout: () => null,
-  );
+  Future<JSObject?> _cryptoKey() {
+    final cached = _key;
+    if (cached != null) return cached;
+    late final Future<JSObject?> pending;
+    pending = _makeKey()
+        .timeout(const Duration(seconds: 3), onTimeout: () => null)
+        .then((k) {
+          if (k == null && identical(_key, pending)) _key = null;
+          return k;
+        });
+    return _key = pending;
+  }
 
   Future<JSObject?> _makeKey() async {
     try {

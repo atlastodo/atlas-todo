@@ -860,6 +860,50 @@ void main() async {
       });
       expect(prefs, {'smart_dates': false, 'theme': 'dark'});
     });
+
+    test('default_countdowns syncs between devices', () async {
+      final srv = FakeServer();
+      final ring = Keyring(dek: generateKey());
+      final a = emptyStore(), b = emptyStore();
+      final ea = device(a, FakeApi(srv), ring);
+      final eb = device(b, FakeApi(srv), ring);
+      await ea.sync();
+      await eb.sync();
+      a.setPrefs((p) => p.countdownPresets = ['year', 'month']);
+      await ea.sync();
+      await eb.sync();
+      expect(b.prefs.countdownPresets, ['year', 'month']);
+    });
+
+    test(
+      'signing out while keeping local data does not lock user into commenter',
+      () {
+        final s = emptyStore();
+        final p = s.addProject('Shared');
+        s.actorId = 'me';
+        s.members = [
+          ProjectMember(projectId: p.id, userId: 'owner', role: 'owner'),
+          ProjectMember(projectId: p.id, userId: 'me', role: 'commenter'),
+        ];
+        expect(s.roleIn(p.id), 'commenter');
+        expect(s.canEdit(p.id), isFalse);
+
+        // Signed out (keepState: true): actorId becomes null.
+        s.actorId = null;
+        expect(s.membersOf(p.id), isEmpty);
+        expect(s.roleIn(p.id), 'owner');
+        expect(s.canEdit(p.id), isTrue);
+      },
+    );
+
+    test('empty project_id in Task.fromJson normalizes to null', () {
+      final t = Task.fromJson({
+        'id': 't1',
+        'title': 'Inbox task',
+        'project_id': '',
+      });
+      expect(t.projectId, isNull);
+    });
   });
 
   test(

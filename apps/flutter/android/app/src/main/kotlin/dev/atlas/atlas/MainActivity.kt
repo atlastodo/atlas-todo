@@ -1,5 +1,6 @@
 package dev.atlas.atlas
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -21,6 +22,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -38,8 +40,8 @@ import kotlinx.coroutines.withContext
 class MainActivity : FlutterActivity() {
   private val scope = CoroutineScope(Dispatchers.Main)
 
-  /** DT-1: the text waiting for the "save to…" picker's answer, and who to tell. */
-  private var pendingSave: Pair<String, MethodChannel.Result>? = null
+  /** DT-1, AT-4: the bytes waiting for the "save to…" picker's answer, and who to tell. */
+  private var pendingSave: Pair<ByteArray, MethodChannel.Result>? = null
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
@@ -60,12 +62,16 @@ class MainActivity : FlutterActivity() {
       (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
       result.success(null)
     }
-    // DT-1: Export… saves through Android's "save to…" picker (the Storage Access Framework), so
+    // DT-1, AT-4: saves through Android's "save to…" picker (the Storage Access Framework), so
     // the file goes where the user picks (Downloads, a drive), with no storage permission.
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "atlas/files").setMethodCallHandler { call, result ->
       val name = call.argument<String>("name")
-      val text = call.argument<String>("text")
-      if (call.method != "saveText" || name == null || text == null) {
+      val bytes: ByteArray? = when (call.method) {
+        "saveText" -> call.argument<String>("text")?.toByteArray(Charsets.UTF_8)
+        "saveBytes" -> call.argument<ByteArray>("bytes")
+        else -> null
+      }
+      if (name == null || bytes == null) {
         result.notImplemented()
         return@setMethodCallHandler
       }
@@ -73,13 +79,18 @@ class MainActivity : FlutterActivity() {
         result.error("busy", "a save is already open", null)
         return@setMethodCallHandler
       }
-      pendingSave = text to result
+      pendingSave = bytes to result
       val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
         type = call.argument<String>("mime") ?: "application/octet-stream"
         putExtra(Intent.EXTRA_TITLE, name)
       }
-      startActivityForResult(intent, SAVE_REQUEST)
+      try {
+        startActivityForResult(intent, SAVE_REQUEST)
+      } catch (e: ActivityNotFoundException) {
+        pendingSave = null
+        result.error("unavailable", e.message ?: "no save dialog", null)
+      }
     }
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "atlas/passkeys").setMethodCallHandler { call, result ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
@@ -102,6 +113,10 @@ class MainActivity : FlutterActivity() {
             result.error("cancelled", "the passkey prompt was dismissed", null)
           } catch (e: CreateCredentialException) {
             result.error("passkey", "${e.type}: ${e.errorMessage ?: ""}", null)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Throwable) {
+            result.error("passkey", e.message ?: e.javaClass.simpleName, null)
           }
         }
         "get" -> scope.launch {
@@ -116,6 +131,10 @@ class MainActivity : FlutterActivity() {
             result.error("no_passkey", "no passkey for this account on this device", null)
           } catch (e: GetCredentialException) {
             result.error("passkey", "${e.type}: ${e.errorMessage ?: ""}", null)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Throwable) {
+            result.error("passkey", e.message ?: e.javaClass.simpleName, null)
           }
         }
         else -> result.notImplemented()
@@ -127,7 +146,7 @@ class MainActivity : FlutterActivity() {
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
     super.onActivityResult(requestCode, resultCode, data)
     if (requestCode != SAVE_REQUEST) return
-    val (text, result) = pendingSave ?: return
+    val (bytes, result) = pendingSave ?: return
     pendingSave = null
     val uri = data?.data
     if (resultCode != RESULT_OK || uri == null) {
@@ -138,7 +157,7 @@ class MainActivity : FlutterActivity() {
       try {
         withContext(Dispatchers.IO) {
           val out = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
-          out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+          out.use { it.write(bytes) }
         }
         result.success(true)
       } catch (e: Exception) {

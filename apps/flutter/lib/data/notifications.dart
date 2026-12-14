@@ -387,7 +387,23 @@ class ReminderService {
     ];
   }
 
-  Future<void> reconcile() async {
+  Future<void>? _reconcileQueue;
+
+  Future<void> reconcile() {
+    if (!notifier.schedules) return Future.value();
+    final prev = _reconcileQueue;
+    final next = prev == null
+        ? _doReconcile()
+        : prev.then((_) => _doReconcile());
+    late final Future<void> tail;
+    tail = next.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_reconcileQueue, tail)) _reconcileQueue = null;
+    });
+    _reconcileQueue = tail;
+    return next;
+  }
+
+  Future<void> _doReconcile() async {
     if (!notifier.schedules) return;
     final want = desired();
     final diff = diffSchedule(want, _scheduled);
@@ -404,8 +420,8 @@ class ReminderService {
     }
   }
 
-  /// Announces task reminders now due (unless the OS already did) and stamps them fired; old
-  /// ones are only stamped.
+  /// Announces task reminders and habit nudges now due (unless the OS already did) and stamps
+  /// task reminders fired; old ones are only stamped.
   void check() {
     if (!store.prefs.remindersEnabled) return;
     final tasks = _openTasks;
@@ -416,7 +432,7 @@ class ReminderService {
       now,
       TimeZoneRules.current,
     );
-    if (due.fire.isEmpty && due.stale.isEmpty) return;
+    var stamped = false;
     for (final r in due.fire) {
       final at = reminderFireAt(r, tasks[r.taskId], TimeZoneRules.current)!;
       final byOs = _scheduled[r.id] == at;
@@ -427,11 +443,29 @@ class ReminderService {
       }
       _announced[r.id] = at;
       r.firedAt = now;
+      stamped = true;
     }
     for (final r in due.stale) {
       r.firedAt = now;
+      stamped = true;
     }
-    store.changedQuietly();
+    for (final s in dueHabitReminders(
+      store.habits,
+      (id) => {
+        for (final c in store.checkins.where((c) => c.habitId == id))
+          c.date: c.state,
+      },
+      now,
+      weekStartsOn: store.prefs.weekStartsOn,
+      zone: TimeZoneRules.current,
+    )) {
+      final byOs = _scheduled[s.reminderId] == s.fireAt;
+      if (!byOs && _announced[s.reminderId] != s.fireAt) {
+        notifier.show(s.reminderId, s.title, s.body, withActions: false);
+      }
+      _announced[s.reminderId] = s.fireAt;
+    }
+    if (stamped) store.changedQuietly();
   }
 
   /// Called for each reminder announced in-app (the shell shows a banner too).
@@ -463,9 +497,13 @@ class ReminderService {
     );
     switch (plan) {
       case CompleteTask(:final task):
-        store.toggleTask(task);
+        if (store.canEdit(task.projectId)) store.toggleTask(task);
       case SnoozeReminder(:final reminderId, :final at):
-        store.snoozeReminder(reminderId, at);
+        final r = store.reminders.where((x) => x.id == reminderId).firstOrNull;
+        final t = r == null ? null : store.task(r.taskId);
+        if (t != null && store.canEdit(t.projectId)) {
+          store.snoozeReminder(reminderId, at);
+        }
       case IgnoreAction():
         final r = store.reminders.where((x) => x.id == id).firstOrNull;
         final t = r == null ? null : store.task(r.taskId);

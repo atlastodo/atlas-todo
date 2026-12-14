@@ -148,25 +148,26 @@ List<({String name, String text})> readTodoistFiles(
   if (!zip) {
     return [(name: name, text: utf8.decode(bytes, allowMalformed: true))];
   }
-  final Archive arc;
   try {
-    arc = ZipDecoder().decodeBytes(bytes);
+    final arc = ZipDecoder().decodeBytes(bytes);
+    // The decoder is lenient: a damaged zip reads as no entries at all.
+    if (arc.files.isEmpty) throw const ImportFailure('not-todoist-backup');
+    final files = [
+      for (final f in arc.files)
+        if (f.isFile &&
+            RegExp(r'\.csv$', caseSensitive: false).hasMatch(f.name) &&
+            !RegExp(r'(^|/)(__MACOSX/|\._)').hasMatch(f.name))
+          (
+            name: f.name,
+            text: utf8.decode(f.content as List<int>, allowMalformed: true),
+          ),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    return files;
+  } on ImportFailure {
+    rethrow;
   } on Object {
     throw const ImportFailure('not-todoist-backup');
   }
-  // The decoder is lenient: a damaged zip reads as no entries at all.
-  if (arc.files.isEmpty) throw const ImportFailure('not-todoist-backup');
-  final files = [
-    for (final f in arc.files)
-      if (f.isFile &&
-          RegExp(r'\.csv$', caseSensitive: false).hasMatch(f.name) &&
-          !RegExp(r'(^|/)(__MACOSX/|\._)').hasMatch(f.name))
-        (
-          name: f.name,
-          text: utf8.decode(f.content as List<int>, allowMalformed: true),
-        ),
-  ]..sort((a, b) => a.name.compareTo(b.name));
-  return files;
 }
 
 int _atlasPriority(String raw) {
@@ -355,7 +356,9 @@ _Civil? _parseCivilDate(String phrase, _Civil today) {
   final unit = RegExp(r'^(?:(\d+)\s+)?(day|week|month|year)s?$')
       .firstMatch(body);
   if (unit != null) {
-    final n = (unit[1] != null ? int.parse(unit[1]!) : 1) * interval;
+    final base = unit[1] != null ? int.tryParse(unit[1]!) : 1;
+    if (base == null || base < 1 || base > 1000) return null;
+    final n = base * interval;
     const units = {
       'day': Freq.daily,
       'week': Freq.weekly,
@@ -724,7 +727,7 @@ ImportResult todoistToBundle(
         if (date.recurrence != null) f['recurrence'] = date.recurrence;
       }
       final duration = num.tryParse(rec['DURATION'] ?? '');
-      if (duration != null && duration > 0) {
+      if (duration != null && duration.isFinite && duration > 0) {
         final unit = (rec['DURATION_UNIT'] ?? '').trim().toLowerCase();
         if (unit.isEmpty || unit.startsWith('minute')) {
           f['estimate_min'] = duration.round();
@@ -875,7 +878,10 @@ ImportResult ticktickToBundle(
             'sort_order': 0,
           },
         };
-        sectionOrder[sectionId] = num.tryParse(rec['Column Order'] ?? '') ?? 0;
+        final colOrd = num.tryParse(rec['Column Order'] ?? '');
+        sectionOrder[sectionId] = colOrd != null && colOrd.isFinite
+            ? colOrd
+            : 0;
       }
     }
     final labelIds = [
@@ -970,7 +976,10 @@ ImportResult ticktickToBundle(
     tasks.add((
       entity: {'id': idFor('task', sourceId), 'fields': f},
       bucket: '${projectId ?? ''}|${sectionId ?? ''}',
-      order: num.tryParse(rec['Order'] ?? '') ?? 0,
+      order: () {
+        final ord = num.tryParse(rec['Order'] ?? '');
+        return ord != null && ord.isFinite ? ord : 0;
+      }(),
       index: index,
     ));
   }

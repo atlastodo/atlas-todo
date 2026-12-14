@@ -3,6 +3,9 @@
 import 'dart:io';
 
 import 'package:atlas/core/quick_add.dart';
+import 'package:atlas/data/attachments.dart';
+import 'package:atlas/data/blob_cache.dart';
+import 'package:atlas/data/models.dart';
 import 'package:atlas/data/store.dart';
 import 'package:atlas/data/transfer.dart';
 import 'package:atlas/ui/file_io.dart';
@@ -163,6 +166,78 @@ void main() {
       bundleFilename(DateTime.utc(2026, 7, 12, 10).millisecondsSinceEpoch),
       'atlas-todo-export-2026-07-12.json',
     );
+  });
+
+  test('importBundle preserves existing store.members and converts malformed bundles to BundleError', () {
+    final s = seeded();
+    final p = s.projects.single;
+    s.actorId = 'me';
+    s.members = [
+      ProjectMember(projectId: p.id, userId: 'me', role: 'owner'),
+      ProjectMember(projectId: p.id, userId: 'bob', role: 'editor'),
+    ];
+    final incoming = seeded();
+    importBundle(s, parseBundle(serializeBundle(exportBundle(incoming))));
+    expect(s.members.map((m) => m.userId), ['me', 'bob']);
+
+    // Malformed entity types throw BundleError and leave store untouched.
+    final beforeCount = s.tasks.length;
+    expect(() => parseBundle('{"tasks": [123]}'), throwsA(isA<BundleError>()));
+    expect(
+      () => importBundle(s, {
+        'app': 'atlas-todo',
+        'version': 1,
+        'entities': {
+          'task': [
+            {
+              'id': '0b6f2a1e-3c4d-4e5f-8a9b-0c1d2e3f4a5b',
+              'fields': {'title': 42},
+            },
+          ],
+        },
+      }),
+      throwsA(isA<BundleError>()),
+    );
+    expect(s.tasks.length, beforeCount);
+  });
+
+  test('DT-4: clearAll clears trash, reminders, comments, attachments, activities and focus sessions', () async {
+    final s = seeded();
+    final svc = AttachmentService(MemoryBlobCache());
+    s.attachmentService = svc;
+    final t = s.tasks.single;
+    s.setReminder(t, at: s.now + 60000);
+    s.addComment(t, 'Hello');
+    await svc.add(s, t, 'a.txt', [1, 2, 3]);
+    s.focusSessions.add(
+      FocusSession(
+        id: s.newId(),
+        taskId: t.id,
+        startedAt: 1,
+        endedAt: 2,
+        durationMs: 1,
+        createdAt: 1,
+      ),
+    );
+    final doomed = s.addProject('Trashed');
+    s.deleteProject(doomed);
+    expect(s.trashItems, isNotEmpty);
+
+    await s.clearAll();
+    expect(s.tasks, isEmpty);
+    expect(s.projects, isEmpty);
+    expect(s.trashItems, isEmpty);
+    expect(s.reminders, isEmpty);
+    expect(s.comments, isEmpty);
+    expect(s.attachments, isEmpty);
+    expect(s.activities, isEmpty);
+    expect(s.focusSessions, isEmpty);
+
+    expect(s.undo(), isTrue);
+    expect(s.tasks, hasLength(1));
+    expect(s.reminders, hasLength(1));
+    expect(s.comments, hasLength(1));
+    expect(s.attachments, hasLength(1));
   });
 
   testWidgets('Settings exports to a file and imports one, with Undo', (

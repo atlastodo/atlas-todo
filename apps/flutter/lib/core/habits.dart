@@ -10,6 +10,7 @@
 import 'dart:math' as math;
 
 import '../data/models.dart';
+import 'zoned_time.dart';
 
 /// Scan bound (~5 years) so malformed input cannot loop forever.
 const maxScanDays = 366 * 5;
@@ -24,9 +25,9 @@ String _pad(int n) => n.toString().padLeft(2, '0');
 String dateKey(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${_pad(d.month)}-${_pad(d.day)}';
 
-/// The local calendar date of an instant.
-String dateKeyFromMs(int ms) =>
-    dateKey(DateTime.fromMillisecondsSinceEpoch(ms));
+/// The calendar date of an instant in [zone] (the app's zone by default).
+String dateKeyFromMs(int ms, [TimeZoneRules? zone]) =>
+    dayKey(ms, zone ?? TimeZoneRules.current);
 
 DateTime _keyToUtc(String key) => DateTime.utc(
   int.parse(key.substring(0, 4)),
@@ -42,10 +43,18 @@ String shiftDateKey(String key, int days) {
 int daysBetweenKeys(String a, String b) =>
     (_keyToUtc(b).difference(_keyToUtc(a)).inHours / 24).round();
 
-/// Local noon on the key's date, which survives DST shifts.
-int dateKeyToMs(String key) {
+/// Noon on the key's date in [zone] (the app's zone by default), which survives DST shifts.
+int dateKeyToMs(String key, [TimeZoneRules? zone]) {
   final d = _keyToUtc(key);
-  return DateTime(d.year, d.month, d.day, 12).millisecondsSinceEpoch;
+  return makeInstant(
+    d.year,
+    d.month - 1,
+    d.day,
+    12,
+    0,
+    0,
+    zone ?? TimeZoneRules.current,
+  );
 }
 
 /// Sunday = 0.

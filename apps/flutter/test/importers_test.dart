@@ -571,6 +571,35 @@ He said ""hi"", then left.","N","","","","","0","0","2026-07-01T11:41:52+0000","
       final pids = {for (final p in s.projects) p.id};
       expect(s.sections.every((x) => pids.contains(x.projectId)), isTrue);
     });
+
+    test('extreme inputs: corrupt zip entry, overflow recurrence and non-finite duration never crash', () {
+      // Corrupt deflated entry inside a syntactically valid zip archive throws ImportFailure.
+      final badEntry = ArchiveFile.stream(
+        'Work.csv',
+        InputMemoryStream([0xff, 0xff, 0xff, 0xff]),
+      );
+      final rawZip = ZipEncoder().encode(Archive()..addFile(badEntry));
+      // Flip compressed payload bytes so decompression fails when f.content is read.
+      final corrupted = [...rawZip];
+      for (var i = 30 + 'Work.csv'.length; i < corrupted.length - 22; i++) {
+        corrupted[i] ^= 0xaa;
+      }
+      expect(
+        () => readTodoistFiles('bad.zip', corrupted),
+        throwsA(isA<ImportFailure>()),
+      );
+
+      // Overflow interval in Todoist recurrence returns unsupported recurrence cleanly.
+      final r = parseTodoistDate('every 9999999999999999999999 days', now, cph);
+      expect(r?.unsupported, 'recurrence');
+
+      // Non-finite DURATION ('Infinity') does not throw on .round().
+      const infCsv =
+          'TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE,DURATION,DURATION_UNIT,DEADLINE,DEADLINE_LANG\n'
+          'task,Endless,,4,1,Ann (1),,,,,Infinity,minute,,\n';
+      final res = todoist([(name: 'Work.csv', text: infCsv)]);
+      expect(f(byTitle(res)['Endless']!)['estimate_min'], isNull);
+    });
   });
 
   testWidgets('Settings imports a Todoist file after showing what it holds', (

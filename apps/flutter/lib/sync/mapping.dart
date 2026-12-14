@@ -62,6 +62,7 @@ const syncedPrefKeys = [
   'activity_retention_days',
   'project_pinned',
   'favorites',
+  'default_countdowns',
 ];
 
 /// Where the port's name differs from atlas-todo's field.

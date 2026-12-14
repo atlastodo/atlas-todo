@@ -163,18 +163,17 @@ List<ScheduledReminder> futureReminders(
   );
 }
 
-/// The day key's local wall time [time] ('HH:MM') as an instant.
-int? _fireInstant(String day, String time) {
-  final h = int.tryParse(time.length >= 2 ? time.substring(0, 2) : ''),
-      m = int.tryParse(time.length >= 5 ? time.substring(3, 5) : '');
-  if (h == null || m == null) return null;
-  return DateTime(
-    int.parse(day.substring(0, 4)),
-    int.parse(day.substring(5, 7)),
-    int.parse(day.substring(8, 10)),
-    h,
-    m,
-  ).millisecondsSinceEpoch;
+/// The day key's wall time [time] ('HH:MM') as an instant in [zone] (the app's zone by default).
+int? _fireInstant(String day, String time, [TimeZoneRules? zone]) {
+  if (time.length < 5 || time[2] != ':') return null;
+  final h = int.tryParse(time.substring(0, 2)),
+      m = int.tryParse(time.substring(3, 5));
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  final y = int.tryParse(day.substring(0, 4)),
+      mo = int.tryParse(day.substring(5, 7)),
+      d = int.tryParse(day.substring(8, 10));
+  if (y == null || mo == null || d == null) return null;
+  return makeInstant(y, mo - 1, d, h, m, 0, zone ?? TimeZoneRules.current);
 }
 
 String habitReminderId(String habitId, String date) => 'habit:$habitId:$date';
@@ -187,8 +186,9 @@ List<ScheduledReminder> habitReminders(
   int now, {
   int weekStartsOn = 0,
   int horizonDays = 7,
+  TimeZoneRules? zone,
 }) {
-  final today = dateKeyFromMs(now);
+  final today = dateKeyFromMs(now, zone);
   final out = <ScheduledReminder>[];
   for (final h in habits) {
     final time = h.reminderTime;
@@ -212,8 +212,48 @@ List<ScheduledReminder> habitReminders(
           metDays.contains(day)) {
         continue;
       }
-      final at = _fireInstant(day, time);
+      final at = _fireInstant(day, time, zone);
       if (at == null || at <= now) continue;
+      out.add(ScheduledReminder(habitReminderId(h.id, day), at, h.name));
+    }
+  }
+  return out;
+}
+
+/// HR-1: habit nudges due now (within [reminderStaleAfterMs]) on scheduled days not yet recorded
+/// or met — for platforms without OS scheduling (Linux, web).
+List<ScheduledReminder> dueHabitReminders(
+  Iterable<Habit> habits,
+  CheckinStates Function(String habitId) statesOf,
+  int now, {
+  int weekStartsOn = 0,
+  TimeZoneRules? zone,
+}) {
+  final today = dateKeyFromMs(now, zone);
+  final yesterday = shiftDateKey(today, -1);
+  final out = <ScheduledReminder>[];
+  for (final h in habits) {
+    final time = h.reminderTime;
+    if (h.archivedAt != null || h.isGroup || time == null || time.isEmpty) {
+      continue;
+    }
+    final states = statesOf(h.id);
+    final metDays = <String>{
+      for (final r in evaluatePeriods(
+        states,
+        periodsBetween(h, yesterday, today, weekStartsOn),
+        today,
+      ))
+        if (r.met || r.target == 0) ...r.period.scheduled,
+    };
+    for (final day in [yesterday, today]) {
+      if (!isScheduledOn(h, day, weekStartsOn) ||
+          states[day] != null ||
+          metDays.contains(day)) {
+        continue;
+      }
+      final at = _fireInstant(day, time, zone);
+      if (at == null || at > now || now - at > reminderStaleAfterMs) continue;
       out.add(ScheduledReminder(habitReminderId(h.id, day), at, h.name));
     }
   }

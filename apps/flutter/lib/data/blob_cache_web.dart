@@ -23,12 +23,22 @@ class _IdbBlobCache implements BlobCache {
   Future<JSObject?>? _db;
 
   /// A browser whose IndexedDB does not answer within seconds caches nothing.
-  Future<JSObject?> _database() => _db ??= _open()
-      .timeout(const Duration(seconds: 3), onTimeout: () => null)
-      .then((db) async {
-        if (db != null) await _moveOld(db);
-        return db;
-      });
+  Future<JSObject?> _database() {
+    final cached = _db;
+    if (cached != null) return cached;
+    late final Future<JSObject?> pending;
+    pending = _open()
+        .timeout(const Duration(seconds: 3), onTimeout: () => null)
+        .then((db) async {
+          if (db == null) {
+            if (identical(_db, pending)) _db = null;
+            return null;
+          }
+          await _moveOld(db);
+          return db;
+        });
+    return _db = pending;
+  }
 
   Future<JSObject?> _open() {
     final idb = globalContext.getProperty<JSObject?>('indexedDB'.toJS);
@@ -46,13 +56,20 @@ class _IdbBlobCache implements BlobCache {
       );
       req.setProperty(
         'onsuccess'.toJS,
-        ((JSObject _) => done.complete(
-          req.getProperty<JSObject>('result'.toJS),
-        )).toJS,
+        ((JSObject _) {
+          if (!done.isCompleted) {
+            done.complete(req.getProperty<JSObject>('result'.toJS));
+          }
+        }).toJS,
       );
-      req.setProperty('onerror'.toJS, ((JSObject _) => done.complete()).toJS);
+      req.setProperty(
+        'onerror'.toJS,
+        ((JSObject _) {
+          if (!done.isCompleted) done.complete();
+        }).toJS,
+      );
     } catch (_) {
-      done.complete();
+      if (!done.isCompleted) done.complete();
     }
     return done.future;
   }
@@ -71,18 +88,26 @@ class _IdbBlobCache implements BlobCache {
     final req = op(
       tx.callMethod<JSObject>('objectStore'.toJS, _storeName.toJS),
     );
+    JSAny? result;
     req.setProperty(
       'onsuccess'.toJS,
-      ((JSObject _) => done.complete(
-        req.getProperty<JSAny?>('result'.toJS),
-      )).toJS,
+      ((JSObject _) => result = req.getProperty<JSAny?>('result'.toJS)).toJS,
     );
-    req.setProperty(
-      'onerror'.toJS,
-      ((JSObject _) => done.completeError(
-        StateError('IndexedDB request failed'),
-      )).toJS,
+    void fail(JSObject _) {
+      if (!done.isCompleted) {
+        done.completeError(StateError('IndexedDB request failed'));
+      }
+    }
+
+    req.setProperty('onerror'.toJS, fail.toJS);
+    tx.setProperty(
+      'oncomplete'.toJS,
+      ((JSObject _) {
+        if (!done.isCompleted) done.complete(result);
+      }).toJS,
     );
+    tx.setProperty('onerror'.toJS, fail.toJS);
+    tx.setProperty('onabort'.toJS, fail.toJS);
     return done.future;
   }
 

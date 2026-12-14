@@ -13,6 +13,7 @@ import '../../data/store.dart';
 import '../file_io.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'sheet.dart' show openOnce;
 
 class TaskAttachmentsSection extends StatelessWidget {
   const TaskAttachmentsSection({super.key, required this.task});
@@ -184,58 +185,65 @@ Future<void> openAttachment(
   if (!context.mounted) return;
   final mime = meta?.mime ?? mimeOfName(name);
   Future<void> save() async {
-    final ok = await fileIo.saveBytes(name, bytes, mime);
-    if (!ok && context.mounted) {
-      toast(context, tr('Could not open the attachment.'));
+    try {
+      await fileIo.saveBytes(name, bytes, mime);
+    } on Object {
+      if (context.mounted) {
+        toast(context, tr('Could not open the attachment.'));
+      }
     }
   }
 
   if (!mime.startsWith('image/') || mime == 'image/svg+xml') return save();
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => Dialog(
-      key: const ValueKey('attachment-viewer'),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+  await openOnce(
+    context,
+    'attachment-viewer',
+    () => showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        key: const ValueKey('attachment-viewer'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                IconBtn(
-                  icon: Icons.download_outlined,
-                  tooltip: tr('Save'),
-                  onTap: save,
-                ),
-                IconBtn(
-                  icon: Icons.close,
-                  tooltip: tr('Close'),
-                  onTap: () => Navigator.pop(ctx),
-                ),
-              ],
+                  IconBtn(
+                    icon: Icons.download_outlined,
+                    tooltip: tr('Save'),
+                    onTap: save,
+                  ),
+                  IconBtn(
+                    icon: Icons.close,
+                    tooltip: tr('Close'),
+                    onTap: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Flexible(
-            child: InteractiveViewer(
-              child: Image.memory(
-                Uint8List.fromList(bytes),
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(tr('Could not open the attachment.')),
+            Flexible(
+              child: InteractiveViewer(
+                child: Image.memory(
+                  Uint8List.fromList(bytes),
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(tr('Could not open the attachment.')),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

@@ -14,6 +14,7 @@ import 'package:atlas_client/crypto/hash.dart';
 import 'package:atlas_client/crypto/keys.dart';
 import 'package:atlas_client/engine.dart';
 import 'package:atlas/sync/mapping.dart';
+import 'package:atlas_client/hlc.dart';
 import 'package:atlas_client/wire.dart';
 import 'package:atlas/ui/file_io.dart';
 import 'package:atlas/ui/nav.dart';
@@ -56,14 +57,17 @@ class FakeFiles extends FileIo {
   ({String name, List<int> bytes, String? mime})? toOpen;
   String? savedName;
   List<int>? saved;
+  bool saveResult = true;
+  Object? saveError;
   @override
   Future<({String name, List<int> bytes, String? mime})?> openAny() async =>
       toOpen;
   @override
   Future<bool> saveBytes(String name, List<int> bytes, String mime) async {
+    if (saveError != null) throw saveError!;
     savedName = name;
     saved = bytes;
-    return true;
+    return saveResult;
   }
 }
 
@@ -255,6 +259,100 @@ void main() {
       await service.cache.remove(a.blobSha);
       await expectLater(service.load(a), throwsA(isA<AttachmentUnavailable>()));
     });
+
+    test('AT-4, SH-1: moving a task into or between shared projects re-wraps its released attachment for collaborators', () async {
+      final srv = FakeServer();
+      final blobs = <String, Uint8List>{};
+      final ownerRing = Keyring(dek: generateKey());
+      final collabRing = Keyring(dek: generateKey());
+      final owner = signedIn(srv, blobs, ownerRing);
+      final collab = signedIn(srv, blobs, collabRing);
+
+      // Two shared projects with distinct project keys; collaborator holds both PEKs, NOT owner's DEK.
+      final p1 = owner.store.addProject('Team A');
+      final p2 = owner.store.addProject('Team B');
+      final pek1 = generateKey(), kid1 = projectKeyId(pek1);
+      final pek2 = generateKey(), kid2 = projectKeyId(pek2);
+      for (final r in [ownerRing, collabRing]) {
+        r
+          ..addProjectKey(p1.id, kid1, pek1)
+          ..setCanonical(p1.id, kid1)
+          ..addProjectKey(p2.id, kid2, pek2)
+          ..setCanonical(p2.id, kid2);
+      }
+      void shareProject(SyncEngine e, String pid, String mid) {
+        final m = e.state.entities[mid] = SyncedEntity('project_member');
+        for (final f in {
+          'project_id': pid,
+          'user_id': 'collab',
+          'state': 'active',
+          'role': 'editor',
+        }.entries) {
+          m.lww.set(f.key, f.value, const Hlc(1, 0, 'server'));
+        }
+      }
+
+      shareProject(owner.engine, p1.id, 'm-p1');
+      shareProject(owner.engine, p2.id, 'm-p2');
+      shareProject(collab.engine, p1.id, 'm-p1');
+      shareProject(collab.engine, p2.id, 'm-p2');
+
+      // Create and release an attachment in personal Inbox (wrapped under owner's DEK).
+      final t = owner.store.addTask(title: 'Design spec');
+      final att = await owner.service.add(owner.store, t, 'spec.bin', file);
+      await owner.engine.sync();
+      expect(att.wrappedKey?['kid'], 'dek');
+
+      // Move into shared project p1 -> re-wrapped under kid1 so collaborator can open it.
+      owner.store.moveTask(owner.store.task(t.id)!, projectId: p1.id);
+      await owner.engine.sync();
+      expect(owner.store.attachmentsOn(t.id).single.wrappedKey?['kid'], kid1);
+      await collab.engine.sync();
+      final got1 = collab.store.attachmentsOn(t.id).single;
+      expect(got1.wrappedKey?['kid'], kid1);
+      expect(await collab.service.load(got1), file);
+
+      // Move between shared projects p1 -> p2 -> re-wrapped under kid2.
+      owner.store.moveTask(owner.store.task(t.id)!, projectId: p2.id);
+      await owner.engine.sync();
+      expect(owner.store.attachmentsOn(t.id).single.wrappedKey?['kid'], kid2);
+      await collab.engine.sync();
+      final got2 = collab.store.attachmentsOn(t.id).single;
+      expect(got2.wrappedKey?['kid'], kid2);
+      expect(await collab.service.load(got2), file);
+    });
+
+    test('purging a task drops unreferenced blobs; forgetAccountData clears memory and project prefs', () async {
+      final store = emptyStore();
+      final cache = MemoryBlobCache();
+      final service = AttachmentService(cache);
+      store.attachmentService = service;
+      final p = store.addProject('Work');
+      store.setPrefs((x) {
+        x.projectPinned[p.id] = false;
+        x.projectShowDone[p.id] = true;
+        x.folderCollapsed[p.id] = true;
+      });
+      final t1 = store.addTask(title: 'A', projectId: p.id);
+      final t2 = store.addTask(title: 'B', projectId: p.id);
+      final a1 = await service.add(store, t1, 'one.txt', file);
+      final a2 = await service.add(store, t2, 'two.txt', file);
+      expect(await cache.get(a1.blobSha), isNotNull);
+
+      store.deleteTask(t1);
+      store.purge(t1);
+      await Future<void>.delayed(Duration.zero);
+      expect(await cache.get(a1.blobSha), isNull);
+      expect(await cache.get(a2.blobSha), isNotNull);
+
+      expect(service.cachedMeta(a2), isNotNull);
+      await store.forgetAccountData();
+      expect(service.cachedMeta(a2), isNull);
+      expect(await cache.get(a2.blobSha), isNull);
+      expect(store.prefs.projectPinned, isEmpty);
+      expect(store.prefs.projectShowDone, isEmpty);
+      expect(store.prefs.folderCollapsed, isEmpty);
+    });
   });
 
   testWidgets('AT-1/3/4: the detail adds, opens and deletes an attachment', (
@@ -296,6 +394,23 @@ void main() {
     await tester.tap(find.text('Undo'));
     await settle(tester);
     expect(store.attachmentsOn(t.id), hasLength(1));
+
+    // AT-4: cancelling Save shows no error toast; a real failure does.
+    files.saveResult = false;
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(ValueKey('attachment-${a.id}')));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await settle(tester);
+    expect(find.text('Could not open the attachment.'), findsNothing);
+
+    files.saveError = StateError('disk full');
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(ValueKey('attachment-${a.id}')));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await settle(tester);
+    expect(find.text('Could not open the attachment.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 15));
   });
 }
