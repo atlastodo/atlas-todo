@@ -88,7 +88,7 @@ jobs:
           # What the flake's builds read: the app, the landing site, their pins and the nix files.
           nix="^(flake\.(nix|lock)|nix/|apps/flutter/|site/)|$ci"
           rust="^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|test-vectors/|app-definition\.json$)|$ci"
-          flutter="^(apps/flutter/|app-definition\.json$|scripts/third-party-licenses\.mjs$)|$ci"
+          flutter="^(apps/flutter/|app-definition\.json$|scripts/third-party-licenses\.mjs$|test-vectors/|crates/atlas-todo-rules/src/rules/quick_add_lexicons\.json$)|$ci"
           has() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
           {
             echo "rust=$(has "$rust")"

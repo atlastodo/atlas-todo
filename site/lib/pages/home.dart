@@ -29,7 +29,7 @@ final home = Page(
         El(
           'a',
           attrs: {'class': 'btn secondary', 'href': '$repoUrl/releases/latest'},
-          children: ['Android APK'],
+          children: ['Downloads'],
         ),
       ],
     ),

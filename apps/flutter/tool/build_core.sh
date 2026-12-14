@@ -33,7 +33,10 @@ if $from_source; then
   # A checkout's version need not be the pinned one: take whatever it built.
   for t in "${targets[@]}"; do
     suffix="$(asset "$t")"; suffix="${suffix#atlas-core-"$version"}"
-    mv "$work"/atlas-core-*"$suffix" "$work/$(asset "$t")"
+    dst="$work/$(asset "$t")"
+    src=("$work"/atlas-core-*"$suffix")
+    [ "${#src[@]}" -eq 1 ] && [ -e "${src[0]}" ] || { echo "build-core: expected one archive matching atlas-core-*$suffix" >&2; exit 1; }
+    [ "${src[0]}" = "$dst" ] || mv "${src[0]}" "$dst"
   done
   assets="$work"
 elif [ -z "$assets" ]; then

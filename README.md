@@ -81,8 +81,8 @@ Not there yet:
 - Tasks: Projects, sections, labels, subtasks, priorities, start and due dates, a trash and
   an archive.
 - Recurrence: Repeat rules that step by calendar day in your time zone.
-- Reminders: Local notifications on Android and the Linux desktop. In a browser they fire while
-  the tab is open.
+- Reminders: Local notifications booked with the OS on Android (so they arrive with the app
+  closed); on the Linux desktop and in a browser they fire while the app or tab is running.
 - Views: Inbox, Today, Upcoming, list, board (kanban), calendar, saved filters and
   countdowns.
 - Quick add: Type "tomorrow 5pm" or "friday" and the date is set for you. Keyboard
@@ -179,6 +179,8 @@ the test server.
   (`atlas-todo --help`). For scripts and other integrations, see the core repository's
   [integrations guide](https://github.com/atlastodo/atlas/blob/main/docs/integrations.md).
 
+Upgrading from 0.1? See [docs/upgrading.md](./docs/upgrading.md).
+
 ## Getting help
 
 - Questions and ideas: [Discussions](https://github.com/atlastodo/atlas-todo/discussions).
@@ -222,7 +224,7 @@ crates/               the atlas-todo CLI and the task rules it shares with the a
 app-definition.json   todo's kinds, scopes and access, as core reads them
 test-vectors/         cases the CLI and the app both check (quick add, recurrence, filters)
 docker/               the server image: core's server with this app's web build
-docs/                 development, releasing, self-hosting, Android permissions, screenshots
+docs/                 development, releasing, self-hosting, upgrading, Android permissions, screenshots
 nix/                  Nix packages (web-dist, atlas-desktop), the desktop modules
 scripts/              release, packaging and licence tooling
 site/                 The atlastodo.dev landing page, privacy notice and account deletion page (Dart)

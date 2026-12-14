@@ -72,3 +72,6 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      rust-toolchain-minor-patch:
+        update-types: [minor, patch]

@@ -8,7 +8,7 @@ final privacy = Page(
   title: 'Privacy notice',
   content: [
     h1('Privacy notice'),
-    p(['Last updated 9 December 2026'], cls: 'muted'),
+    p(['Last updated 14 December 2026'], cls: 'muted'),
     p([
       'This notice covers the Atlas Todo apps (web, Android and Linux desktop) and the server at ',
       strong('app.atlastodo.dev'),
@@ -72,19 +72,33 @@ final privacy = Page(
     ]),
     ul([
       li([
-        'the kind of item (task, project, …), its random id and which field changed;',
+        'the item\'s random id, whether it is a project, an attachment, a membership or a sealed '
+            'todo item (',
+        code('todo.sealed'),
+        '), and an opaque field tag per field — so the server sees that the same field of an item '
+            'changed again and how many fields an item has, not which field it is (except a '
+            'project\'s ',
+        code('deleted_at'),
+        ' and ',
+        code('archived_at'),
+        ' names, which keep archiving and deleting a shared project owner-only, and an '
+            'attachment\'s blob hashes);',
       ]),
       li([
-        'when the change was made and the approximate size of the encrypted value;',
+        'when the change was made, the approximate (padded) size of the encrypted value, and which '
+            'account pushed it;',
       ]),
       li([
-        'which project a task belongs to, who it is assigned to, and who is a member of which '
-            'shared project;',
+        'which shared project an item belongs to (none for your own unshared items), and who is a '
+            'member of which shared project and with which role;',
       ]),
-      li(['the size of each encrypted attachment.']),
+      li(['the size and hash of each encrypted attachment.']),
     ]),
     p([
-      'The full technical list is in ',
+      'Data written before sync protocol 7 (from 0.1 apps) keeps its older plaintext item kinds, '
+          'field names and links (including which project a task belongs to and who it is assigned '
+          'to) until your app migrates it on first sync after updating. The full technical list is '
+          'in ',
       a('$coreRepoUrl/blob/main/SECURITY.md', 'SECURITY.md'),
       '.',
     ]),

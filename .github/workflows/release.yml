@@ -71,16 +71,28 @@ jobs:
             echo "::error::apps/flutter/pubspec.yaml has version $app; expected $want. Run version:bump."
             exit 1
           fi
+          # All four core pin files must exist and agree on the same core version.
+          cargo_pins="$(sed -nE 's/.*atlastodo\/atlas", tag = "v([^"]+)".*/\1/p' Cargo.toml)"
+          pubspec_pins="$(sed -nE 's/^ *ref: v([^ ]+).*/\1/p' apps/flutter/pubspec.yaml)"
+          docker_pins="$(sed -nE 's/^ARG ATLAS_IMAGE=[^ ]*:([0-9][^ ]*)$/\1/p' docker/Dockerfile)"
+          nix_pins="$(sed -nE 's/.*"version": "([^"]+)".*/\1/p' nix/core.json)"
+          pins="$(
+            printf '%s\n' "$cargo_pins" | sed 's/^/Cargo.toml /'
+            printf '%s\n' "$pubspec_pins" | sed 's/^/pubspec.yaml /'
+            printf '%s\n' "$docker_pins" | sed 's/^/Dockerfile /'
+            printf '%s\n' "$nix_pins" | sed 's/^/nix\/core.json /'
+          )"
+          if [ -z "$cargo_pins" ] || [ -z "$pubspec_pins" ] || [ -z "$docker_pins" ] || [ -z "$nix_pins" ] ||
+             [ "$(awk '{print $2}' <<<"$pins" | sort -u | wc -l)" -ne 1 ]; then
+            echo "::error::Core pins are missing or disagree across Cargo.toml, apps/flutter/pubspec.yaml, docker/Dockerfile and nix/core.json:"
+            echo "$pins"
+            echo "Run deps:update (or deps:update --core-only) before tagging."
+            exit 1
+          fi
           # A stable release must not ship a prerelease core: every pin of it names a stable tag.
           if [[ "$version" != *-* ]]; then
-            pins="$(
-              sed -nE 's/.*atlastodo\/atlas", tag = "v([^"]+)".*/Cargo.toml \1/p' Cargo.toml
-              sed -nE 's/^ *ref: v([^ ]+).*/pubspec.yaml \1/p' apps/flutter/pubspec.yaml
-              sed -nE 's/^ARG ATLAS_IMAGE=[^ ]*:([0-9][^ ]*)$/Dockerfile \1/p' docker/Dockerfile
-              sed -nE 's/.*"version": "([^"]+)".*/nix\/core.json \1/p' nix/core.json
-            )"
-            if [ -z "$pins" ] || awk '$2 ~ /-/ { bad = 1 } END { exit !bad }' <<<"$pins"; then
-              echo "::error::Stable tag $GITHUB_REF_NAME pins a prerelease core (or no core pin was found):"
+            if awk '$2 ~ /-/ { bad = 1 } END { exit !bad }' <<<"$pins"; then
+              echo "::error::Stable tag $GITHUB_REF_NAME pins a prerelease core:"
               echo "$pins"
               echo "Pin a stable core release (deps:update) before tagging."
               exit 1
@@ -132,6 +144,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 60
+    outputs:
+      package_name: ${{ steps.verify.outputs.package_name }}
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       # A fork's application id (android/app/build.gradle.kts); unset, the maintainer's.
@@ -175,6 +189,7 @@ jobs:
       - name: Check the declared permissions
         run: node scripts/check-android-permissions.mjs
       - name: Verify both are signed with the upload key
+        id: verify
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -195,7 +210,7 @@ jobs:
             exit 1
           fi
           package="$("$build_tools/aapt2" dump packagename "$apk")"
-          echo "ANDROID_PACKAGE_NAME=$package" >> "$GITHUB_ENV"
+          echo "package_name=$package" >> "$GITHUB_OUTPUT"
           echo "Built $package $VERSION, signed with $expected" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -205,23 +220,6 @@ jobs:
             dist/atlas-todo-${{ env.VERSION }}.aab
           if-no-files-found: error
           retention-days: 7
-      - name: Upload to Google Play
-        env:
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          # A pre-release goes to the internal track (PLAY_STORE_PRERELEASE_TRACK to change it);
-          # a stable one to PLAY_STORE_TRACK and to internal as well, so internal testers are
-          # never left on an older rc. The script uploads once and drops a repeated track.
-          PLAY_STORE_TRACK: ${{ needs.prepare.outputs.prerelease == 'true' && (vars.PLAY_STORE_PRERELEASE_TRACK || 'internal') || format('{0},internal', vars.PLAY_STORE_TRACK || 'internal') }}
-          # Play's "What's new": the tag's section of RELEASE_NOTES.md as plain text.
-          RELEASE_NOTES_FILE: RELEASE_NOTES.md
-          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
-        # Only where the service-account secret exists, so forks skip it.
-        run: |
-          if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not set; skipping the Play upload."
-            exit 0
-          fi
-          node scripts/upload-play-store.mjs "dist/atlas-todo-$VERSION.aab" "$PLAY_STORE_TRACK"
       - name: Remove the keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.keystore"
@@ -394,6 +392,46 @@ jobs:
           path: THIRD_PARTY_NOTICES.txt
           if-no-files-found: error
           retention-days: 7
+
+  # Uploads the signed AAB to Google Play only once every build of the release succeeded: Play
+  # never accepts a versionCode twice, so a failed Linux/CLI/web/notices job must not burn it.
+  play:
+    name: Google Play
+    needs: [prepare, android, cli, linux, web, notices]
+    runs-on: ubuntu-latest
+    environment: release
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ANDROID_PACKAGE_NAME: ${{ needs.android.outputs.package_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android
+          path: dist
+      - name: Upload to Google Play
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          # A pre-release goes to the internal track (PLAY_STORE_PRERELEASE_TRACK to change it);
+          # a stable one to PLAY_STORE_TRACK and to internal as well, so internal testers are
+          # never left on an older rc. The script uploads once and drops a repeated track.
+          PLAY_STORE_TRACK: ${{ needs.prepare.outputs.prerelease == 'true' && (vars.PLAY_STORE_PRERELEASE_TRACK || 'internal') || format('{0},internal', vars.PLAY_STORE_TRACK || 'internal') }}
+          # Play's "What's new": the tag's section of RELEASE_NOTES.md as plain text.
+          RELEASE_NOTES_FILE: RELEASE_NOTES.md
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}
+        # Only where the service-account secret exists, so forks skip it.
+        run: |
+          if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not set; skipping the Play upload."
+            exit 0
+          fi
+          node scripts/upload-play-store.mjs "dist/atlas-todo-$VERSION.aab" "$PLAY_STORE_TRACK"
 
   # The server image, ghcr.io/atlastodo/atlas-todo: the pinned core server image
   # (docker/Dockerfile's ATLAS_IMAGE) plus this release's web tarball and notices. Tags X.Y.Z and

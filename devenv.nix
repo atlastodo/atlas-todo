@@ -144,6 +144,7 @@ in
     cd "$DEVENV_ROOT"
     cargo fmt --all
     (cd apps/flutter && dart format lib test tool)
+    (cd site && dart format lib bin test)
   '';
   # The Flutter app (apps/flutter). `flutter:core` puts the Rust client core where it loads it
   # (from the core release pubspec.yaml pins, or `--from-source` a core checkout); `flutter:test`

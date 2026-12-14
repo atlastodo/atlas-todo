@@ -14,7 +14,10 @@ This is a direction, not a schedule. It is maintained by one person in their spa
 - **Encrypted export:** a password-protected backup file next to today's plaintext JSON export.
 - **Accessibility:** the gaps in [ACCESSIBILITY.md](./ACCESSIBILITY.md#known-gaps).
 - **Importers:** more sources next to TickTick and Todoist, as people ask for them.
-- What is specified but not built yet: [apps/flutter/spec/MISSING.md](./apps/flutter/spec/MISSING.md).
+
+Everything specified for 0.2 in [apps/flutter/spec/](./apps/flutter/spec/README.md) is built (the
+completed port checklist in [apps/flutter/spec/MISSING.md](./apps/flutter/spec/MISSING.md) is kept
+as a historical record).
 
 ## Later, maybe
 

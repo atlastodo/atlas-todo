@@ -21,7 +21,7 @@ missing.
   backgrounds in light and dark mode, and so is white on every accent colour; a test checks them.
 - **Text size:** text follows the system's font size; every screen is checked at 130% and 200%
   on a phone and at 200% on a desktop, and in the longer languages, for anything cut off or
-  overflowing (spec N-15).
+  overflowing (spec OB-4, `smoke_test`).
 - **Announcements:** a screen reader says each toast, the sync status when it runs into trouble
   and when it recovers, and the end of a focus phase (spec N-27). On the web the page's
   language follows the app's, so it is read with the right pronunciation.
