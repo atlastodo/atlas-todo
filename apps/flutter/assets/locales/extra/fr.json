@@ -597,5 +597,8 @@
  "Use here": "Utiliser ici",
  "Time to focus": "C’est l’heure de se concentrer",
  "Time for a break": "C’est l’heure d’une pause",
- "Show completed": "Afficher les tâches terminées"
+ "Show completed": "Afficher les tâches terminées",
+ "This device’s clock is {{minutes}} min slow": "L’horloge de cet appareil retarde de {{minutes}} min",
+ "Habit check-in": "Validation d’habitude",
+ "invalid": "invalide"
 }

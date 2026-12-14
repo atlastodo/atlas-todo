@@ -65,7 +65,9 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 
 - **T-D-1** Wide screens open the task as a dialog over the list; phones as a tall bottom sheet that a
   pull down its handle closes (`phone_detail_test`).
-- **T-D-2** Title and notes edit in place. A Subtasks card with a progress bar and an add field.
+- **T-D-2** Title and notes edit in place; only fields modified locally are saved on blur or close,
+  and remote updates while untouched are reflected rather than overwritten. A Subtasks card with a
+  progress bar and an add field.
 - **T-D-3** Properties: Project (and section), Due date + time, Start date, Priority, Labels, Repeat
   (presets + custom RRULE, "after completion" switch, next occurrence shown), Estimate. The date
   dialog's quick rows are T-SW-7's days (keeping a time already chosen), above a calendar, Add
@@ -83,9 +85,10 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 ## Checklist
 
 - ✅ T-R-6, T-R-7, T-RC-*, T-ST-1…4 (`task_tree_test`, `smoke_test`) · ✅ T-R-1…5, T-ST-5 (`task_row_test`)
-- ✅ T-D-1 (`phone_detail_test`), T-D-3 (`smoke_test`, `timezone_test`) · ✅ T-D-2, T-D-4 (`task_detail_test`)
+- ✅ T-D-1, T-D-5 (`phone_detail_test`), T-D-3 (`smoke_test`, `timezone_test`) · ✅ T-D-2, T-D-4 (`task_detail_test`)
 - ✅ T-SW-1…4, T-SW-7 (core: `swipe_test`, `quick_schedule_test`; UI: `smoke_test` swipe cases) · ✅ T-SW-5, T-SW-6, T-SW-8, T-SW-9 (`smoke_test`)
-- ✅ T-M-2 · ✅ T-M-1, T-M-3 (`task_row_test`)
+- ✅ T-M-2, T-M-4 (`phone_detail_test`) · ✅ T-M-1, T-M-3 (`task_row_test`)
+- ✅ RE-1 (`recurring_edit_test`) · ✅ ST-3 (`nested_subtasks_test`) · ✅ RP-1 (`repeat_editor_test`) · ✅ AC-1…4 (`activity_test`) · ✅ RM-1…5 (`reminders_test`) · ✅ AT-1…4 (`attachments_test`)
 
 ## Editing a recurring task
 
@@ -167,8 +170,10 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   device except wrapped. Other devices show the name once a held key opens it, else "Attachment".
 - **AT-3** Delete (×) soft-deletes with Undo; it syncs. A trashed task hides its attachments.
 - **AT-4** Tapping one opens it: an image in a viewer (with Save), any other file saved where the
-  person picks (a download on the web). Bytes come from this device, else the server, and are
-  checked against the blob's address and the plaintext hash before use. Tests `attachments_test`.
-  Flutter: different. No thumbnails (the original writes none either), no upload queue screen:
-  retries ride the sync rounds. On the web, attachment blobs are cached in IndexedDB (DT-6); when
-  IndexedDB is unavailable (some private windows, SY-A-17), files are fetched again when opened.
+  person picks (desktop save dialog, Android's SAF save picker, or a download on the web).
+  Cancelling the save picker saves nothing and shows no error. Bytes come from this device, else
+  the server, and are checked against the blob's address and the plaintext hash before use. Tests
+  `attachments_test`.
+  Note: no thumbnails are generated, and there is no separate upload queue screen (retries ride the
+  sync rounds). On the web, attachment blobs are cached in IndexedDB (DT-6); when IndexedDB is
+  unavailable (some private windows, SY-A-17), files are fetched again when opened.

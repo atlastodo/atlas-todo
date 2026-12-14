@@ -47,11 +47,14 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
   final _firstTask = TextEditingController();
   AccountController? _account;
   bool _wasSignedIn = false;
+  bool _initialized = false;
+  bool _createAccount = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_account != null) return;
+    if (_initialized) return;
+    _initialized = true;
     _account = AccountScope.maybeOf(context);
     _wasSignedIn = _account?.signedIn ?? false;
     final local = _account != null && !_wasSignedIn;
@@ -366,14 +369,20 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               Icons.person_add_alt,
               tr('Create an account'),
               tr('Sync and back up, end-to-end encrypted.'),
-              () => _goTo(OnboardingStep.auth),
+              () {
+                _createAccount = true;
+                _goTo(OnboardingStep.auth);
+              },
             ),
             option(
               const ValueKey('onboarding-signin'),
               Icons.login,
               tr('Sign in'),
               tr('Use an account you already have.'),
-              () => _goTo(OnboardingStep.auth),
+              () {
+                _createAccount = false;
+                _goTo(OnboardingStep.auth);
+              },
             ),
             option(
               const ValueKey('onboarding-local'),
@@ -385,7 +394,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           ],
         );
       case OnboardingStep.auth:
-        return const AccountSection();
+        return AccountSection(initialCreate: _createAccount);
       case OnboardingStep.appearance:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -438,7 +447,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                   Expanded(child: Text(tr('Review quarterly goals'))),
                   Flexible(
                     child: Text(
-                      '# Personal',
+                      '# ${tr('Personal')}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: c.accentText, fontSize: 13),

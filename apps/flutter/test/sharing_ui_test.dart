@@ -1,11 +1,16 @@
 // SH-6, SH-8, SH-9 on screen, offline: membership rows as a sync would leave them in the store.
 
+import 'package:atlas/data/attachments.dart';
+import 'package:atlas/data/blob_cache.dart';
 import 'package:atlas/data/models.dart';
 import 'package:atlas/data/store.dart';
 import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/screens/activity.dart' show actorName;
 import 'package:atlas/ui/task_detail.dart';
 import 'package:atlas/ui/widgets/common.dart';
+import 'package:atlas/ui/widgets/habits_fab.dart';
+import 'package:atlas/ui/widgets/task_row.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -195,21 +200,251 @@ void main() {
     },
   );
 
-  testWidgets('SH-8: a commenter sees the task read only', (tester) async {
-    final store = await pumpApp(tester);
-    final p = store.activeProjects.first;
-    final t = store.liveTasks.firstWhere(
-      (t) => t.projectId == p.id && t.parentId == null && !t.isCompleted,
+  testWidgets(
+    'SH-8: a commenter sees the task read only, can open attachments and comment',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final p = store.addProject('Shared');
+      final s = store.addSection(p.id, 'Backlog');
+      final t = store.addTask(
+        title: 'Review spec',
+        projectId: p.id,
+        sectionId: s.id,
+      );
+      final sub = store.addTask(
+        title: 'Check edge cases',
+        projectId: p.id,
+        sectionId: s.id,
+        parentId: t.id,
+      );
+      final service = AttachmentService(MemoryBlobCache());
+      store.attachmentService = service;
+      // A valid 1x1 transparent PNG.
+      const png = <int>[
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        0x00,
+        0x00,
+        0x00,
+        0x0D,
+        0x49,
+        0x48,
+        0x44,
+        0x52,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x08,
+        0x06,
+        0x00,
+        0x00,
+        0x00,
+        0x1F,
+        0x15,
+        0xC4,
+        0x89,
+        0x00,
+        0x00,
+        0x00,
+        0x0A,
+        0x49,
+        0x44,
+        0x41,
+        0x54,
+        0x78,
+        0x9C,
+        0x63,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+        0x05,
+        0x00,
+        0x01,
+        0x0D,
+        0x0A,
+        0x2D,
+        0xB4,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x49,
+        0x45,
+        0x4E,
+        0x44,
+        0xAE,
+        0x42,
+        0x60,
+        0x82,
+      ];
+      final att = await tester.runAsync(
+        () => service.add(store, t, 'shot.png', png, mime: 'image/png'),
+      );
+      share(store, p, myRole: 'commenter');
+      await settle(tester);
+
+      // Navigate to the shared project.
+      Nav.of(tester.element(find.byType(PageHeader).first))
+          .go(Destination(DestKind.project, p.id));
+      await settle(tester);
+
+      // Project screen hides Add task, Add section, and section edit controls.
+      expect(find.text('Add task'), findsNothing);
+      expect(find.text('Add section'), findsNothing);
+      expect(find.byTooltip('Rename section'), findsNothing);
+      expect(find.byTooltip('Section actions'), findsNothing);
+
+      // Project ⋯ menu hides mutating project actions.
+      await tester.tap(find.byKey(const ValueKey('project-actions')));
+      await settle(tester);
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Edit project'),
+        findsNothing,
+      );
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Add section'),
+        findsNothing,
+      );
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Archive'),
+        findsNothing,
+      );
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Delete'),
+        findsNothing,
+      );
+      expect(
+        find.widgetWithText(PopupMenuItem<String>, 'Members'),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+
+      // Task checkbox cannot complete the task.
+      await tester.tap(find.byType(TaskCheckbox).first);
+      await settle(tester);
+      expect(store.task(t.id)!.isCompleted, isFalse);
+
+      // Keyboard shortcuts do not mutate commenter tasks or open quick add on the project.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      await settle(tester);
+      for (final key in [
+        LogicalKeyboardKey.keyC,
+        LogicalKeyboardKey.keyT,
+        LogicalKeyboardKey.f2,
+        LogicalKeyboardKey.delete,
+        LogicalKeyboardKey.keyQ,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await settle(tester);
+      }
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(tester);
+      expect(store.task(t.id)!.isCompleted, isFalse);
+      expect(store.task(t.id)!.deletedAt, isNull);
+      expect(store.liveTasks.where((x) => x.projectId == p.id), hasLength(2));
+      expect(find.byKey(const ValueKey('rename-field')), findsNothing);
+
+      // Open task detail: read-only banner, read-only fields, no Add a subtask, read-only ⋯ menu.
+      showTaskDetail(tester.element(find.byType(PageHeader).first), t);
+      await settle(tester);
+      expect(find.byKey(const Key('commenter-banner')), findsOneWidget);
+      final title = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .firstWhere((f) => f.controller?.text == t.title);
+      expect(title.readOnly, isTrue);
+      expect(find.text('Add a subtask'), findsNothing);
+
+      // Header ⋯ menu shows Copy but hides Complete and Delete.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byTooltip('More'),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('Copy'), findsOneWidget);
+      expect(find.text('Complete'), findsNothing);
+      expect(find.text('Delete'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+
+      // Attachment is still openable by a commenter.
+      await tester.ensureVisible(find.byKey(ValueKey('attachment-${att!.id}')));
+      await tester.tap(find.byKey(ValueKey('attachment-${att.id}')));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await settle(tester);
+      expect(find.byKey(const ValueKey('attachment-viewer')), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('attachment-viewer')),
+          matching: find.byTooltip('Close'),
+        ),
+      );
+      await settle(tester);
+
+      // Commenter can still post a comment.
+      final commentField = find.widgetWithText(TextField, 'Write a comment…');
+      await tester.ensureVisible(commentField);
+      await tester.enterText(commentField, 'Looks good to me');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(
+        store.comments.where(
+          (c) => c.taskId == t.id && c.body == 'Looks good to me',
+        ),
+        hasLength(1),
+      );
+
+      // Commenter can still open a subtask from the Subtasks card.
+      await tester.ensureVisible(find.text(sub.title).last);
+      await tester.tap(find.text(sub.title).last);
+      await settle(tester);
+      expect(
+        tester
+            .widgetList<TextField>(find.byType(TextField))
+            .any((f) => f.controller?.text == sub.title && f.readOnly),
+        isTrue,
+      );
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets('SH-8: phone hides + FAB on a commenter shared project', (
+    tester,
+  ) async {
+    final store = await pumpApp(
+      tester,
+      size: const Size(390, 844),
+      empty: true,
     );
+    final p = store.addProject('Shared phone');
+    store.addTask(title: 'Read me', projectId: p.id);
     share(store, p, myRole: 'commenter');
     await settle(tester);
-    showTaskDetail(tester.element(find.byType(PageHeader).first), t);
+    expect(find.byType(HabitsFab), findsOneWidget);
+
+    Nav.of(tester.element(find.byType(PageHeader).first))
+        .go(Destination(DestKind.project, p.id));
     await settle(tester);
-    expect(find.byKey(const Key('commenter-banner')), findsOneWidget);
-    final title = tester
-        .widgetList<TextField>(find.byType(TextField))
-        .firstWhere((f) => f.controller?.text == t.title);
-    expect(title.readOnly, isTrue);
+    expect(find.byType(HabitsFab), findsNothing);
     await tester.pump(const Duration(seconds: 15));
   });
 

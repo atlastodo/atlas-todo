@@ -1,23 +1,20 @@
-# Atlas Todo for Flutter: specs
+# Atlas Todo: specs
 
-This port follows [Atlas Todo](https://github.com/atlastodo/atlas-todo) (`~/atlas-todo`, React Native + Expo,
-AGPL-3.0-only). It is built spec-first:
+Atlas Todo (`apps/flutter`, AGPL-3.0-only) is built spec-first:
 
-1. **Spec.** Each area has a file here that says what the original does, written from its code
-   (`packages/todo-core`, `apps/mobile/src`) and its screenshots (`docs/screenshots`). Rules are numbered
-   (e.g. `T-SW-3`) so code and tests can point at them.
-2. **Core + ported tests.** The pure rules are ported from `packages/todo-core/src/*.ts` into `lib/core/`,
-   and that module's `*.test.ts` into `test/*_test.dart`, so both apps are held to the same cases. The
-   golden vectors shared with the original's Rust crate run in `test/vectors_test.dart`.
-3. **UI.** The Flutter screens follow the spec, in Flutter's own idiom: widgets, `ChangeNotifier`
-   state, Material where it fits. The aim is a very similar app, not a pixel copy.
+1. **Spec.** Each area has a file here that is the source of truth for what the app does. Rules
+   are numbered (e.g. `T-SW-3`) so code and tests can point at them.
+2. **Core + tests.** Pure rules live in `lib/core/` with unit tests in `test/*_test.dart`. Golden
+   vectors shared with the `atlas-todo-rules` Rust crate run in `test/vectors_test.dart`.
+3. **UI.** The Flutter screens follow the spec in Flutter's own idiom: widgets, `ChangeNotifier`
+   state, and `package:material_ui/material_ui.dart`.
 
-The port is **local-first** (works offline on one device, with optional end-to-end encrypted account
+The app is **local-first** (works offline on one device, with optional end-to-end encrypted account
 sync and sharing). Data is stored in app files / IndexedDB (`SY-S-12`).
 
 ## Status
 
-| Area | Spec | Core (lib/core) | Ported tests | UI |
+| Area | Spec | Core (lib/core) | Core tests | UI |
 |---|---|---|---|---|
 | Time zones, day boundaries | [time.md](time.md) | ✅ `zoned_time.dart` | ✅ vectors | n/a |
 | Recurrence | [tasks.md](tasks.md#recurrence) | ✅ `recurrence.dart` | ✅ vectors | ✅ |
@@ -46,6 +43,6 @@ work is tracked in the area specs and `0.2` stabilisation checklists.
 ## Running
 
     devenv shell -- flutter:web      # the app on :8082 against ATLAS_SERVER (default :8080)
-    devenv shell -- flutter:test     # ported tests + vectors + the screen smoke test
+    devenv shell -- flutter:test     # unit, widget, and vector tests
     # A local sync server is core's (`devenv up` + `dev` there, :8080). The tests that sync
     # against one use ATLAS_TEST_SERVER (default http://127.0.0.1:8787) and skip when none answers.

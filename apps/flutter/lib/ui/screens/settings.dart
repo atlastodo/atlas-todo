@@ -15,6 +15,7 @@ import '../../core/swipe.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../nav.dart';
+import '../page_language.dart';
 import '../palette.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -410,7 +411,7 @@ class _SectionBody extends StatelessWidget {
       // SE-9: one width for every dropdown, the value centred and the arrow at the right.
       width: _dropdownWidth,
       child: DropdownButton<T>(
-        value: value,
+        value: options.containsKey(value) ? value : options.keys.firstOrNull,
         isExpanded: true,
         selectedItemBuilder: (_) => [
           for (final e in options.values)
@@ -481,11 +482,10 @@ class _SectionBody extends StatelessWidget {
             tr('Language'),
             KeyedSubtree(
               key: const ValueKey('language'),
-              child: dropdown(
-                p.language,
-                appLanguages,
-                (v) => store.setLanguage(v, rootBundle.loadString),
-              ),
+              child: dropdown(p.language, appLanguages, (v) async {
+                await store.setLanguage(v, rootBundle.loadString);
+                setPageLanguage(Strings.language);
+              }),
             ),
             description: tr(
               'The app’s language. Quick add understands dates in it alongside English: “i morgen kl 9”.',
@@ -974,7 +974,7 @@ class _SectionBody extends StatelessWidget {
   }
 
   /// DT-1/DT-2: the export, after the account password when signed in (the file is plaintext).
-  /// DT-1: true once the export is saved (or shown for copying where there is no save dialog).
+  /// DT-1: true once the export is saved.
   Future<bool> _export(BuildContext context) async {
     final store = context.readStore;
     final account = AccountScope.maybeOf(context);
@@ -1160,45 +1160,42 @@ class _LabelRow extends StatelessWidget {
       child: Row(
         children: [
           // HV-1: a round hover for the round dot.
-          Tooltip(
-            message: tr('Colour'),
-            child: Builder(
-              // N-22: named.
-              builder: (ctx) => Tooltip(
-                message: tr('Colour'),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () async {
-                    final col = await showMenuBelow<String>(ctx, [
-                      PopupMenuItem(
-                        enabled: false,
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final col in projectColors)
-                              ColorSwatchButton(
-                                color: hex(col),
-                                name: colorName(col),
-                                selected: col == label.color,
-                                size: 22,
-                                onTap: () => Navigator.of(
-                                  ctx,
-                                  rootNavigator: true,
-                                ).pop(col),
-                              ),
-                          ],
-                        ),
+          Builder(
+            // N-22: named.
+            builder: (ctx) => Tooltip(
+              message: tr('Colour'),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () async {
+                  final col = await showMenuBelow<String>(ctx, [
+                    PopupMenuItem(
+                      enabled: false,
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final col in projectColors)
+                            ColorSwatchButton(
+                              color: hex(col),
+                              name: colorName(col),
+                              selected: col == label.color,
+                              size: 22,
+                              onTap: () => Navigator.of(
+                                ctx,
+                                rootNavigator: true,
+                              ).pop(col),
+                            ),
+                        ],
                       ),
-                    ]);
-                    if (col == null) return;
-                    label.color = col;
-                    store.changed();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Dot(hex(label.color), size: 12),
-                  ),
+                    ),
+                  ]);
+                  if (col == null) return;
+                  label.color = col;
+                  store.changed();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Dot(hex(label.color), size: 12),
                 ),
               ),
             ),

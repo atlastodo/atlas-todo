@@ -54,10 +54,10 @@ core `habits.ts`. Flutter: `lib/core/habits.dart` (tests `test/habits_test.dart`
   routine's members joins it there; a member dropped among the top-level rows leaves its routine.
   A toast says which. Routines never nest (`habit_drag_test`).
 
-Checklist: ✅ H-E-1…5 · ✅ H-1…9 (tests: test/habits_screen_test.dart, ported from HabitsScreen.test.tsx and
-HabitDetailScreen.test.tsx) · ✅ H-10 (core `habit_groups.dart`, tests `habit_groups_test` ported from
-habitGroups.test.ts) · ✅ H-12 (`shortcuts_test`) · ✅ H-13 (`habits_fab_test`) · ✅ H-15 · ✅ H-16 · ✅ H-14 (`routine_detail_test`, ported from HabitGroupDetailScreen.test.tsx).
+Checklist: ✅ H-E-1…5 · ✅ H-1…9 (tests: test/habits_screen_test.dart) · ✅ H-10 (core `habit_groups.dart`, tests `habit_groups_test`) · ✅ H-12 (`shortcuts_test`) · ✅ H-13 (`habits_fab_test`) · ✅ H-15 · ✅ H-16 · ✅ H-14 (`routine_detail_test`) · ✅ HR-1 (`reminders_test`).
 
 - **HR-1** A habit can have a daily reminder time (editor → Daily reminder). It nudges on
-  scheduled days only, a week ahead, and not on a day already recorded (done or skipped) or in a
-  period whose goal is met. Synced as the habit's `reminder_time`.
+  scheduled days only, in the app's time zone, a week ahead, and not on a day already recorded
+  (done or skipped) or in a period whose goal is met. On Android, iOS and macOS nudges are booked
+  with the OS; on desktop and web, the running app polls and announces due nudges (just like RM-3).
+  Synced as the habit's `reminder_time`.

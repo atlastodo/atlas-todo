@@ -50,9 +50,9 @@ Checklist: ✅ SY-C-1…2 (core: `atlas_client`'s `hlc_test`, the conflict vecto
 
 ## Policy (SY-P)
 
-- **SY-P-1** What travels how comes from the bundled app manifests (todo, journal, vault) the server
-  also compiles in: the wire kind of each kind (`todo.project` for projects, `todo.sealed` for the
-  rest), which fields keep their names, which stay plaintext.
+- **SY-P-1** What travels how comes from Atlas Todo's app definition (`app-definition.json`), which
+  the server and core's policy engine share: the wire kind of each kind (`todo.project` for
+  projects, `todo.sealed` for the rest), which fields keep their names, which stay plaintext.
 - **SY-P-2** The scope of an entity (which key encrypts it) follows Atlas Todo's app definition: a
   project is its own scope; a task or section is its project's; a comment, attachment or activity
   entry is its task's; everything else is personal. A link to something not seen yet makes the
@@ -192,7 +192,7 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   `session_vault_test` (the move, the Linux encoding and legacy read, the fallback); the platform
   stores are checked on each platform (manual).
 
-Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-15 (manual on Android), SY-A-16, SY-A-17 (`session_vault_test`; platform stores manual) (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
+Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-4b, SY-A-10b, SY-A-12b, SY-A-14, SY-A-15 (`secret_clipboard_test`; Android flag manual), SY-A-16, SY-A-17 (`session_vault_test`; platform stores manual) (`sync_server_test`, `account_ui_test`, `account_security_test`), ✅ SY-A-13 (`sidebar_polish_test`)
 
 - **SY-A-13** The sign-in and sign-up forms work with the browser's password manager (and Android's
   autofill): email and password form one autofill group (email as the username, the password as
@@ -223,9 +223,9 @@ Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-12b, SY-A-14, SY-A-15 (manual on Andro
   over (the phone's Menu), so Settings is what shows. Server unreachable reads "The
   app can't reach the server. Check your connection or the server address; it will keep retrying
   automatically." instead of the raw error.
-- **SY-U-3** A clock measured a minute or more fast (SY-S-11) shows "This device's clock is n min
-  fast" with "Changes made here wait to sync until the real time catches up. Set the clock to update
-  automatically to fix this."
+- **SY-U-3** A clock measured a minute or more off (SY-S-11) shows "This device's clock is n min
+  fast" (or "This device's clock is n min slow" when behind) with "Changes made here wait to sync
+  until the real time catches up. Set the clock to update automatically to fix this."
 - **SY-U-4** Rejected changes (SY-S-13) are listed under "n rejected changes", newest first, one
   per item and reason (an edit is several ops, refused alike): what
   it was (the item's kind and, when the item still exists, its title), why (the server's message;
@@ -340,9 +340,11 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-12 (d
   ways.
 - **SY-M-4** Reminders and attachments sync too (AT-2).
 - **SY-M-6** Preferences sync as the one `preference` entity (todo-core's `PREFERENCES_ID`), with
-  atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`, …): the
+  atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`,
+  `default_countdowns`, …): the
   theme, accent, week start, formats, region and language (an empty one keeps the device's),
-  default view, features on or off, time zones, focus timings, swipe actions and which projects
+  default view, features on or off, default countdown presets (`default_countdowns`), time zones,
+  focus timings, swipe actions and which projects
   show done tasks, activity retention (AC-4), projects in the menu (SE-2), favourites (P-7). Device-local settings (last view, sidebar, hidden navigation) stay here. Each
   setting is its own field, so different settings changed on two devices both survive; a synced
   language change loads its strings.
@@ -472,8 +474,11 @@ After client-core's `projectKeys.ts`, `trust.ts`, `rotation.ts` and atlas-todo's
   (and post-quantum fingerprints), to compare out of band; Mark as verified records it.
 - **SH-8** In a shared project a task has an Assignee (the project's active editors and owners,
   or Unassigned); "Assigned to me" (sidebar, once a project is shared) lists open tasks assigned
-  to this account. A commenter sees the project's tasks read only ("You can comment in this
-  project, but not edit it.") and can comment.
+  to this account. A commenter sees the project, its sections, board, lists, calendar and task
+  detail read only ("You can comment in this project, but not edit it."): adding, editing,
+  completing, reordering, moving, archiving or deleting tasks or sections is hidden or disabled,
+  as are edit keyboard shortcuts, drag-and-drop, swipe actions, and bulk edit actions; they can
+  still open attachments, view subtasks, copy tasks, and comment.
 - **SH-8b** The commenter role holds on the server, not only in this app: a comment is a
   contribution (`"access": "contribute"` in `app-definition.json`, core's decision 0008), every
   other kind is edited content. In a shared project a commenter's device pushes comments only,

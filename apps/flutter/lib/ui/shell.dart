@@ -33,6 +33,7 @@ import '../core/haptics.dart';
 import 'icons.dart';
 import 'screens/countdowns.dart';
 import 'screens/focus.dart';
+import 'screens/account.dart' show AccountScope;
 import 'screens/activity.dart';
 import 'screens/sharing.dart';
 import '../core/project_tree.dart';
@@ -56,7 +57,16 @@ class _AppShellState extends State<AppShell> {
   /// TZ-2: the device zone is re-read when the app comes back to the foreground. SY-S-12: the
   /// data is saved at once when it goes to the background or closes.
   late final _life = AppLifecycleListener(
-    onResume: () => context.readStore.refreshDeviceZone(),
+    onResume: () {
+      if (!mounted) return;
+      final store = context.readStore;
+      store.refreshDeviceZone();
+      store.reminderService?.check();
+      final account = AccountScope.read(context);
+      if (account != null && account.signedIn) {
+        unawaited(account.syncNow());
+      }
+    },
     onHide: () => unawaited(context.readStore.saveNow()),
     onDetach: () => unawaited(context.readStore.saveNow()),
   );
@@ -366,17 +376,19 @@ class _AppShellState extends State<AppShell> {
         Navigator.of(nav).popUntil((r) => r == own);
       }
       final t = task == null ? null : context.readStore.task(task);
-      if (t != null) _openTask(t);
+      if (t != null && _navContext != null) _openTask(t);
     }
     // The address is what is on screen: a link naming nothing (or an older form) is put back.
     _writeUrl(replace: true);
   }
 
   Future<void> _openTask(Task t) async {
+    final nav = _navContext;
+    if (nav == null || !nav.mounted) return;
     _openTasks.add(t.id);
     _writeUrl(replace: true);
     try {
-      await showTaskDetail(_navContext!, t);
+      await showTaskDetail(nav, t);
     } finally {
       _openTasks.remove(t.id);
       if (mounted) _writeUrl(replace: true);
@@ -458,14 +470,17 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  bool get _hasFab => const {
-    DestKind.today,
-    DestKind.upcoming,
-    DestKind.inbox,
-    DestKind.all,
-    DestKind.project, //
-    DestKind.filter, DestKind.label, DestKind.calendar,
-  }.contains(current.kind);
+  bool get _hasFab =>
+      const {
+        DestKind.today,
+        DestKind.upcoming,
+        DestKind.inbox,
+        DestKind.all,
+        DestKind.project, //
+        DestKind.filter, DestKind.label, DestKind.calendar,
+      }.contains(current.kind) &&
+      (current.kind != DestKind.project ||
+          context.readStore.canEdit(current.id));
 
   static bool _typing() {
     final ctx = FocusManager.instance.primaryFocus?.context;
@@ -532,12 +547,17 @@ class _AppShellState extends State<AppShell> {
           (k == LogicalKeyboardKey.keyC ||
               k == LogicalKeyboardKey.keyX ||
               k == LogicalKeyboardKey.keyD)) {
-        final n = targets.length;
         if (k == LogicalKeyboardKey.keyC) {
           copyTasks(ctx, targets);
         } else if (k == LogicalKeyboardKey.keyX) {
-          copyTasks(ctx, targets).then((_) {
-            final removed = [for (final t in targets) ...store.deleteTask(t)];
+          final editable = [
+            for (final t in targets)
+              if (store.canEdit(t.projectId)) t,
+          ];
+          if (editable.isEmpty) return KeyEventResult.handled;
+          final n = editable.length;
+          copyTasks(ctx, editable).then((_) {
+            final removed = [for (final t in editable) ...store.deleteTask(t)];
             _selection.clear();
             if (ctx.mounted) {
               toast(
@@ -549,7 +569,13 @@ class _AppShellState extends State<AppShell> {
             }
           });
         } else {
-          final copies = [for (final t in targets) store.duplicateTask(t)];
+          final editable = [
+            for (final t in targets)
+              if (store.canEdit(t.projectId)) t,
+          ];
+          if (editable.isEmpty) return KeyEventResult.handled;
+          final n = editable.length;
+          final copies = [for (final t in editable) store.duplicateTask(t)];
           _selection.clear();
           toast(
             ctx,
@@ -574,6 +600,10 @@ class _AppShellState extends State<AppShell> {
         // H-12: habits over the current screen; on the Habits screen itself, nothing to add.
         if (current.kind != DestKind.habits) showHabitsDialog(ctx);
       case 'q' || 'a':
+        if (current.kind == DestKind.project &&
+            !context.readStore.canEdit(current.id)) {
+          return KeyEventResult.ignored;
+        }
         // N-7: on a wide window the screen's inline quick add takes the keys; else the dialog.
         if (isPhone(ctx) || !QuickAddField.focusScreenField()) {
           _compose(ctx);
@@ -584,13 +614,16 @@ class _AppShellState extends State<AppShell> {
         _selection.moveCursor(-1);
       default:
         // Actions on the cursor row (N-5).
+        final store = context.readStore;
         final t = _selection.cursor == null
             ? null
-            : context.readStore.task(_selection.cursor!);
+            : store.task(_selection.cursor!);
         if (t == null) return KeyEventResult.ignored;
         final key = e.logicalKey;
         if (e.character == 'o' || key == LogicalKeyboardKey.enter) {
           _openTask(t);
+        } else if (!store.canEdit(t.projectId)) {
+          return KeyEventResult.ignored;
         } else if (e.character == 'c' || e.character == 'x') {
           toggleWithUndo(ctx, t);
         } else if (e.character == 't') {

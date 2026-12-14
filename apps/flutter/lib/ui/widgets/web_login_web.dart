@@ -147,7 +147,7 @@ class _WebLoginFieldsState extends State<_WebLoginFields> {
       'submit'.toJS,
       ((JSObject e) {
         e.callMethod<JSAny?>('preventDefault'.toJS);
-        widget.onSubmit();
+        if (!widget.busy) widget.onSubmit();
       }).toJS,
     );
     // Typing here is not for the app's shortcuts (q, /, …).

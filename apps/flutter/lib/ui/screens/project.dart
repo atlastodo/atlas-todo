@@ -30,6 +30,9 @@ class ProjectScreen extends StatefulWidget {
 class _ProjectScreenState extends State<ProjectScreen> {
   final _collapsed = <String>{};
 
+  /// SH-8: local-only List/Board view override for commenters who cannot edit the project.
+  ProjectView? _localView;
+
   /// B-4: remembered per project.
   bool get _showCompleted =>
       context.readStore.prefs.projectShowDone[widget.projectId] ?? false;
@@ -42,6 +45,16 @@ class _ProjectScreenState extends State<ProjectScreen> {
     if (p == null) {
       return EmptyState(icon: Icons.tag, title: tr('Project not found'));
     }
+    final editable = store.canEdit(p.id);
+    final view = editable ? p.view : (_localView ?? p.view);
+    void setView(ProjectView v) {
+      if (editable) {
+        store.updateProject(p, (x) => x.view = v);
+      } else {
+        setState(() => _localView = v);
+      }
+    }
+
     final key = 'project:${p.id}';
     final o = store.viewOptions(key);
     final width = MediaQuery.sizeOf(context).width;
@@ -67,6 +80,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
         case 'options':
           await showViewOptionsSheet(context, key, allowGroup: false);
         case 'section':
+          if (!editable) return;
           final name = await promptText(
             context,
             title: tr('New section'),
@@ -77,10 +91,12 @@ class _ProjectScreenState extends State<ProjectScreen> {
             store.addSection(p.id, name);
           }
         case 'edit':
+          if (!editable) return;
           await editProjectDialog(context, projectId: p.id);
         case 'share':
           await showShareDialog(context, p);
         case 'move':
+          if (!editable) return;
           await moveToFolder(context, p);
         case 'duplicate':
           final copy = store.duplicateProject(p);
@@ -99,11 +115,13 @@ class _ProjectScreenState extends State<ProjectScreen> {
             },
           );
         case 'archive':
+          if (!editable) return;
           store.updateProject(p, (x) => x.archivedAt = store.now);
           if (context.mounted) {
             Nav.of(context).go(const Destination(DestKind.projects));
           }
         case 'delete':
+          if (!editable) return;
           if (await confirm(
             context,
             title: tr('Delete project?'),
@@ -132,12 +150,14 @@ class _ProjectScreenState extends State<ProjectScreen> {
         ),
         if (sel != null && open.isNotEmpty && !sel.active)
           ('select', Icons.checklist, tr('Select'), null),
-        if (p.view == ProjectView.list)
+        if (view == ProjectView.list)
           ('options', Icons.tune, tr('Group & sort…'), null),
         ('-', Icons.remove, '', null),
       ],
-      ('section', Icons.segment, tr('Add section'), null),
-      ('edit', Icons.edit_outlined, tr('Edit project'), null),
+      if (editable) ...[
+        ('section', Icons.segment, tr('Add section'), null),
+        ('edit', Icons.edit_outlined, tr('Edit project'), null),
+      ],
       (
         'share',
         Icons.group_outlined,
@@ -145,7 +165,8 @@ class _ProjectScreenState extends State<ProjectScreen> {
         null,
       ),
       ('duplicate', Icons.copy_all_outlined, tr('Duplicate'), null),
-      ('move', Icons.drive_file_move_outline, tr('Move to folder…'), null),
+      if (editable)
+        ('move', Icons.drive_file_move_outline, tr('Move to folder…'), null),
       (
         'completed',
         Icons.check_circle_outline,
@@ -153,9 +174,11 @@ class _ProjectScreenState extends State<ProjectScreen> {
         null,
       ),
       ('activity', Icons.history, tr('Activity'), null),
-      ('-', Icons.remove, '', null),
-      ('archive', Icons.archive_outlined, tr('Archive'), null),
-      ('delete', Icons.delete_outline, tr('Delete'), c.danger),
+      if (editable) ...[
+        ('-', Icons.remove, '', null),
+        ('archive', Icons.archive_outlined, tr('Archive'), null),
+        ('delete', Icons.delete_outline, tr('Delete'), c.danger),
+      ],
     ];
 
     final header = PageHeader(
@@ -178,7 +201,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                 : tr('Add to favourites'),
             onTap: () => store.toggleFavoriteProject(p),
           ),
-        if (!compact && p.view == ProjectView.list)
+        if (!compact && view == ProjectView.list)
           ViewOptionsButton(
             viewKey: key,
             allowGroup: false,
@@ -186,14 +209,14 @@ class _ProjectScreenState extends State<ProjectScreen> {
           ),
         if (compact)
           Segmented<ProjectView>(
-            value: p.view,
+            value: view,
             options: width < 400
                 ? const [(ProjectView.list, '☰'), (ProjectView.board, '▥')]
                 : [
                     (ProjectView.list, tr('List')),
                     (ProjectView.board, tr('Board')),
                   ],
-            onChanged: (v) => store.updateProject(p, (x) => x.view = v),
+            onChanged: setView,
           ),
         if (compact)
           IconBtn(
@@ -235,24 +258,21 @@ class _ProjectScreenState extends State<ProjectScreen> {
           const SizedBox.shrink()
         else if (!narrow)
           Segmented<ProjectView>(
-            value: p.view,
+            value: view,
             options: [
               (ProjectView.list, tr('List')),
               (ProjectView.board, tr('Board')),
             ],
-            onChanged: (v) => store.updateProject(p, (x) => x.view = v),
+            onChanged: setView,
           )
         else
           IconBtn(
-            icon: p.view == ProjectView.list
+            icon: view == ProjectView.list
                 ? Icons.view_kanban_outlined
                 : Icons.view_list_outlined,
-            tooltip: p.view == ProjectView.list ? tr('Board') : tr('List'),
-            onTap: () => store.updateProject(
-              p,
-              (x) => x.view = p.view == ProjectView.list
-                  ? ProjectView.board
-                  : ProjectView.list,
+            tooltip: view == ProjectView.list ? tr('Board') : tr('List'),
+            onTap: () => setView(
+              view == ProjectView.list ? ProjectView.board : ProjectView.list,
             ),
           ),
       ],
@@ -262,7 +282,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
     bool visible(Task t) =>
         t.projectId == p.id &&
         t.parentId == null &&
-        (p.view == ProjectView.board
+        (view == ProjectView.board
             ? !t.isCompleted
             : _showCompleted || !t.isCompleted);
     List<Task> tasksIn(String? sectionId) => sortTasks(
@@ -301,11 +321,94 @@ class _ProjectScreenState extends State<ProjectScreen> {
       sel.visible = order;
     }
 
+    final listView = ListView(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 80),
+      children: [
+        for (final row in <Widget>[
+          // P-8: an empty project says so above its Add task.
+          if (sections.isEmpty && tasksIn(null).isEmpty)
+            InlineHint(
+              key: const ValueKey('project-empty'),
+              tr('No tasks here — enjoy the calm.'),
+              icon: Icons.spa_outlined,
+            ),
+          for (final t in tasksIn(null)) TaskTile(key: ValueKey(t.id), task: t),
+          if (editable && (sections.isEmpty || tasksIn(null).isNotEmpty))
+            _SectionDropTarget(
+              // QA-3: keyed, so an open field stays open as tasks are added above it.
+              key: const ValueKey('add/'),
+              projectId: p.id,
+              sectionId: null,
+              child: InlineAddTask(projectId: p.id),
+            ),
+          for (final s in sections) ...[
+            _SectionDropTarget(
+              key: ValueKey('section/${s.id}'),
+              projectId: p.id,
+              sectionId: s.id,
+              before: tasksIn(s.id).firstOrNull,
+              child: GroupHeader(
+                title: s.name,
+                count: tasksIn(s.id).length,
+                collapsed: _collapsed.contains(s.id),
+                onToggle: () => setState(
+                  () => _collapsed.contains(s.id)
+                      ? _collapsed.remove(s.id)
+                      : _collapsed.add(s.id),
+                ),
+                actions: editable ? _sectionActions(context, s) : const [],
+                leading: SectionSelectMark(
+                  sectionId: s.id,
+                  taskIds: idsIn(s.id),
+                ),
+              ),
+            ),
+            if (!_collapsed.contains(s.id)) ...[
+              for (final t in tasksIn(s.id))
+                TaskTile(key: ValueKey(t.id), task: t),
+              if (editable)
+                _SectionDropTarget(
+                  key: ValueKey('add/${s.id}'),
+                  projectId: p.id,
+                  sectionId: s.id,
+                  child: InlineAddTask(projectId: p.id, sectionId: s.id),
+                ),
+            ],
+          ],
+          if (editable) ...[
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: Icon(Icons.add, size: 18, color: c.muted),
+                label: Text(
+                  tr('Add section'),
+                  style: TextStyle(color: c.muted, fontSize: 15),
+                ),
+                onPressed: () async {
+                  final name = await promptText(
+                    context,
+                    title: tr('New section'),
+                    hint: tr('Section name'),
+                    action: tr('Add'),
+                  );
+                  if (name != null && name.isNotEmpty) {
+                    store.addSection(p.id, name);
+                  }
+                },
+              ),
+            ),
+          ],
+        ])
+          ContentRow(key: row.key, child: row),
+      ],
+    );
+
     return Column(
       children: [
         header,
         Expanded(
-          child: p.view == ProjectView.board
+          child: view == ProjectView.board
               ? _Board(
                   project: p,
                   sections: sections,
@@ -326,92 +429,10 @@ class _ProjectScreenState extends State<ProjectScreen> {
                           ))
                       : null,
                 )
-              : TaskDragScope(
-                  // PERF-1: rows are built as they scroll into view.
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 80),
-                    children: [
-                      for (final row in <Widget>[
-                        // P-8: an empty project says so above its Add task.
-                        if (sections.isEmpty && tasksIn(null).isEmpty)
-                          InlineHint(
-                            key: const ValueKey('project-empty'),
-                            tr('No tasks here — enjoy the calm.'),
-                            icon: Icons.spa_outlined,
-                          ),
-                        for (final t in tasksIn(null))
-                          TaskTile(key: ValueKey(t.id), task: t),
-                        if (sections.isEmpty || tasksIn(null).isNotEmpty)
-                          _SectionDropTarget(
-                            // QA-3: keyed, so an open field stays open as tasks are added above it.
-                            key: const ValueKey('add/'),
-                            projectId: p.id,
-                            sectionId: null,
-                            child: InlineAddTask(projectId: p.id),
-                          ),
-                        for (final s in sections) ...[
-                          _SectionDropTarget(
-                            key: ValueKey('section/${s.id}'),
-                            projectId: p.id,
-                            sectionId: s.id,
-                            before: tasksIn(s.id).firstOrNull,
-                            child: GroupHeader(
-                              title: s.name,
-                              count: tasksIn(s.id).length,
-                              collapsed: _collapsed.contains(s.id),
-                              onToggle: () => setState(
-                                () => _collapsed.contains(s.id)
-                                    ? _collapsed.remove(s.id)
-                                    : _collapsed.add(s.id),
-                              ),
-                              actions: _sectionActions(context, s),
-                              leading: SectionSelectMark(
-                                sectionId: s.id,
-                                taskIds: idsIn(s.id),
-                              ),
-                            ),
-                          ),
-                          if (!_collapsed.contains(s.id)) ...[
-                            for (final t in tasksIn(s.id))
-                              TaskTile(key: ValueKey(t.id), task: t),
-                            _SectionDropTarget(
-                              key: ValueKey('add/${s.id}'),
-                              projectId: p.id,
-                              sectionId: s.id,
-                              child: InlineAddTask(
-                                projectId: p.id,
-                                sectionId: s.id,
-                              ),
-                            ),
-                          ],
-                        ],
-                        const SizedBox(height: 16),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            icon: Icon(Icons.add, size: 18, color: c.muted),
-                            label: Text(
-                              tr('Add section'),
-                              style: TextStyle(color: c.muted, fontSize: 15),
-                            ),
-                            onPressed: () async {
-                              final name = await promptText(
-                                context,
-                                title: tr('New section'),
-                                hint: tr('Section name'),
-                                action: tr('Add'),
-                              );
-                              if (name != null && name.isNotEmpty) {
-                                store.addSection(p.id, name);
-                              }
-                            },
-                          ),
-                        ),
-                      ])
-                        ContentRow(key: row.key, child: row),
-                    ],
-                  ),
-                ),
+              : editable
+              // PERF-1: rows are built as they scroll into view.
+              ? TaskDragScope(child: listView)
+              : listView,
         ),
       ],
     );
@@ -435,8 +456,10 @@ class _SectionDropTarget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    if (!store.canEdit(projectId)) return child;
     return DragTarget<Task>(
-      onWillAcceptWithDetails: (d) => d.data.id != before?.id,
+      onWillAcceptWithDetails: (d) =>
+          d.data.id != before?.id && store.canEdit(d.data.projectId),
       onAcceptWithDetails: (d) =>
           store.moveToSection(d.data, projectId, sectionId, before: before),
       builder: (context, cand, _) => Column(
@@ -624,6 +647,7 @@ class _BoardState extends State<_Board> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    final editable = store.canEdit(widget.project.id);
     final unsectioned = widget.tasksIn(null);
     final columns = <(Section?, List<Task>)>[
       if (unsectioned.isNotEmpty || widget.sections.isEmpty)
@@ -655,29 +679,30 @@ class _BoardState extends State<_Board> {
                     tasks: widget.done!,
                     done: true,
                   ),
-                SizedBox(
-                  width: 280,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: DashedAddButton(
-                        label: tr('Add section'),
-                        onTap: () async {
-                          final name = await promptText(
-                            context,
-                            title: tr('New section'),
-                            hint: tr('Section name'),
-                            action: tr('Add'),
-                          );
-                          if (name != null && name.isNotEmpty) {
-                            store.addSection(widget.project.id, name);
-                          }
-                        },
+                if (editable)
+                  SizedBox(
+                    width: 280,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: DashedAddButton(
+                          label: tr('Add section'),
+                          onTap: () async {
+                            final name = await promptText(
+                              context,
+                              title: tr('New section'),
+                              hint: tr('Section name'),
+                              action: tr('Add'),
+                            );
+                            if (name != null && name.isNotEmpty) {
+                              store.addSection(widget.project.id, name);
+                            }
+                          },
+                        ),
                       ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 24),
               ],
             ),
@@ -705,6 +730,7 @@ class _BoardColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    final editable = store.canEdit(project.id);
     final c = context.c;
     return Container(
       width: 310,
@@ -712,13 +738,14 @@ class _BoardColumn extends StatelessWidget {
       // B-5: a section column takes a dragged column header and moves that section here.
       child: DragTarget<Section>(
         onWillAcceptWithDetails: (d) =>
-            section != null && d.data.id != section!.id,
+            editable && section != null && d.data.id != section!.id,
         onAcceptWithDetails: (d) => store.reorderSection(
           d.data,
           store.sectionsOf(project.id).indexOf(section!),
         ),
         builder: (context, colCandidates, _) => DragTarget<Task>(
-          onWillAcceptWithDetails: (_) => !done,
+          onWillAcceptWithDetails: (d) =>
+              editable && !done && store.canEdit(d.data.projectId),
           onAcceptWithDetails: (d) =>
               store.moveToSection(d.data, project.id, section?.id),
           builder: (context, candidates, _) => AnimatedContainer(
@@ -764,7 +791,7 @@ class _BoardColumn extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (section != null)
+                      if (section != null && editable)
                         ..._sectionActions(context, section!),
                     ],
                   ),
@@ -779,7 +806,10 @@ class _BoardColumn extends StatelessWidget {
                       for (final t in tasks)
                         DragTarget<Task>(
                           onWillAcceptWithDetails: (d) =>
-                              !done && d.data.id != t.id,
+                              editable &&
+                              !done &&
+                              d.data.id != t.id &&
+                              store.canEdit(d.data.projectId),
                           onAcceptWithDetails: (d) => store.moveToSection(
                             d.data,
                             project.id,
@@ -804,7 +834,7 @@ class _BoardColumn extends StatelessWidget {
                             ],
                           ),
                         ),
-                      if (!done) ...[
+                      if (!done && editable) ...[
                         Divider(color: c.border, height: 24),
                         InlineAddTask(
                           projectId: project.id,
@@ -831,7 +861,9 @@ class _ColumnHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (section == null) return child;
+    if (section == null || !context.store.canEdit(section!.projectId)) {
+      return child;
+    }
     final c = context.c;
     return Draggable<Section>(
       data: section,
@@ -855,6 +887,9 @@ class _DraggableCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final card = BoardCard(task: task);
+    if (!context.store.canEdit(task.projectId)) {
+      return Padding(padding: const EdgeInsets.only(bottom: 12), child: card);
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Draggable<Task>(
@@ -1245,7 +1280,7 @@ class ProjectsScreen extends StatelessWidget {
                     style: TextStyle(color: c.muted, fontSize: 13),
                   ),
                 ),
-                if (archived) ...[
+                if (archived && store.canEdit(p.id)) ...[
                   TextButton(
                     onPressed: () =>
                         store.updateProject(p, (x) => x.archivedAt = null),

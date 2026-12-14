@@ -370,9 +370,13 @@ List<Widget> _extras(
         tr(
           'Changes made here wait to sync until the real time catches up. Set the clock to update automatically to fix this.',
         ),
-        title: tr('This device’s clock is {{minutes}} min fast', {
-          'minutes': '${(skew.abs() / 60000).round()}',
-        }),
+        title: skew > 0
+            ? tr('This device’s clock is {{minutes}} min fast', {
+                'minutes': '${(skew.abs() / 60000).round()}',
+              })
+            : tr('This device’s clock is {{minutes}} min slow', {
+                'minutes': '${(skew.abs() / 60000).round()}',
+              }),
         warn: true,
       ),
     if (rejected.isNotEmpty) ...[
@@ -463,9 +467,14 @@ String _rejectedTitle(AccountController account, RejectedChange r) {
     'project' => tr('Project'),
     'section' => tr('Section'),
     'label' => tr('Label'),
-    'filter' => tr('Filter'),
+    'filter' || 'saved_filter' => tr('Filter'),
     'habit' => tr('Habit'),
+    'habit_checkin' => tr('Habit check-in'),
     'comment' => tr('Comment'),
+    'reminder' => tr('Reminder'),
+    'attachment' => tr('Attachment'),
+    'activity' => tr('Activity'),
+    'focus_session' => tr('Focus session'),
     'preference' => tr('Settings'),
     final k => k,
   };

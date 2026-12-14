@@ -33,7 +33,13 @@ class AccountScope extends InheritedNotifier<AccountController> {
 
   static AccountController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AccountScope>()?.notifier;
+
+  static AccountController? read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AccountScope>()?.notifier;
 }
+
+/// Bumped when the signed-in account removes its password so [AccountSection] hides Change password.
+final passwordStateVersion = ValueNotifier<int>(0);
 
 /// What went wrong, in words for the user.
 String describeAccountError(Object e) => switch (e) {
@@ -95,21 +101,25 @@ String _unexpected(Object e) {
 }
 
 class AccountSection extends StatelessWidget {
-  const AccountSection({super.key});
+  const AccountSection({super.key, this.initialCreate = false});
+  final bool initialCreate;
 
   @override
   Widget build(BuildContext context) {
     final account = AccountScope.maybeOf(context);
     if (account == null) return const SizedBox();
-    return account.signedIn ? _SignedIn(account) : _SignInForm(account);
+    return account.signedIn
+        ? _SignedIn(account)
+        : _SignInForm(account, initialCreate: initialCreate);
   }
 }
 
 enum _Mode { signIn, create, recover }
 
 class _SignInForm extends StatefulWidget {
-  const _SignInForm(this.account);
+  const _SignInForm(this.account, {this.initialCreate = false});
   final AccountController account;
+  final bool initialCreate;
   @override
   State<_SignInForm> createState() => _SignInFormState();
 }
@@ -117,7 +127,9 @@ class _SignInForm extends StatefulWidget {
 class _SignInFormState extends State<_SignInForm> {
   // SY-A-1b: an invite link opens straight into sign-up with its code.
   late final _invite = TextEditingController(text: inviteFromLink());
-  late _Mode _mode = _invite.text.isEmpty ? _Mode.signIn : _Mode.create;
+  late _Mode _mode = (_invite.text.isNotEmpty || widget.initialCreate)
+      ? _Mode.create
+      : _Mode.signIn;
   bool get _creating => _mode == _Mode.create;
   bool _busy = false;
   String? _error;
@@ -170,6 +182,7 @@ class _SignInFormState extends State<_SignInForm> {
   }
 
   Future<void> _submit({bool restore = false}) async {
+    if (_busy) return;
     final a = widget.account;
     final email = _email.text.trim(), password = _password.text;
     if (_server.text.trim().isEmpty) {
@@ -248,9 +261,13 @@ class _SignInFormState extends State<_SignInForm> {
 
   /// SY-PK-4: a new account with a passkey and no password; the recovery phrase is shown next.
   Future<void> _passkeySignUp() async {
+    if (_busy) return;
     final a = widget.account;
     final email = _email.text.trim();
-    if (email.isEmpty) {
+    if (_server.text.trim().isEmpty) {
+      return setState(() => _error = tr('Enter your server’s address.'));
+    }
+    if (!email.contains('@')) {
       return setState(() => _error = tr('Enter your email address.'));
     }
     setState(() {
@@ -284,7 +301,15 @@ class _SignInFormState extends State<_SignInForm> {
 
   /// SY-PK-2: a passkey of this device, or (with an email typed) one of that account's.
   Future<void> _passkey() async {
+    if (_busy) return;
     final a = widget.account;
+    final email = _email.text.trim();
+    if (_server.text.trim().isEmpty) {
+      return setState(() => _error = tr('Enter your server’s address.'));
+    }
+    if (email.isNotEmpty && !email.contains('@')) {
+      return setState(() => _error = tr('Enter your email address.'));
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -292,7 +317,6 @@ class _SignInFormState extends State<_SignInForm> {
     });
     try {
       await a.setServer(_server.text);
-      final email = _email.text.trim();
       await a.signInWithPasskey(
         email: email.isEmpty ? null : email,
         askMerge: (n) => askMergeLocal(
@@ -535,12 +559,58 @@ class _SignInFormState extends State<_SignInForm> {
   }
 }
 
-class _SignedIn extends StatelessWidget {
+class _SignedIn extends StatefulWidget {
   const _SignedIn(this.account);
   final AccountController account;
 
   @override
+  State<_SignedIn> createState() => _SignedInState();
+}
+
+class _SignedInState extends State<_SignedIn> {
+  bool _hasPassword = true;
+  AccountSession? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    passwordStateVersion.addListener(_checkPassword);
+    _session = widget.account.session;
+    _checkPassword();
+  }
+
+  @override
+  void didUpdateWidget(_SignedIn old) {
+    super.didUpdateWidget(old);
+    if (widget.account != old.account || widget.account.session != _session) {
+      _session = widget.account.session;
+      _hasPassword = true;
+      _checkPassword();
+    }
+  }
+
+  @override
+  void dispose() {
+    passwordStateVersion.removeListener(_checkPassword);
+    super.dispose();
+  }
+
+  Future<void> _checkPassword() async {
+    final s = _session;
+    if (s == null) return;
+    try {
+      final has = await widget.account.hasPassword();
+      if (mounted && _session == s && has != _hasPassword) {
+        setState(() => _hasPassword = has);
+      }
+    } on Object {
+      // Offline or unreachable: keep current state.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final account = widget.account;
     final c = context.c;
     final s = account.session!;
     final e = account.engine;
@@ -620,17 +690,19 @@ class _SignedIn extends StatelessWidget {
                 ),
             ].join(' · '),
           ),
-          Divider(color: c.divider, height: 1),
-          row(
-            tr('Password'),
-            OutlinedButton(
-              onPressed: () => _changePassword(context, account),
-              child: Text(tr('Change')),
+          if (_hasPassword) ...[
+            Divider(color: c.divider, height: 1),
+            row(
+              tr('Password'),
+              OutlinedButton(
+                onPressed: () => _changePassword(context, account),
+                child: Text(tr('Change')),
+              ),
+              description: tr(
+                'Your keys stay the same; other devices sign in with the new one.',
+              ),
             ),
-            description: tr(
-              'Your keys stay the same; other devices sign in with the new one.',
-            ),
-          ),
+          ],
           Divider(color: c.divider, height: 1),
           row(
             tr('Sign out'),
@@ -837,76 +909,86 @@ Future<void> _changePassword(
   final current = TextEditingController(), next = TextEditingController();
   String? error;
   var busy = false;
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) {
-        Future<void> submit() async {
-          if (next.text.length < 8) {
-            return setState(() => error = tr('Use at least 8 characters.'));
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          Future<void> submit() async {
+            if (busy) return;
+            if (next.text.length < 8) {
+              return setState(() => error = tr('Use at least 8 characters.'));
+            }
+            setState(() => (busy, error) = (true, null));
+            try {
+              await account.changePassword(
+                current: current.text,
+                next: next.text,
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) toast(context, tr('Password changed'));
+            } catch (e) {
+              if (ctx.mounted) {
+                setState(
+                  () => (busy, error) = (false, describeAccountError(e)),
+                );
+              }
+            }
           }
-          setState(() => (busy, error) = (true, null));
-          try {
-            await account.changePassword(
-              current: current.text,
-              next: next.text,
-            );
-            if (ctx.mounted) Navigator.pop(ctx);
-            if (context.mounted) toast(context, tr('Password changed'));
-          } catch (e) {
-            setState(() => (busy, error) = (false, describeAccountError(e)));
-          }
-        }
 
-        return AlertDialog(
-          title: Text(tr('Change password')),
-          content: SizedBox(
-            width: 380,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: current,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: tr('Current password'),
-                  ),
-                  enabled: !busy,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: next,
-                  obscureText: true,
-                  decoration: InputDecoration(labelText: tr('New password')),
-                  enabled: !busy,
-                  onSubmitted: (_) => submit(),
-                ),
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      error!,
-                      style: TextStyle(color: ctx.c.danger, fontSize: 13),
+          return AlertDialog(
+            title: Text(tr('Change password')),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: current,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: tr('Current password'),
                     ),
+                    enabled: !busy,
                   ),
-              ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: next,
+                    obscureText: true,
+                    decoration: InputDecoration(labelText: tr('New password')),
+                    enabled: !busy,
+                    onSubmitted: (_) => submit(),
+                  ),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        error!,
+                        style: TextStyle(color: ctx.c.danger, fontSize: 13),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: busy ? null : () => Navigator.pop(ctx),
-              child: Text(tr('Cancel')),
-            ),
-            FilledButton(
-              onPressed: busy ? null : submit,
-              child: Text(tr('Change')),
-            ),
-          ],
-        );
-      },
-    ),
-  );
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(ctx),
+                child: Text(tr('Cancel')),
+              ),
+              FilledButton(
+                onPressed: busy ? null : submit,
+                child: Text(tr('Change')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  } finally {
+    current.dispose();
+    next.dispose();
+  }
 }
 
 /// SY-A-4: sign out, removing this account's data from the device unless unticked. Pops whether

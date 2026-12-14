@@ -134,7 +134,7 @@ class _FilterRow extends StatelessWidget {
                 ),
               ),
               Text(
-                count == null ? 'invalid' : '$count',
+                count == null ? tr('invalid') : '$count',
                 style: TextStyle(
                   color: count == null ? c.danger : c.muted,
                   fontSize: 13,

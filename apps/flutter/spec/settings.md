@@ -5,7 +5,7 @@ Flutter: `lib/ui/screens/settings.dart` (SettingsScreen), `lib/data/store.dart` 
 
 One section at a time on wide screens (a section list on the left), and on phones a horizontal pill bar switching sections in place (SE-P-1). Sections in scope:
 
-- **SE-1 Appearance**: theme (System/Light/Dark), accent (6), quick-add language.
+- **SE-1 Appearance**: theme (System/Light/Dark), accent (6), language (L10N-1).
 - **SE-1b Readable colours** ("Bold selection", picked from the schemes in `theme.dart`): every
   text colour reads at 4.5:1 or more against the surface it sits on, in both themes and with every
   accent: body, secondary and faint text, accent text and links, overdue red, done green. Text and
@@ -62,7 +62,7 @@ One section at a time on wide screens (a section list on the left), and on phone
 - **SE-H-1** Haptic feedback (on by default) gates every vibration: tab switches, opening the menu
   and the task menu, completing a task, checking in a habit, swipe thresholds, drag lift and drop.
 
-Checklist: ✅ SE-1…SE-9, SE-1b, SE-7b, SE-7c, SE-8b, SE-P-1 (`settings_screen_test`, `theme_test`, `sidebar_polish_test`, `demo_test`), SE-H-1 (`haptics_test`) (tests: test/settings_screen_test.dart, ported from SettingsScreen.test.tsx). Wide
+Checklist: ✅ SE-1…SE-9, SE-1b, SE-7b, SE-7c, SE-8b, SE-P-1 (`settings_screen_test`, `theme_test`, `sidebar_polish_test`, `demo_test`), SE-H-1 (`haptics_test`), TZ-1…2 (`timezone_test`), DT-1…4 (`transfer_test`, `account_security_test`, `passkeys_test`), DT-5 (manual), DT-6 (`storage_test`), IM-1…3 (`importers_test`), OB-1…4 (`onboarding_test`), L10N-1…4 (`i18n_test`, `collate_test`), AD-1…4 (`admin_test`). Wide
 screens show the section list beside the section; phones switch sections in place via a horizontal pill bar (SE-P-1).
 
 ## Time zone
@@ -169,15 +169,11 @@ screens show the section list beside the section; phones switch sections in plac
 
 - **L10N-1** Settings → Appearance → Language picks the app's language from English, Dansk,
   Deutsch, Español, Français, Italiano, Nederlands, Polski and Português (Brasil) (`language`, which
-  quick add's second date language also follows). Text comes from atlas-todo's own catalogs
-  (`todo-core/src/locales/*.json`), looked up by their English wording, plus this port's own
-  strings in `assets/locales/extra/<lang>.json`; anything untranslated stays English. Material's
-  date pickers and dialogs follow too. Switching redraws at once. On the web the page's `lang`
-  follows (`pt-BR` for Português), so a screen reader pronounces the text in its language
-  (checked in a browser, manual). Tests `i18n_test`.
-  Flutter: different. The original keys strings by id through i18next; here the English text is
-  the key, so a string worded differently from the original's stays English until the supplement
-  catalog has it.
+  quick add's second date language also follows). Text comes from `assets/locales/<lang>.json`,
+  looked up by their English wording, plus supplementary strings in `assets/locales/extra/<lang>.json`;
+  anything untranslated stays English. Material's date pickers and dialogs follow too. Switching
+  redraws at once. On the web the page's `lang` follows (`pt-BR` for Português), so a screen reader
+  pronounces the text in its language (checked in a browser, manual). Tests `i18n_test`.
 - **L10N-2** Every text the app shows (labels, buttons, menus, dialogs, toasts, empty states,
   errors, the setup wizard, the command palette, activity lines) goes through the catalogs. A
   sentence with a value in it is one string with a `{{name}}` placeholder, never English pieces

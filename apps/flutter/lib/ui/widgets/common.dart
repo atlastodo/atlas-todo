@@ -414,25 +414,27 @@ class ChoicePill extends StatelessWidget {
   });
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final IconData? icon;
   final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final on = onTap != null;
     return Semantics(
       button: true,
+      enabled: on,
       selected: selected,
       child: Hover(
-        cursor: SystemMouseCursors.click,
+        cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
         builder: (_, h) => GestureDetector(
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: selected ? c.accent : (h ? c.hover : c.surface),
+              color: selected ? c.accent : (h && on ? c.hover : c.surface),
               borderRadius: BorderRadius.circular(9),
               border: Border.all(color: selected ? c.accent : c.border),
             ),

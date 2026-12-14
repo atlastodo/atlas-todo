@@ -597,5 +597,8 @@
  "Use here": "Hier gebruiken",
  "Time to focus": "Tijd om te focussen",
  "Time for a break": "Tijd voor een pauze",
- "Show completed": "Voltooide tonen"
+ "Show completed": "Voltooide tonen",
+ "This device’s clock is {{minutes}} min slow": "De klok van dit apparaat loopt {{minutes}} min achter",
+ "Habit check-in": "Gewoonte-check-in",
+ "invalid": "ongeldig"
 }

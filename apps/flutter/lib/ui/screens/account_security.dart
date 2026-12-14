@@ -16,7 +16,12 @@ import 'package:atlas_client/passkeys.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'account.dart'
-    show AccountScope, describeAccountError, formatAgo, showRecoveryPhrase;
+    show
+        AccountScope,
+        describeAccountError,
+        formatAgo,
+        passwordStateVersion,
+        showRecoveryPhrase;
 
 class _Card extends StatelessWidget {
   const _Card({required this.title, required this.children, super.key});
@@ -154,6 +159,7 @@ class _DevicesSectionState extends State<DevicesSection> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final a = _account;
     final session = _session;
     if (a == null || session == null) return;
@@ -168,9 +174,9 @@ class _DevicesSectionState extends State<DevicesSection> {
 
   String _name(Map s) {
     final n = s['device_name'];
-    return n is String && n.isNotEmpty
-        ? n
-        : tr('Device {{id}}', {'id': '${s['device_id']}'.substring(0, 8)});
+    if (n is String && n.isNotEmpty) return n;
+    final id = '${s['device_id'] ?? ''}';
+    return tr('Device {{id}}', {'id': id.substring(0, id.length.clamp(0, 8))});
   }
 
   String _when(Map s) {
@@ -193,7 +199,8 @@ class _DevicesSectionState extends State<DevicesSection> {
     if (name == null || name.isEmpty || !mounted) return;
     try {
       await _account!.renameSession('${s['device_id']}', name);
-      if (mounted) toast(context, tr('Device renamed'));
+      if (!mounted) return;
+      toast(context, tr('Device renamed'));
       await _load();
     } on Object {
       if (mounted) toast(context, tr('Could not rename device.'));
@@ -203,7 +210,8 @@ class _DevicesSectionState extends State<DevicesSection> {
   Future<void> _revoke(Map s) async {
     try {
       await _account!.revokeSession('${s['device_id']}');
-      if (mounted) toast(context, tr('Device signed out'));
+      if (!mounted) return;
+      toast(context, tr('Device signed out'));
       await _load();
     } on Object {
       if (mounted) toast(context, tr('Could not sign that device out.'));
@@ -221,9 +229,11 @@ class _DevicesSectionState extends State<DevicesSection> {
     )) {
       return;
     }
+    if (!mounted) return;
     try {
       await _account!.revokeOtherSessions();
-      if (mounted) toast(context, tr('Other devices signed out'));
+      if (!mounted) return;
+      toast(context, tr('Other devices signed out'));
       await _load();
     } on Object {
       if (mounted) toast(context, tr('Could not sign the other devices out.'));
@@ -328,6 +338,7 @@ class _PasskeysSectionState extends State<PasskeysSection> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final a = _account;
     final session = _session;
     if (a == null || session == null) return;
@@ -380,7 +391,8 @@ class _PasskeysSectionState extends State<PasskeysSection> {
     if (pw == null || !mounted) return;
     try {
       await a.addPasskey(password: pw.isEmpty ? null : pw, name: name);
-      if (mounted) toast(context, tr('Passkey added'));
+      if (!mounted) return;
+      toast(context, tr('Passkey added'));
       await _load();
     } on Object catch (e) {
       if (!mounted) return;
@@ -407,6 +419,7 @@ class _PasskeysSectionState extends State<PasskeysSection> {
     if (name == null || name.trim().isEmpty || !mounted) return;
     try {
       await _account!.renamePasskey('${p['id']}', name);
+      if (!mounted) return;
       await _load();
     } on Object {
       if (mounted) toast(context, tr('Could not rename the passkey.'));
@@ -432,7 +445,8 @@ class _PasskeysSectionState extends State<PasskeysSection> {
         '${p['id']}',
         password: pw.isEmpty ? null : pw,
       );
-      if (mounted) toast(context, tr('Passkey removed'));
+      if (!mounted) return;
+      toast(context, tr('Passkey removed'));
       await _load();
     } on Object catch (e) {
       if (!mounted) return;
@@ -463,7 +477,9 @@ class _PasskeysSectionState extends State<PasskeysSection> {
     if (pw == null || !mounted) return;
     try {
       await _account!.removePassword(password: pw.isEmpty ? null : pw);
-      if (mounted) toast(context, tr('Password removed'));
+      passwordStateVersion.value++;
+      if (!mounted) return;
+      toast(context, tr('Password removed'));
       await _load();
     } on Object catch (e) {
       if (mounted) {

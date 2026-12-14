@@ -44,6 +44,7 @@ class _ApiTokensSectionState extends State<ApiTokensSection> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final a = _account;
     final session = _session;
     if (a == null || session == null) return;
@@ -92,6 +93,7 @@ class _ApiTokensSectionState extends State<ApiTokensSection> {
       if (mounted) toast(context, tr('Could not create the token.'));
       return;
     }
+    if (!mounted) return;
     await _load();
     if (!mounted) return;
     await showDialog<void>(
@@ -148,9 +150,11 @@ class _ApiTokensSectionState extends State<ApiTokensSection> {
     )) {
       return;
     }
+    if (!mounted) return;
     try {
       await _account!.revokeApiToken('${t['id']}');
-      if (mounted) toast(context, tr('Token revoked'));
+      if (!mounted) return;
+      toast(context, tr('Token revoked'));
       await _load();
     } on Object {
       if (mounted) toast(context, tr('Could not revoke the token.'));

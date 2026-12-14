@@ -31,6 +31,7 @@ import 'sheet.dart';
 
 void toggleWithUndo(BuildContext context, Task t) {
   final store = context.readStore;
+  if (!store.canEdit(t.projectId)) return;
   final wasDone = t.isCompleted;
   final spawned = store.toggleTask(t);
   if (wasDone) return;
@@ -50,6 +51,7 @@ void toggleWithUndo(BuildContext context, Task t) {
 
 void deleteWithUndo(BuildContext context, Task t) {
   final store = context.readStore;
+  if (!store.canEdit(t.projectId)) return;
   final removed = store.deleteTask(t);
   toast(
     context,
@@ -62,10 +64,15 @@ void deleteWithUndo(BuildContext context, Task t) {
 /// Sets the due date of [ts], keeping each one's time when [keepTime]; with Undo.
 void rescheduleWithUndo(BuildContext context, List<Task> ts, int? dueAt) {
   final store = context.readStore;
-  final before = store.bulkEdit(ts, (t) => t.dueAt = dueAt);
-  final what = ts.length == 1
-      ? '“${ts.single.title}”'
-      : trn('{{count}} task', '{{count}} tasks', ts.length);
+  final editable = [
+    for (final t in ts)
+      if (store.canEdit(t.projectId)) t,
+  ];
+  if (editable.isEmpty) return;
+  final before = store.bulkEdit(editable, (t) => t.dueAt = dueAt);
+  final what = editable.length == 1
+      ? '“${editable.single.title}”'
+      : trn('{{count}} task', '{{count}} tasks', editable.length);
   toast(
     context,
     dueAt == null
@@ -80,13 +87,17 @@ void rescheduleWithUndo(BuildContext context, List<Task> ts, int? dueAt) {
 }
 
 void indentWithFeedback(BuildContext context, Task t) {
-  if (!context.readStore.indent(t)) {
+  final store = context.readStore;
+  if (!store.canEdit(t.projectId)) return;
+  if (!store.indent(t)) {
     toast(context, tr('Nothing above to nest under'));
   }
 }
 
 void outdentWithFeedback(BuildContext context, Task t) {
-  if (!context.readStore.outdent(t)) {
+  final store = context.readStore;
+  if (!store.canEdit(t.projectId)) return;
+  if (!store.outdent(t)) {
     toast(context, tr('Already at the top level'));
   }
 }
@@ -408,6 +419,7 @@ Future<void> showTaskMenu(
   final store = context.readStore;
   final c = context.c;
   final selection = SelectionScope.read(context);
+  final editable = store.canEdit(t.projectId);
   PopupMenuItem<String> item(
     String value,
     IconData icon,
@@ -428,7 +440,12 @@ Future<void> showTaskMenu(
   Haptics.impact();
   // T-M-2: phones get the same actions as a bottom action sheet with large rows.
   final v = isPhone(context)
-      ? await _taskActionSheet(context, t, selection != null)
+      ? await _taskActionSheet(
+          context,
+          t,
+          selection != null,
+          editable: editable,
+        )
       : await showAppMenu<String>(
           context: context,
           position: RelativeRect.fromLTRB(
@@ -440,79 +457,94 @@ Future<void> showTaskMenu(
           items: [
             if (selection != null)
               item('select', Icons.checklist, tr('Select')),
-            item(
-              'toggle',
-              t.isCompleted ? Icons.undo : Icons.check_circle_outline,
-              t.isCompleted ? tr('Reopen') : tr('Complete'),
-            ),
-            if (t.recurrence != null && !t.isCompleted)
-              item('skip', Icons.skip_next_outlined, tr('Skip occurrence')),
-            if (!t.isCompleted && store.canIndent(t))
-              item('indent', Icons.subdirectory_arrow_right, tr('Indent')),
-            if (!t.isCompleted && store.canOutdent(t))
-              item('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
-            item('move', Icons.drive_file_move_outline, tr('Move to…')),
-            if (_onBoard(store, t))
-              item('column', Icons.view_column_outlined, tr('Move to column…')),
-            item('labels', Icons.label_outline, tr('Labels…')),
+            if (editable) ...[
+              item(
+                'toggle',
+                t.isCompleted ? Icons.undo : Icons.check_circle_outline,
+                t.isCompleted ? tr('Reopen') : tr('Complete'),
+              ),
+              if (t.recurrence != null && !t.isCompleted)
+                item('skip', Icons.skip_next_outlined, tr('Skip occurrence')),
+              if (!t.isCompleted && store.canIndent(t))
+                item('indent', Icons.subdirectory_arrow_right, tr('Indent')),
+              if (!t.isCompleted && store.canOutdent(t))
+                item('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
+              item('move', Icons.drive_file_move_outline, tr('Move to…')),
+              if (_onBoard(store, t))
+                item(
+                  'column',
+                  Icons.view_column_outlined,
+                  tr('Move to column…'),
+                ),
+              item('labels', Icons.label_outline, tr('Labels…')),
+            ],
             if (store.prefs.focusEnabled && !t.isCompleted)
               item('focus', Icons.timer_outlined, tr('Start focus')),
-            const PopupMenuDivider(),
-            PopupMenuItem(
-              enabled: false,
-              height: 40,
-              child: Row(
-                children: [
-                  for (final p in [1, 2, 3, 4])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: IconBtn(
-                        icon: p == 4 ? Icons.outlined_flag : Icons.flag,
-                        color: priorityColors[p] ?? c.faint,
-                        tooltip: p == 4
-                            ? tr('No priority')
-                            : tr('Priority {{n}}', {'n': p}),
-                        active: t.priority == p,
-                        onTap: () => Navigator.pop(context, 'p$p'),
+            if (editable) ...[
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                enabled: false,
+                height: 40,
+                child: Row(
+                  children: [
+                    for (final p in [1, 2, 3, 4])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: IconBtn(
+                          icon: p == 4 ? Icons.outlined_flag : Icons.flag,
+                          color: priorityColors[p] ?? c.faint,
+                          tooltip: p == 4
+                              ? tr('No priority')
+                              : tr('Priority {{n}}', {'n': p}),
+                          active: t.priority == p,
+                          onTap: () => Navigator.pop(context, 'p$p'),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            PopupMenuItem(
-              enabled: false,
-              height: 40,
-              child: Row(
-                children: [
-                  for (final o in options)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: IconBtn(
-                        icon: _scheduleIcons[o.key]!,
-                        tooltip: quickScheduleLabels[o.key]!,
-                        onTap: () => Navigator.pop(context, 'due:${o.dueAt}'),
+              PopupMenuItem(
+                enabled: false,
+                height: 40,
+                child: Row(
+                  children: [
+                    for (final o in options)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: IconBtn(
+                          icon: _scheduleIcons[o.key]!,
+                          tooltip: quickScheduleLabels[o.key]!,
+                          onTap: () => Navigator.pop(context, 'due:${o.dueAt}'),
+                        ),
                       ),
+                    IconBtn(
+                      icon: Icons.calendar_month_outlined,
+                      tooltip: tr('Pick a date…'),
+                      onTap: () => Navigator.pop(context, 'date'),
                     ),
-                  IconBtn(
-                    icon: Icons.calendar_month_outlined,
-                    tooltip: tr('Pick a date…'),
-                    onTap: () => Navigator.pop(context, 'date'),
-                  ),
-                  IconBtn(
-                    icon: Icons.event_busy_outlined,
-                    tooltip: tr('No date'),
-                    onTap: () => Navigator.pop(context, 'nodate'),
-                  ),
-                ],
+                    IconBtn(
+                      icon: Icons.event_busy_outlined,
+                      tooltip: tr('No date'),
+                      onTap: () => Navigator.pop(context, 'nodate'),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuDivider(),
+              const PopupMenuDivider(),
+            ],
             item('open', Icons.open_in_new, tr('Open')),
-            item('rename', Icons.edit_outlined, tr('Rename')),
+            if (editable) item('rename', Icons.edit_outlined, tr('Rename')),
             item('copy', Icons.content_copy, tr('Copy')),
-            item('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
-            item('archive', Icons.archive_outlined, tr('Archive')),
-            item('delete', Icons.delete_outline, tr('Delete'), color: c.danger),
+            if (editable) ...[
+              item('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
+              item('archive', Icons.archive_outlined, tr('Archive')),
+              item(
+                'delete',
+                Icons.delete_outline,
+                tr('Delete'),
+                color: c.danger,
+              ),
+            ],
           ],
         );
   if (v == null || !context.mounted) return;
@@ -522,11 +554,12 @@ Future<void> showTaskMenu(
     case 'open':
       Nav.of(context).openTask(t);
     case 'rename':
-      startRename(t);
+      if (editable) startRename(t);
     case 'toggle':
       toggleWithUndo(context, t);
     case 'skip':
-      final before = store.bulkEdit([t], (_) {});
+      if (!editable) return;
+      final before = [t.toJson()];
       if (store.skipOccurrence(t)) {
         toast(
           context,
@@ -542,6 +575,7 @@ Future<void> showTaskMenu(
     case 'outdent':
       outdentWithFeedback(context, t);
     case 'date':
+      if (!editable) return;
       final d = await pickDue(context, t.dueAt);
       if (d != null && context.mounted) {
         rescheduleWithUndo(context, [t], d.dueAt);
@@ -549,19 +583,23 @@ Future<void> showTaskMenu(
     case 'nodate':
       rescheduleWithUndo(context, [t], null);
     case 'move':
+      if (!editable) return;
       final loc = await pickLocation(context);
       if (loc != null) store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
     case 'labels':
+      if (!editable) return;
       await editLabels(context, [t]);
     case 'column':
+      if (!editable) return;
       await moveToColumn(context, t);
     case 'focus':
       focusOn(context, t.id);
     case 'copy':
       await copyTasks(context, [t]);
     case 'duplicate':
-      store.duplicateTask(t);
+      if (editable) store.duplicateTask(t);
     case 'archive':
+      if (!editable) return;
       store.setTaskArchived(t, true);
       toast(
         context,
@@ -572,6 +610,7 @@ Future<void> showTaskMenu(
     case 'delete':
       deleteWithUndo(context, t);
     default:
+      if (!editable) return;
       if (v.startsWith('due:')) {
         rescheduleWithUndo(context, [t], int.parse(v.substring(4)));
       } else if (v.startsWith('p')) {
@@ -583,8 +622,9 @@ Future<void> showTaskMenu(
 Future<String?> _taskActionSheet(
   BuildContext context,
   Task t,
-  bool selectable,
-) {
+  bool selectable, {
+  required bool editable,
+}) {
   final store = context.readStore;
   final c = context.c;
   final options = quickScheduleOptions(store.now);
@@ -618,78 +658,83 @@ Future<String?> _taskActionSheet(
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: Wrap(
-                  spacing: 4,
-                  children: [
-                    for (final o in options)
+              if (editable)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Wrap(
+                    spacing: 4,
+                    children: [
+                      for (final o in options)
+                        IconBtn(
+                          icon: _scheduleIcons[o.key]!,
+                          tooltip: quickScheduleLabels[o.key]!,
+                          onTap: () => Navigator.pop(ctx, 'due:${o.dueAt}'),
+                        ),
                       IconBtn(
-                        icon: _scheduleIcons[o.key]!,
-                        tooltip: quickScheduleLabels[o.key]!,
-                        onTap: () => Navigator.pop(ctx, 'due:${o.dueAt}'),
+                        icon: Icons.calendar_month_outlined,
+                        tooltip: tr('Pick a date…'),
+                        onTap: () => Navigator.pop(ctx, 'date'),
                       ),
-                    IconBtn(
-                      icon: Icons.calendar_month_outlined,
-                      tooltip: tr('Pick a date…'),
-                      onTap: () => Navigator.pop(ctx, 'date'),
-                    ),
-                    IconBtn(
-                      icon: Icons.event_busy_outlined,
-                      tooltip: tr('No date'),
-                      onTap: () => Navigator.pop(ctx, 'nodate'),
-                    ),
-                    const SizedBox(width: 12),
-                    for (final p in [1, 2, 3, 4])
                       IconBtn(
-                        icon: p == 4 ? Icons.outlined_flag : Icons.flag,
-                        color: priorityColors[p] ?? c.faint,
-                        tooltip: p == 4
-                            ? tr('No priority')
-                            : tr('Priority {{n}}', {'n': p}),
-                        active: t.priority == p,
-                        onTap: () => Navigator.pop(ctx, 'p$p'),
+                        icon: Icons.event_busy_outlined,
+                        tooltip: tr('No date'),
+                        onTap: () => Navigator.pop(ctx, 'nodate'),
                       ),
-                  ],
+                      const SizedBox(width: 12),
+                      for (final p in [1, 2, 3, 4])
+                        IconBtn(
+                          icon: p == 4 ? Icons.outlined_flag : Icons.flag,
+                          color: priorityColors[p] ?? c.faint,
+                          tooltip: p == 4
+                              ? tr('No priority')
+                              : tr('Priority {{n}}', {'n': p}),
+                          active: t.priority == p,
+                          onTap: () => Navigator.pop(ctx, 'p$p'),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
               const Divider(),
               if (selectable) row('select', Icons.checklist, tr('Select')),
-              row(
-                'toggle',
-                t.isCompleted ? Icons.undo : Icons.check_circle_outline,
-                t.isCompleted ? tr('Reopen') : tr('Complete'),
-              ),
-              if (t.recurrence != null && !t.isCompleted)
-                row('skip', Icons.skip_next_outlined, tr('Skip occurrence')),
-              if (!t.isCompleted && store.canIndent(t))
-                row('indent', Icons.subdirectory_arrow_right, tr('Indent')),
-              if (!t.isCompleted && store.canOutdent(t))
-                row('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
-              row('move', Icons.drive_file_move_outline, tr('Move to…')),
-              if (_onBoard(store, t))
+              if (editable) ...[
                 row(
-                  'column',
-                  Icons.view_column_outlined,
-                  tr('Move to column…'),
+                  'toggle',
+                  t.isCompleted ? Icons.undo : Icons.check_circle_outline,
+                  t.isCompleted ? tr('Reopen') : tr('Complete'),
                 ),
-              row('labels', Icons.label_outline, tr('Labels…')),
+                if (t.recurrence != null && !t.isCompleted)
+                  row('skip', Icons.skip_next_outlined, tr('Skip occurrence')),
+                if (!t.isCompleted && store.canIndent(t))
+                  row('indent', Icons.subdirectory_arrow_right, tr('Indent')),
+                if (!t.isCompleted && store.canOutdent(t))
+                  row('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
+                row('move', Icons.drive_file_move_outline, tr('Move to…')),
+                if (_onBoard(store, t))
+                  row(
+                    'column',
+                    Icons.view_column_outlined,
+                    tr('Move to column…'),
+                  ),
+                row('labels', Icons.label_outline, tr('Labels…')),
+              ],
               if (store.prefs.focusEnabled && !t.isCompleted)
                 row('focus', Icons.timer_outlined, tr('Start focus')),
               row('open', Icons.open_in_new, tr('Open')),
-              row('rename', Icons.edit_outlined, tr('Rename')),
+              if (editable) row('rename', Icons.edit_outlined, tr('Rename')),
               row('copy', Icons.content_copy, tr('Copy')),
-              row('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
-              row('archive', Icons.archive_outlined, tr('Archive')),
-              row(
-                'delete',
-                Icons.delete_outline,
-                tr('Delete'),
-                color: c.danger,
-              ),
+              if (editable) ...[
+                row('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
+                row('archive', Icons.archive_outlined, tr('Archive')),
+                row(
+                  'delete',
+                  Icons.delete_outline,
+                  tr('Delete'),
+                  color: c.danger,
+                ),
+              ],
               const SizedBox(height: 8),
             ],
           ),
@@ -706,6 +751,7 @@ SwipeAction? swipeActionFor(
   TaskSwipeAction action,
 ) {
   final store = context.readStore;
+  if (!store.canEdit(t.projectId)) return null;
   final effect = resolveTaskSwipe(
     action,
     TaskSwipeRow(
@@ -759,41 +805,44 @@ class TaskCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final editable = context.store.canEdit(task.projectId);
     final color = priorityColors[task.priority] ?? c.faint;
     final done = task.isCompleted;
+    // N-22: a button that says whether the task is done.
+    final target = TapTarget(
+      label: done ? tr('Reopen') : tr('Complete'),
+      checked: done,
+      onTap: editable ? () => toggleWithUndo(context, task) : null,
+      builder: (h, f) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: done
+              ? (task.priority == 4 ? c.faint : color)
+              : (h || f || task.priority != 4
+                    ? color.withValues(alpha: 0.1)
+                    : color.withValues(alpha: 0)),
+          border: Border.all(
+            color: done ? color.withValues(alpha: 0) : color,
+            width: 1.6,
+          ),
+        ),
+        child: done || h || f
+            ? Icon(
+                Icons.check,
+                size: size * 0.62,
+                color: done ? Colors.white : color,
+              )
+            : null,
+      ),
+    );
+    if (!editable) return target;
     return Tooltip(
       message: done ? tr('Reopen') : tr('Complete'),
       waitDuration: const Duration(seconds: 1),
-      // N-22: a button that says whether the task is done.
-      child: TapTarget(
-        label: done ? tr('Reopen') : tr('Complete'),
-        checked: done,
-        onTap: () => toggleWithUndo(context, task),
-        builder: (h, f) => AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: done
-                ? (task.priority == 4 ? c.faint : color)
-                : (h || f || task.priority != 4
-                      ? color.withValues(alpha: 0.1)
-                      : color.withValues(alpha: 0)),
-            border: Border.all(
-              color: done ? color.withValues(alpha: 0) : color,
-              width: 1.6,
-            ),
-          ),
-          child: done || h || f
-              ? Icon(
-                  Icons.check,
-                  size: size * 0.62,
-                  color: done ? Colors.white : color,
-                )
-              : null,
-        ),
-      ),
+      child: target,
     );
   }
 }
@@ -830,6 +879,7 @@ class _TaskTileState extends State<TaskTile> {
         .toList();
     final allSubs = store.subtasks(t.id);
     final doneSubs = allSubs.where((s) => s.isCompleted).length;
+    final editable = store.canEdit(t.projectId);
 
     final row = _TaskRow(
       task: t,
@@ -840,10 +890,10 @@ class _TaskTileState extends State<TaskTile> {
       onToggleExpanded: allSubs.isEmpty
           ? null
           : () => setState(() => _expanded = !_expanded),
-      onAddSubtask: () => setState(() => _adding = true),
+      onAddSubtask: editable ? () => setState(() => _adding = true) : null,
     );
 
-    if (!_expanded || (subs.isEmpty && !_adding)) return row;
+    if (!_expanded || (subs.isEmpty && !(_adding && editable))) return row;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -863,7 +913,7 @@ class _TaskTileState extends State<TaskTile> {
                   showProject: widget.showProject,
                   depth: widget.depth + 1,
                 ),
-              if (_adding)
+              if (_adding && editable)
                 Padding(
                   padding: const EdgeInsets.only(left: 18, top: 6, bottom: 6),
                   child: QuickAddField(
@@ -915,6 +965,7 @@ class _TaskRow extends StatelessWidget {
     final store = context.store;
     final c = context.c;
     final t = task;
+    final editable = store.canEdit(t.projectId);
     final now = store.now;
     final labels = [for (final id in t.labelIds) ?store.label(id)];
     final overdue = store.isOverdue(t);
@@ -968,7 +1019,7 @@ class _TaskRow extends StatelessWidget {
                   showBulkMenu(context, selection!, t, d.globalPosition);
                 }
               }
-            : TaskDragScope.maybeOf(context) != null
+            : (TaskDragScope.maybeOf(context) != null && editable)
             ? null
             : (d) {
                 if (_held < 12) showTaskMenu(context, t, d.globalPosition);
@@ -1016,7 +1067,7 @@ class _TaskRow extends StatelessWidget {
                     title: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (renaming == t.id)
+                        if (renaming == t.id && editable)
                           _RenameField(task: t)
                         else
                           Text(
@@ -1234,10 +1285,10 @@ class _TaskRow extends StatelessWidget {
       child: tagged,
     );
     final drag = TaskDragScope.maybeOf(context);
-    final Widget out = drag == null || selecting
+    final Widget out = drag == null || selecting || !editable
         ? swipe
         : _DragRow(task: t, child: swipe);
-    if (renaming != 'after:${t.id}') return out;
+    if (renaming != 'after:${t.id}' || !editable) return out;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -1652,7 +1703,12 @@ class _DragRowState extends State<_DragRow> {
     final c = context.c;
     final t = widget.task;
     return DragTarget<Task>(
-      onWillAcceptWithDetails: (d) => d.data.id != t.id,
+      onWillAcceptWithDetails: (d) {
+        final store = context.readStore;
+        return d.data.id != t.id &&
+            store.canEdit(t.projectId) &&
+            store.canEdit(d.data.projectId);
+      },
       onMove: (d) {
         final z = _zoneFor(d.offset);
         if (z != _zone) setState(() => _zone = z);

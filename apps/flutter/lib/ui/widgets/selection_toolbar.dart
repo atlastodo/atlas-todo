@@ -23,28 +23,34 @@ class SelectionToolbar extends StatelessWidget {
     final c = context.c;
     final tasks = [for (final id in sel.ids) ?store.task(id)];
     final none = tasks.isEmpty;
-    final allDone = !none && tasks.every((t) => t.isCompleted);
-
     final b = BulkActions(context, tasks, sel);
+    final noEdit = b.editable.isEmpty;
+    final allDone = !noEdit && b.allDone;
+
     final phone = isPhone(context);
     // L-S-8: with a section selected, only what applies to sections and tasks alike.
     final sections = [for (final id in sel.sectionIds) ?store.section(id)];
+    final editableSections = [
+      for (final s in sections)
+        if (store.canEdit(s.projectId)) s,
+    ];
+    final noSectionEdit = editableSections.isEmpty && noEdit;
     final sectionActions = <Widget>[
       IconBtn(
         icon: Icons.drive_file_move_outline,
         tooltip: tr('Move to…'),
-        onTap: () => b.moveSections(sections),
+        onTap: noSectionEdit ? null : () => b.moveSections(editableSections),
       ),
       IconBtn(
         icon: Icons.archive_outlined,
         tooltip: tr('Archive'),
-        onTap: () => b.archiveSections(sections),
+        onTap: noSectionEdit ? null : () => b.archiveSections(editableSections),
       ),
       IconBtn(
         icon: Icons.delete_outline,
         color: c.danger,
         tooltip: tr('Delete'),
-        onTap: () => b.deleteSections(sections),
+        onTap: noSectionEdit ? null : () => b.deleteSections(editableSections),
       ),
     ];
     final actions = sections.isNotEmpty
@@ -53,22 +59,22 @@ class SelectionToolbar extends StatelessWidget {
             IconBtn(
               icon: allDone ? Icons.undo : Icons.check_circle_outline,
               tooltip: allDone ? tr('Reopen') : tr('Complete'),
-              onTap: none ? null : b.toggle,
+              onTap: noEdit ? null : b.toggle,
             ),
             IconBtn(
               icon: Icons.edit_calendar_outlined,
               tooltip: tr('Schedule'),
-              onTap: none ? null : b.schedule,
+              onTap: noEdit ? null : b.schedule,
             ),
             IconBtn(
               icon: Icons.drive_file_move_outline,
               tooltip: tr('Move to…'),
-              onTap: none ? null : b.move,
+              onTap: noEdit ? null : b.move,
             ),
             IconBtn(
               icon: Icons.label_outline,
               tooltip: tr('Labels…'),
-              onTap: none ? null : b.labels,
+              onTap: noEdit ? null : b.labels,
             ),
             // L-S-7: on phones Priority is a bottom sheet.
             if (phone)
@@ -76,17 +82,17 @@ class SelectionToolbar extends StatelessWidget {
                 key: const ValueKey('bulk-priority'),
                 icon: Icons.flag_outlined,
                 tooltip: tr('Priority'),
-                onTap: none
+                onTap: noEdit
                     ? null
                     : () async {
                         final p = await pickPrioritySheet(context, null);
-                        if (p != null) b.priority(p);
+                        if (p != null && context.mounted) b.priority(p);
                       },
               )
             else
               MenuBtn<int>(
                 tooltip: tr('Priority'),
-                enabled: !none,
+                enabled: !noEdit,
                 icon: Icons.flag_outlined,
                 onSelected: b.priority,
                 itemBuilder: (_) => [
@@ -119,13 +125,13 @@ class SelectionToolbar extends StatelessWidget {
             IconBtn(
               icon: Icons.copy_all_outlined,
               tooltip: tr('Duplicate'),
-              onTap: none ? null : b.duplicate,
+              onTap: noEdit ? null : b.duplicate,
             ),
             IconBtn(
               icon: Icons.delete_outline,
               color: c.danger,
               tooltip: tr('Delete'),
-              onTap: none ? null : b.delete,
+              onTap: noEdit ? null : b.delete,
             ),
           ];
 
@@ -221,8 +227,15 @@ class BulkActions {
 
   /// Read once: Undo runs after the toolbar (and its context) is gone.
   final AppStore store;
-  int get n => tasks.length;
-  bool get allDone => tasks.isNotEmpty && tasks.every((t) => t.isCompleted);
+
+  /// SH-8: tasks in the selection this user may edit (commenter tasks are excluded).
+  late final List<Task> editable = [
+    for (final t in tasks)
+      if (store.canEdit(t.projectId)) t,
+  ];
+  int get n => editable.length;
+  bool get allDone =>
+      editable.isNotEmpty && editable.every((t) => t.isCompleted);
 
   void _done(
     String msg,
@@ -230,6 +243,7 @@ class BulkActions {
     List<Task> spawned = const [],
   ]) {
     sel.clear();
+    if (!context.mounted) return;
     toast(
       context,
       msg,
@@ -239,11 +253,12 @@ class BulkActions {
   }
 
   void toggle() {
+    if (editable.isEmpty) return;
     final reopen = allDone;
-    final before = store.bulkEdit(tasks, (_) {});
+    final before = store.bulkEdit(editable, (_) {});
     // L-S-2: a recurring task's next occurrence goes again with Undo.
     final spawned = <Task>[];
-    for (final t in tasks) {
+    for (final t in editable) {
       if (t.isCompleted == reopen) {
         final s = store.toggleTask(t);
         if (s != null) spawned.add(s);
@@ -258,14 +273,17 @@ class BulkActions {
     );
   }
 
-  Future<void> schedule() =>
-      showQuickReschedule(context, tasks).then((_) => sel.clear());
+  Future<void> schedule() {
+    if (editable.isEmpty) return Future.value();
+    return showQuickReschedule(context, editable).then((_) => sel.clear());
+  }
 
   Future<void> move() async {
+    if (editable.isEmpty) return;
     final loc = await pickLocation(context);
     if (loc == null) return;
-    final before = store.bulkEdit(tasks, (_) {});
-    for (final t in tasks) {
+    final before = store.bulkEdit(editable, (_) {});
+    for (final t in editable) {
       store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
     }
     if (context.mounted) {
@@ -273,16 +291,22 @@ class BulkActions {
     }
   }
 
-  Future<void> labels() => editLabels(context, tasks).then((_) => sel.clear());
+  Future<void> labels() {
+    if (editable.isEmpty) return Future.value();
+    return editLabels(context, editable).then((_) => sel.clear());
+  }
 
-  void priority(int p) => _done(
-    trn(
-      'Priority set for {{count}} task',
-      'Priority set for {{count}} tasks',
-      n,
-    ),
-    store.bulkEdit(tasks, (t) => t.priority = p),
-  );
+  void priority(int p) {
+    if (editable.isEmpty) return;
+    _done(
+      trn(
+        'Priority set for {{count}} task',
+        'Priority set for {{count}} tasks',
+        n,
+      ),
+      store.bulkEdit(editable, (t) => t.priority = p),
+    );
+  }
 
   Future<void> copy() async {
     await copyTasks(context, tasks);
@@ -290,8 +314,10 @@ class BulkActions {
   }
 
   void duplicate() {
-    final copies = [for (final t in tasks) store.duplicateTask(t)];
+    if (editable.isEmpty) return;
+    final copies = [for (final t in editable) store.duplicateTask(t)];
     sel.clear();
+    if (!context.mounted) return;
     toast(
       context,
       trn('Duplicated {{count}} task', 'Duplicated {{count}} tasks', n),
@@ -306,7 +332,7 @@ class BulkActions {
   List<Task> _others() {
     final inSections = sel.sectionTaskIds;
     return [
-      for (final t in tasks)
+      for (final t in editable)
         if (!inSections.contains(t.id)) t,
     ];
   }
@@ -322,52 +348,70 @@ class BulkActions {
 
   void _sectionsDone(String msg) {
     sel.clear();
+    if (!context.mounted) return;
     toast(context, msg, action: tr('Undo'), onAction: store.undo);
   }
 
   Future<void> moveSections(List<Section> sections) async {
+    final can = [
+      for (final s in sections)
+        if (store.canEdit(s.projectId)) s,
+    ];
+    final others = _others();
+    if (can.isEmpty && others.isEmpty) return;
     final loc = await pickLocation(context);
     if (loc == null || loc.$1 == null) return;
-    final others = _others();
-    for (final s in sections) {
+    for (final s in can) {
       if (s.projectId != loc.$1) store.moveSection(s, loc.$1!);
     }
     for (final t in others) {
       store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
     }
     if (context.mounted) {
-      _sectionsDone(tr('Moved {{what}}', {'what': _what(sections, others)}));
+      _sectionsDone(tr('Moved {{what}}', {'what': _what(can, others)}));
     }
   }
 
   void archiveSections(List<Section> sections) {
+    final can = [
+      for (final s in sections)
+        if (store.canEdit(s.projectId)) s,
+    ];
     final others = _others();
-    for (final s in sections) {
+    if (can.isEmpty && others.isEmpty) return;
+    for (final s in can) {
       store.setSectionArchived(s, true);
     }
     for (final t in others) {
       store.setTaskArchived(t, true);
     }
-    _sectionsDone(tr('Archived {{what}}', {'what': _what(sections, others)}));
+    _sectionsDone(tr('Archived {{what}}', {'what': _what(can, others)}));
   }
 
   void deleteSections(List<Section> sections) {
+    final can = [
+      for (final s in sections)
+        if (store.canEdit(s.projectId)) s,
+    ];
     final others = _others();
-    for (final s in sections) {
+    if (can.isEmpty && others.isEmpty) return;
+    for (final s in can) {
       store.deleteSection(s);
     }
     for (final t in others) {
       if (t.deletedAt == null) store.deleteTask(t);
     }
-    _sectionsDone(tr('Deleted {{what}}', {'what': _what(sections, others)}));
+    _sectionsDone(tr('Deleted {{what}}', {'what': _what(can, others)}));
   }
 
   void delete() {
+    if (editable.isEmpty) return;
     final removed = <Task>[];
-    for (final t in tasks) {
+    for (final t in editable) {
       if (t.deletedAt == null) removed.addAll(store.deleteTask(t));
     }
     sel.clear();
+    if (!context.mounted) return;
     toast(
       context,
       trn('Deleted {{count}} task', 'Deleted {{count}} tasks', n),
@@ -391,6 +435,7 @@ Future<void> showBulkMenu(
   final tasks = [for (final id in sel.ids) ?store.task(id)];
   if (tasks.isEmpty) return;
   final b = BulkActions(context, tasks, sel);
+  final canEdit = b.editable.isNotEmpty;
   final String? v;
   if (isPhone(context)) {
     // L-S-7: a bottom action sheet on phones, from a long press.
@@ -399,23 +444,31 @@ Future<void> showBulkMenu(
       key: const ValueKey('bulk-sheet'),
       title: tr('{{count}} selected', {'count': tasks.length}),
       actions: [
-        SheetAction(
-          'toggle',
-          b.allDone ? Icons.undo : Icons.check_circle_outline,
-          b.allDone ? tr('Reopen') : tr('Complete'),
-        ),
-        SheetAction('schedule', Icons.edit_calendar_outlined, tr('Schedule…')),
-        SheetAction('priority', Icons.flag_outlined, tr('Priority…')),
-        SheetAction('move', Icons.drive_file_move_outline, tr('Move to…')),
-        SheetAction('labels', Icons.label_outline, tr('Labels…')),
+        if (canEdit) ...[
+          SheetAction(
+            'toggle',
+            b.allDone ? Icons.undo : Icons.check_circle_outline,
+            b.allDone ? tr('Reopen') : tr('Complete'),
+          ),
+          SheetAction(
+            'schedule',
+            Icons.edit_calendar_outlined,
+            tr('Schedule…'),
+          ),
+          SheetAction('priority', Icons.flag_outlined, tr('Priority…')),
+          SheetAction('move', Icons.drive_file_move_outline, tr('Move to…')),
+          SheetAction('labels', Icons.label_outline, tr('Labels…')),
+        ],
         SheetAction('copy', Icons.content_copy_outlined, tr('Copy')),
-        SheetAction('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
-        SheetAction(
-          'delete',
-          Icons.delete_outline,
-          tr('Delete'),
-          color: c.danger,
-        ),
+        if (canEdit) ...[
+          SheetAction('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
+          SheetAction(
+            'delete',
+            Icons.delete_outline,
+            tr('Delete'),
+            color: c.danger,
+          ),
+        ],
       ],
     );
   } else {
@@ -429,7 +482,7 @@ Future<void> showBulkMenu(
       await b.schedule();
     case 'priority':
       final p = await pickPrioritySheet(context, null);
-      if (p != null) b.priority(p);
+      if (p != null && context.mounted) b.priority(p);
     case 'move':
       await b.move();
     case 'labels':
@@ -452,6 +505,7 @@ Future<String?> _bulkPopup(
   Offset position,
 ) {
   final c = context.c;
+  final canEdit = b.editable.isNotEmpty;
   PopupMenuItem<String> item(
     String v,
     IconData icon,
@@ -486,25 +540,29 @@ Future<String?> _bulkPopup(
           style: TextStyle(color: c.faint, fontWeight: FontWeight.w600),
         ),
       ),
-      item(
-        'toggle',
-        b.allDone ? Icons.undo : Icons.check_circle_outline,
-        b.allDone ? tr('Reopen') : tr('Complete'),
-      ),
-      for (final p in [1, 2, 3, 4])
+      if (canEdit) ...[
         item(
-          'p$p',
-          p == 4 ? Icons.outlined_flag : Icons.flag,
-          p == 4 ? tr('No priority') : tr('Priority {{n}}', {'n': p}),
-          color: priorityColors[p],
+          'toggle',
+          b.allDone ? Icons.undo : Icons.check_circle_outline,
+          b.allDone ? tr('Reopen') : tr('Complete'),
         ),
-      item('schedule', Icons.edit_calendar_outlined, tr('Schedule…')),
-      item('move', Icons.drive_file_move_outline, tr('Move to…')),
-      item('labels', Icons.label_outline, tr('Labels…')),
+        for (final p in [1, 2, 3, 4])
+          item(
+            'p$p',
+            p == 4 ? Icons.outlined_flag : Icons.flag,
+            p == 4 ? tr('No priority') : tr('Priority {{n}}', {'n': p}),
+            color: priorityColors[p],
+          ),
+        item('schedule', Icons.edit_calendar_outlined, tr('Schedule…')),
+        item('move', Icons.drive_file_move_outline, tr('Move to…')),
+        item('labels', Icons.label_outline, tr('Labels…')),
+      ],
       item('copy', Icons.content_copy_outlined, tr('Copy')),
-      item('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
-      const PopupMenuDivider(),
-      item('delete', Icons.delete_outline, tr('Delete'), color: c.danger),
+      if (canEdit) ...[
+        item('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
+        const PopupMenuDivider(),
+        item('delete', Icons.delete_outline, tr('Delete'), color: c.danger),
+      ],
     ],
   );
 }

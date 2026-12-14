@@ -1,8 +1,7 @@
-# Inbox: gaps found in the Flutter port
+# Inbox: parity gaps (archived)
 
-Write here: things atlas-todo (`~/atlas-todo`) does that this Flutter port (`~/atlas-flutter`) does
-not, or does differently. Append only; do not edit other files. The builder triages each item into
-[MISSING.md](MISSING.md) (the build list) and the area specs, then marks it here as `→ triaged`.
+> **Archived:** all 40 items below have been completed, moved to their area specs, and ticked off in
+> [MISSING.md](MISSING.md). Kept for historical reference.
 
 One item per entry, in this shape:
 

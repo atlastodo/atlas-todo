@@ -198,6 +198,7 @@ class _ReportsState extends State<_Reports> {
   String get _filter => _resolved == null ? '' : '?resolved=$_resolved';
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _failed = false);
     try {
       final r = _rows(
@@ -232,6 +233,7 @@ class _ReportsState extends State<_Reports> {
     )) {
       return;
     }
+    if (!mounted) return;
     try {
       final r = await widget.request('DELETE', '/admin/reports$_filter');
       final deleted = r is Map ? (r['deleted'] as num?)?.toInt() ?? n : n;
@@ -248,6 +250,7 @@ class _ReportsState extends State<_Reports> {
     } on Object {
       if (mounted) toast(context, tr('The change was refused'));
     }
+    if (!mounted) return;
     await _load();
   }
 
@@ -256,7 +259,7 @@ class _ReportsState extends State<_Reports> {
       context: context,
       builder: (_) => _ReportDialog(widget.request, '${summary['id']}'),
     );
-    if (changed == true) await _load();
+    if (changed == true && mounted) await _load();
   }
 
   @override
@@ -361,12 +364,14 @@ class _ReportDialogState extends State<_ReportDialog> {
         );
   }
 
-  Future<void> _act(Future<Object?> Function() call) async {
+  Future<bool> _act(Future<Object?> Function() call) async {
     try {
       await call();
       if (mounted) Navigator.pop(context, true);
+      return true;
     } on Object {
       if (mounted) toast(context, tr('The change was refused'));
+      return false;
     }
   }
 
@@ -441,6 +446,7 @@ class _ReportDialogState extends State<_ReportDialog> {
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: c.danger),
                 onPressed: () async {
+                  final messenger = ScaffoldMessenger.maybeOf(context);
                   if (await confirm(
                     context,
                     title: tr('Delete incident report?'),
@@ -449,14 +455,16 @@ class _ReportDialogState extends State<_ReportDialog> {
                     ),
                     action: tr('Delete incident'),
                   )) {
-                    await _act(
+                    final ok = await _act(
                       () => widget.request(
                         'DELETE',
                         '/admin/reports/${widget.id}',
                       ),
                     );
-                    if (context.mounted) {
-                      toast(context, tr('Incident report deleted'));
+                    if (ok) {
+                      messenger?.showSnackBar(
+                        SnackBar(content: Text(tr('Incident report deleted'))),
+                      );
                     }
                   }
                 },
@@ -513,6 +521,7 @@ class _UsersState extends State<_Users> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final q = _search.text.trim();
     setState(() => _failed = false);
     try {
@@ -544,6 +553,7 @@ class _UsersState extends State<_Users> {
     )) {
       return;
     }
+    if (!mounted) return;
     try {
       await call();
       if (mounted) toast(context, done);
@@ -552,6 +562,7 @@ class _UsersState extends State<_Users> {
     } on Object {
       if (mounted) toast(context, tr('The change was refused'));
     }
+    if (!mounted) return;
     await _load();
   }
 
@@ -770,6 +781,7 @@ class _InstanceState extends State<_Instance> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _failed = false);
     try {
       final s = await widget.request('GET', '/admin/settings');
@@ -791,11 +803,11 @@ class _InstanceState extends State<_Instance> {
     try {
       final s = await widget.request('PATCH', '/admin/settings', body);
       if (mounted && s is Map) setState(() => _settings = s);
+      final a = _rows(await widget.request('GET', '/admin/audit?limit=50'));
+      if (mounted) setState(() => _audit = a);
     } on Object {
       if (mounted) toast(context, tr('The change was refused'));
     }
-    final a = _rows(await widget.request('GET', '/admin/audit?limit=50'));
-    if (mounted) setState(() => _audit = a);
   }
 
   String get _base => widget.server
@@ -814,6 +826,7 @@ class _InstanceState extends State<_Instance> {
       if (mounted) toast(context, tr('The change was refused'));
       return;
     }
+    if (!mounted) return;
     await _load();
     if (!mounted) return;
     final link = '$_base/signup?invite=${invite['code']}';
@@ -873,6 +886,7 @@ class _InstanceState extends State<_Instance> {
     } on Object {
       if (mounted) toast(context, tr('The change was refused'));
     }
+    if (!mounted) return;
     await _load();
   }
 

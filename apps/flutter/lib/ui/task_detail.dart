@@ -88,16 +88,35 @@ class _TaskDetailState extends State<TaskDetail> {
   // closing the detail), as one change: one Activity entry and one undo step, none per keystroke.
   final _titleFocus = FocusNode();
   final _notesFocus = FocusNode();
+  // T-D-2: track which fields were edited locally so concurrent remote updates are reflected
+  // while untouched and never overwritten on close.
+  bool _dirtyTitle = false;
+  bool _dirtyNotes = false;
+  bool _syncing = false;
+  late String _loadedTitle;
+  late String _loadedNotes;
 
   @override
   void initState() {
     super.initState();
     _store = context.readStore;
     final t = _store.task(widget.taskId)!;
-    _title = TextEditingController(text: t.title);
-    _notes = TextEditingController(text: t.notes);
+    _loadedTitle = t.title;
+    _loadedNotes = t.notes;
+    _title = TextEditingController(text: t.title)..addListener(_onTitleChanged);
+    _notes = TextEditingController(text: t.notes)..addListener(_onNotesChanged);
     _titleFocus.addListener(_onBlur);
     _notesFocus.addListener(_onBlur);
+  }
+
+  void _onTitleChanged() {
+    if (_syncing) return;
+    _dirtyTitle = _title.text != _loadedTitle;
+  }
+
+  void _onNotesChanged() {
+    if (_syncing) return;
+    _dirtyNotes = _notes.text != _loadedNotes;
   }
 
   void _onBlur() {
@@ -105,25 +124,49 @@ class _TaskDetailState extends State<TaskDetail> {
   }
 
   /// Writes what was edited, if anything; an emptied title keeps the old one.
-  void _commit() => _save(_store, widget.taskId, _title.text, _notes.text);
+  void _commit() {
+    if (!_dirtyTitle && !_dirtyNotes) return;
+    final t = _store.task(widget.taskId);
+    if (t == null || !_store.canEdit(t.projectId)) return;
+    _save(
+      _store,
+      widget.taskId,
+      title: _dirtyTitle ? _title.text : null,
+      notes: _dirtyNotes ? _notes.text : null,
+    );
+    _dirtyTitle = false;
+    _dirtyNotes = false;
+    final updated = _store.task(widget.taskId);
+    if (updated != null) {
+      _loadedTitle = updated.title;
+      _loadedNotes = updated.notes;
+    }
+  }
 
-  static void _save(AppStore store, String id, String title, String notes) {
+  static void _save(AppStore store, String id, {String? title, String? notes}) {
+    if (title == null && notes == null) return;
     final t = store.task(id);
-    if (t == null || t.deletedAt != null) return;
-    final newTitle = title.trim().isEmpty ? t.title : title;
-    if (newTitle == t.title && notes == t.notes) return;
+    if (t == null || t.deletedAt != null || !store.canEdit(t.projectId)) return;
+    final newTitle = title != null && title.trim().isNotEmpty ? title : t.title;
+    final newNotes = notes ?? t.notes;
+    if (newTitle == t.title && newNotes == t.notes) return;
     store.updateTask(t, (x) {
-      x.title = newTitle;
-      x.notes = notes;
+      if (title != null) x.title = newTitle;
+      if (notes != null) x.notes = newNotes;
     });
   }
 
   @override
   void dispose() {
     // Closing the detail finishes the edit; written after the tree settles.
-    final store = _store, id = widget.taskId;
-    final title = _title.text, notes = _notes.text;
-    scheduleMicrotask(() => _save(store, id, title, notes));
+    final t = _store.task(widget.taskId);
+    final canSave = t != null && _store.canEdit(t.projectId);
+    if (canSave && (_dirtyTitle || _dirtyNotes)) {
+      final store = _store, id = widget.taskId;
+      final title = _dirtyTitle ? _title.text : null;
+      final notes = _dirtyNotes ? _notes.text : null;
+      scheduleMicrotask(() => _save(store, id, title: title, notes: notes));
+    }
     _titleFocus.dispose();
     _notesFocus.dispose();
     _title.dispose();
@@ -144,6 +187,25 @@ class _TaskDetailState extends State<TaskDetail> {
         ),
       );
     }
+    // T-D-2: pull remote updates into untouched fields without clobbering local edits.
+    if (t.title != _loadedTitle) {
+      _loadedTitle = t.title;
+      if (!_dirtyTitle && !_titleFocus.hasFocus && _title.text != t.title) {
+        _syncing = true;
+        _title.text = t.title;
+        _syncing = false;
+      }
+    }
+    if (t.notes != _loadedNotes) {
+      _loadedNotes = t.notes;
+      if (!_dirtyNotes && !_notesFocus.hasFocus && _notes.text != t.notes) {
+        _syncing = true;
+        _notes.text = t.notes;
+        _syncing = false;
+      }
+    }
+    // SH-8: a commenter reads and comments only.
+    final readOnly = !store.canEdit(t.projectId);
     final project = store.project(t.projectId);
 
     final header = Container(
@@ -162,12 +224,14 @@ class _TaskDetailState extends State<TaskDetail> {
           Pill(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             color: c.selected,
-            onTap: () async {
-              final loc = await pickLocation(context);
-              if (loc != null) {
-                store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
-              }
-            },
+            onTap: readOnly
+                ? null
+                : () async {
+                    final loc = await pickLocation(context);
+                    if (loc != null) {
+                      store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
+                    }
+                  },
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -181,8 +245,10 @@ class _TaskDetailState extends State<TaskDetail> {
                     fontSize: 14,
                   ),
                 ),
-                const SizedBox(width: 4),
-                Icon(Icons.expand_more, size: 18, color: c.muted),
+                if (!readOnly) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.expand_more, size: 18, color: c.muted),
+                ],
               ],
             ),
           ),
@@ -230,8 +296,6 @@ class _TaskDetailState extends State<TaskDetail> {
       ),
     );
 
-    // SH-8: a commenter reads and comments only.
-    final readOnly = !store.canEdit(t.projectId);
     final mainChildren = <Widget>[
       if (readOnly)
         Container(
@@ -252,10 +316,7 @@ class _TaskDetailState extends State<TaskDetail> {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: IgnorePointer(
-              ignoring: readOnly,
-              child: TaskCheckbox(task: t, size: 26),
-            ),
+            child: TaskCheckbox(task: t, size: 26),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -279,7 +340,7 @@ class _TaskDetailState extends State<TaskDetail> {
               ),
               focusNode: _titleFocus,
               textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _commit(),
+              onSubmitted: readOnly ? null : (_) => _commit(),
             ),
           ),
         ],
@@ -301,16 +362,10 @@ class _TaskDetailState extends State<TaskDetail> {
       ),
       const SizedBox(height: 22),
       // ST-3: subtasks nest to any depth; each level has its own card.
-      IgnorePointer(
-        ignoring: readOnly,
-        child: _SubtasksCard(task: t),
-      ),
+      _SubtasksCard(task: t, readOnly: readOnly),
       const SizedBox(height: 20),
-      // AT-1
-      IgnorePointer(
-        ignoring: readOnly,
-        child: TaskAttachmentsSection(task: t),
-      ),
+      // AT-1: attachments stay view-interactive for commenters (SH-8).
+      TaskAttachmentsSection(task: t),
       const SizedBox(height: 20),
       // AC-2
       TaskActivitySection(task: t),
@@ -337,9 +392,10 @@ class _TaskDetailState extends State<TaskDetail> {
       children: mainChildren,
     );
 
-    final props = IgnorePointer(
-      ignoring: readOnly,
-      child: _Properties(task: t, embedded: !widget.wide),
+    final props = _Properties(
+      task: t,
+      embedded: !widget.wide,
+      readOnly: readOnly,
     );
 
     return Material(
@@ -378,8 +434,9 @@ class _TaskDetailState extends State<TaskDetail> {
 }
 
 class _SubtasksCard extends StatelessWidget {
-  const _SubtasksCard({required this.task});
+  const _SubtasksCard({required this.task, this.readOnly = false});
   final Task task;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +547,7 @@ class _SubtasksCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                      if (h)
+                      if (h && !readOnly)
                         IconBtn(
                           icon: Icons.delete_outline,
                           size: 16,
@@ -502,13 +559,15 @@ class _SubtasksCard extends StatelessWidget {
                 ),
               ),
             ),
-          Divider(color: c.border, height: 16),
-          InlineAddTask(
-            projectId: task.projectId,
-            sectionId: task.sectionId,
-            parentId: task.id,
-            label: tr('Add a subtask'),
-          ),
+          if (!readOnly) ...[
+            Divider(color: c.border, height: 16),
+            InlineAddTask(
+              projectId: task.projectId,
+              sectionId: task.sectionId,
+              parentId: task.id,
+              label: tr('Add a subtask'),
+            ),
+          ],
         ],
       ),
     );
@@ -516,11 +575,16 @@ class _SubtasksCard extends StatelessWidget {
 }
 
 class _Properties extends StatelessWidget {
-  const _Properties({required this.task, this.embedded = false});
+  const _Properties({
+    required this.task,
+    this.embedded = false,
+    this.readOnly = false,
+  });
   final Task task;
 
   /// Inside the phone page's own scroll view, so it lays out at its full height.
   final bool embedded;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -567,10 +631,13 @@ class _Properties extends StatelessWidget {
     }) => ChoicePill(
       label: label,
       selected: selected,
-      onTap: onTap,
+      onTap: readOnly ? null : onTap,
       icon: icon,
       iconColor: iconColor,
     );
+
+    Widget lockEdit(Widget child) =>
+        readOnly ? ExcludeFocus(child: AbsorbPointer(child: child)) : child;
 
     final project = store.project(t.projectId);
     final section = store.section(t.sectionId);
@@ -594,12 +661,14 @@ class _Properties extends StatelessWidget {
         ),
         heading(Icons.drive_file_move_outline, tr('Project')),
         box(
-          onTap: () async {
-            final loc = await pickLocation(context);
-            if (loc != null) {
-              store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
-            }
-          },
+          onTap: readOnly
+              ? null
+              : () async {
+                  final loc = await pickLocation(context);
+                  if (loc != null) {
+                    store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
+                  }
+                },
           child: Row(
             children: [
               Expanded(
@@ -612,7 +681,8 @@ class _Properties extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Icon(Icons.chevron_right, size: 18, color: c.faint),
+              if (!readOnly)
+                Icon(Icons.chevron_right, size: 18, color: c.faint),
             ],
           ),
         ),
@@ -621,15 +691,17 @@ class _Properties extends StatelessWidget {
           heading(Icons.person_outline, tr('Assignee')),
           box(
             key: const Key('assignee'),
-            onTap: () async {
-              final picked = await pickAssignee(context, t);
-              if (picked != null) {
-                store.updateTask(
-                  t,
-                  (x) => x.assigneeId = picked.isEmpty ? null : picked,
-                );
-              }
-            },
+            onTap: readOnly
+                ? null
+                : () async {
+                    final picked = await pickAssignee(context, t);
+                    if (picked != null) {
+                      store.updateTask(
+                        t,
+                        (x) => x.assigneeId = picked.isEmpty ? null : picked,
+                      );
+                    }
+                  },
             child: Row(
               children: [
                 Expanded(
@@ -643,7 +715,8 @@ class _Properties extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Icon(Icons.chevron_right, size: 18, color: c.faint),
+                if (!readOnly)
+                  Icon(Icons.chevron_right, size: 18, color: c.faint),
               ],
             ),
           ),
@@ -653,12 +726,14 @@ class _Properties extends StatelessWidget {
           children: [
             Expanded(
               child: box(
-                onTap: () async {
-                  final d = await pickDue(context, t.dueAt);
-                  if (d != null && context.mounted) {
-                    editScoped(context, t, (x) => x.dueAt = d.dueAt);
-                  }
-                },
+                onTap: readOnly
+                    ? null
+                    : () async {
+                        final d = await pickDue(context, t.dueAt);
+                        if (d != null && context.mounted) {
+                          editScoped(context, t, (x) => x.dueAt = d.dueAt);
+                        }
+                      },
                 child: Text(
                   t.dueAt == null ? tr('No date') : formatDateLong(t.dueAt!),
                   style: TextStyle(
@@ -672,28 +747,28 @@ class _Properties extends StatelessWidget {
             if (t.dueAt != null) ...[
               const SizedBox(width: 10),
               box(
-                onTap: () async {
-                  final cur = wallClockOf(t.dueAt!);
-                  final tm = await showTimePicker(
-                    context: context,
-                    initialTime: isAllDay(t.dueAt!)
-                        ? const TimeOfDay(hour: 9, minute: 0)
-                        : TimeOfDay(hour: cur.hour, minute: cur.minute),
-                  );
-                  if (tm != null) {
-                    if (context.mounted) {
-                      editScoped(
-                        context,
-                        t,
-                        (x) => x.dueAt = instantOfWallClock(
-                          cur,
-                          tm.hour,
-                          tm.minute,
-                        ),
-                      );
-                    }
-                  }
-                },
+                onTap: readOnly
+                    ? null
+                    : () async {
+                        final cur = wallClockOf(t.dueAt!);
+                        final tm = await showTimePicker(
+                          context: context,
+                          initialTime: isAllDay(t.dueAt!)
+                              ? const TimeOfDay(hour: 9, minute: 0)
+                              : TimeOfDay(hour: cur.hour, minute: cur.minute),
+                        );
+                        if (tm != null && context.mounted) {
+                          editScoped(
+                            context,
+                            t,
+                            (x) => x.dueAt = instantOfWallClock(
+                              cur,
+                              tm.hour,
+                              tm.minute,
+                            ),
+                          );
+                        }
+                      },
                 child: Row(
                   children: [
                     Icon(Icons.schedule, size: 17, color: c.muted),
@@ -710,7 +785,7 @@ class _Properties extends StatelessWidget {
             ],
           ],
         ),
-        if (t.dueAt != null) ...[
+        if (t.dueAt != null && !readOnly) ...[
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -743,12 +818,14 @@ class _Properties extends StatelessWidget {
             Expanded(
               child: box(
                 key: const ValueKey('start-date'),
-                onTap: () async {
-                  final d = await pickDue(context, t.startAt);
-                  if (d != null && context.mounted) {
-                    editScoped(context, t, (x) => x.startAt = d.dueAt);
-                  }
-                },
+                onTap: readOnly
+                    ? null
+                    : () async {
+                        final d = await pickDue(context, t.startAt);
+                        if (d != null && context.mounted) {
+                          editScoped(context, t, (x) => x.startAt = d.dueAt);
+                        }
+                      },
                 child: Text(
                   t.startAt == null
                       ? tr('No date')
@@ -760,25 +837,28 @@ class _Properties extends StatelessWidget {
               const SizedBox(width: 10),
               box(
                 key: const ValueKey('start-time'),
-                onTap: () async {
-                  final cur = wallClockOf(t.startAt!);
-                  final tm = await showTimePicker(
-                    context: context,
-                    initialTime: isAllDay(t.startAt!)
-                        ? const TimeOfDay(hour: 9, minute: 0)
-                        : TimeOfDay(hour: cur.hour, minute: cur.minute),
-                  );
-                  if (tm != null) {
-                    store.updateTask(
-                      t,
-                      (x) => x.startAt = instantOfWallClock(
-                        cur,
-                        tm.hour,
-                        tm.minute,
-                      ),
-                    );
-                  }
-                },
+                onTap: readOnly
+                    ? null
+                    : () async {
+                        final cur = wallClockOf(t.startAt!);
+                        final tm = await showTimePicker(
+                          context: context,
+                          initialTime: isAllDay(t.startAt!)
+                              ? const TimeOfDay(hour: 9, minute: 0)
+                              : TimeOfDay(hour: cur.hour, minute: cur.minute),
+                        );
+                        if (tm != null && context.mounted) {
+                          editScoped(
+                            context,
+                            t,
+                            (x) => x.startAt = instantOfWallClock(
+                              cur,
+                              tm.hour,
+                              tm.minute,
+                            ),
+                          );
+                        }
+                      },
                 child: Row(
                   children: [
                     Icon(Icons.schedule, size: 17, color: c.muted),
@@ -797,7 +877,7 @@ class _Properties extends StatelessWidget {
             ],
           ],
         ),
-        if (t.startAt != null) ...[
+        if (t.startAt != null && !readOnly) ...[
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -822,7 +902,7 @@ class _Properties extends StatelessWidget {
         ],
         // RM-1
         heading(Icons.notifications_none, tr('Reminder')),
-        TaskReminderBox(task: t),
+        lockEdit(TaskReminderBox(task: t)),
         heading(Icons.outlined_flag, tr('Priority')),
         Row(
           children: [
@@ -841,7 +921,7 @@ class _Properties extends StatelessWidget {
           ],
         ),
         heading(Icons.label_outline, tr('Labels')),
-        _LabelsEditor(task: t),
+        _LabelsEditor(task: t, readOnly: readOnly),
         heading(Icons.hourglass_empty, tr('Estimate')),
         Wrap(
           spacing: 8,
@@ -860,26 +940,29 @@ class _Properties extends StatelessWidget {
                 t.estimateMin == min,
                 () => editScoped(context, t, (x) => x.estimateMin = min),
               ),
-            chip(
-              t.estimateMin != null &&
-                      ![15, 30, 45, 60, 120].contains(t.estimateMin)
-                  ? tr('{{count}} min', {'count': t.estimateMin})
-                  : tr('Custom…'),
-              t.estimateMin != null &&
-                  ![15, 30, 45, 60, 120].contains(t.estimateMin),
-              () async {
-                final v = await promptText(
-                  context,
-                  title: tr('Estimate in minutes'),
-                  initial: '${t.estimateMin ?? ''}',
-                  hint: '90',
-                );
-                final n = int.tryParse(v?.trim() ?? '');
-                if (n != null && n > 0 && context.mounted) {
-                  editScoped(context, t, (x) => x.estimateMin = n);
-                }
-              },
-            ),
+            if (!readOnly ||
+                (t.estimateMin != null &&
+                    ![15, 30, 45, 60, 120].contains(t.estimateMin)))
+              chip(
+                t.estimateMin != null &&
+                        ![15, 30, 45, 60, 120].contains(t.estimateMin)
+                    ? tr('{{count}} min', {'count': t.estimateMin})
+                    : tr('Custom…'),
+                t.estimateMin != null &&
+                    ![15, 30, 45, 60, 120].contains(t.estimateMin),
+                () async {
+                  final v = await promptText(
+                    context,
+                    title: tr('Estimate in minutes'),
+                    initial: '${t.estimateMin ?? ''}',
+                    hint: '90',
+                  );
+                  final n = int.tryParse(v?.trim() ?? '');
+                  if (n != null && n > 0 && context.mounted) {
+                    editScoped(context, t, (x) => x.estimateMin = n);
+                  }
+                },
+              ),
           ],
         ),
         // FO-3: time focused on this task, and a way to start.
@@ -919,21 +1002,23 @@ class _Properties extends StatelessWidget {
           ),
         ],
         heading(Icons.repeat, tr('Repeat')),
-        RepeatEditor(
-          rule: t.recurrence,
-          onChanged: setRule,
-          footer: t.recurrence != null && t.dueAt != null
-              ? Text(
-                  tr('Next: {{date}}', {
-                    'date': formatDueRelative(
-                      nextOccurrence(t.recurrence!, t.dueAt!, store.now) ??
-                          t.dueAt!,
-                      store.now,
-                    ),
-                  }),
-                  style: TextStyle(color: c.faint, fontSize: 12.5),
-                )
-              : null,
+        lockEdit(
+          RepeatEditor(
+            rule: t.recurrence,
+            onChanged: setRule,
+            footer: t.recurrence != null && t.dueAt != null
+                ? Text(
+                    tr('Next: {{date}}', {
+                      'date': formatDueRelative(
+                        nextOccurrence(t.recurrence!, t.dueAt!, store.now) ??
+                            t.dueAt!,
+                        store.now,
+                      ),
+                    }),
+                    style: TextStyle(color: c.faint, fontSize: 12.5),
+                  )
+                : null,
+          ),
         ),
       ],
     );
@@ -941,8 +1026,9 @@ class _Properties extends StatelessWidget {
 }
 
 class _LabelsEditor extends StatefulWidget {
-  const _LabelsEditor({required this.task});
+  const _LabelsEditor({required this.task, this.readOnly = false});
   final Task task;
+  final bool readOnly;
   @override
   State<_LabelsEditor> createState() => _LabelsEditorState();
 }
@@ -996,47 +1082,51 @@ class _LabelsEditorState extends State<_LabelsEditor> {
                     LabelPill(
                       name: l.name,
                       color: hex(l.color),
-                      onRemove: () => store.updateTask(
-                        t,
-                        (x) => x.labelIds = x.labelIds
-                            .where((i) => i != id)
-                            .toList(),
+                      onRemove: widget.readOnly
+                          ? null
+                          : () => store.updateTask(
+                              t,
+                              (x) => x.labelIds = x.labelIds
+                                  .where((i) => i != id)
+                                  .toList(),
+                            ),
+                    ),
+              ],
+            ),
+          ),
+        if (!widget.readOnly) ...[
+          TextField(
+            controller: _ctrl,
+            decoration: InputDecoration(hintText: tr('Add or create a label…')),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: _add,
+          ),
+          if (suggestions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final l in suggestions)
+                    Pill(
+                      onTap: () => _add(l.name),
+                      color: c.raised,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add, size: 13, color: c.faint),
+                          const SizedBox(width: 3),
+                          Dot(hex(l.color), size: 7),
+                          const SizedBox(width: 5),
+                          Text(l.name),
+                        ],
                       ),
                     ),
-              ],
+                ],
+              ),
             ),
-          ),
-        TextField(
-          controller: _ctrl,
-          decoration: InputDecoration(hintText: tr('Add or create a label…')),
-          onChanged: (_) => setState(() {}),
-          onSubmitted: _add,
-        ),
-        if (suggestions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final l in suggestions)
-                  Pill(
-                    onTap: () => _add(l.name),
-                    color: c.raised,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add, size: 13, color: c.faint),
-                        const SizedBox(width: 3),
-                        Dot(hex(l.color), size: 7),
-                        const SizedBox(width: 5),
-                        Text(l.name),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        ],
       ],
     );
   }

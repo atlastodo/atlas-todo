@@ -55,12 +55,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
     _dir = dir;
     final p = zonedParts(_anchor);
     _anchor = _week
-        ? _anchor + dir * 7 * 86400000
+        ? addDays(_anchor, dir * 7)
         : makeInstant(p.year, p.month + dir, 1, 12, 0, 0);
   });
 
   void _moveTo(Task t, int due) {
     final store = context.readStore;
+    if (!store.canEdit(t.projectId)) return;
     final before = t.dueAt;
     store.updateTask(t, (x) => x.dueAt = due);
     setState(() => _moving = null);
@@ -72,7 +73,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  void _pick(Task t) => setState(() => _moving = t);
+  void _pick(Task t) {
+    if (!context.readStore.canEdit(t.projectId)) return;
+    setState(() => _moving = t);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -507,6 +511,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final t = task;
+    final editable = context.store.canEdit(t.projectId);
     Widget chip({double? width}) => Container(
       width: width,
       margin: const EdgeInsets.only(bottom: 2),
@@ -533,11 +538,11 @@ class _Chip extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: () => Nav.of(context).openTask(t),
-        onLongPress: () => onPick(t),
+        onLongPress: editable ? () => onPick(t) : null,
         child: MouseRegion(cursor: SystemMouseCursors.click, child: chip()),
       ),
     );
-    if (!draggable || isPhone(context)) return tappable;
+    if (!draggable || !editable || isPhone(context)) return tappable;
     return Draggable<Task>(
       data: t,
       feedback: Material(
@@ -912,6 +917,7 @@ class _Block extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final t = info.task;
+    final editable = context.store.canEdit(t.projectId);
     final color = priorityDot(context, t);
     Widget block({double? width, double? height}) => Container(
       width: width,
@@ -940,11 +946,11 @@ class _Block extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: () => Nav.of(context).openTask(t),
-        onLongPress: () => onPick(t),
+        onLongPress: editable ? () => onPick(t) : null,
         child: MouseRegion(cursor: SystemMouseCursors.click, child: block()),
       ),
     );
-    if (isPhone(context)) return tappable;
+    if (!editable || isPhone(context)) return tappable;
     return Draggable<Task>(
       data: t,
       feedback: Material(

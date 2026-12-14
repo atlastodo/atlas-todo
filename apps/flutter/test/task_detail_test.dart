@@ -120,4 +120,51 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  testWidgets(
+    'T-D-2: remote title and notes updates are not overwritten when closing an untouched detail',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final t = store.addTask(
+        title: 'Original title',
+        notes: 'Original notes',
+        dueAt: _today(),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Original title'));
+      await settle(tester);
+
+      // Remote sync updates title and notes while the detail is open and untouched.
+      store.updateTask(t, (x) {
+        x.title = 'Remote title';
+        x.notes = 'Remote notes';
+      });
+      await settle(tester);
+
+      // The open fields reflect the remote update.
+      expect(
+        _inDialog(find.widgetWithText(TextField, 'Remote title')),
+        findsOneWidget,
+      );
+      expect(
+        _inDialog(find.widgetWithText(TextField, 'Remote notes')),
+        findsOneWidget,
+      );
+
+      // Edit only the title locally, then another remote edit changes notes.
+      await tester.enterText(
+        _inDialog(find.widgetWithText(TextField, 'Remote title')),
+        'Local title',
+      );
+      store.updateTask(t, (x) => x.notes = 'Newer remote notes');
+      await settle(tester);
+
+      // Closing saves the locally modified title without clobbering the remote notes.
+      await tester.tap(_inDialog(find.byTooltip('Close')));
+      await settle(tester);
+      expect(store.task(t.id)!.title, 'Local title');
+      expect(store.task(t.id)!.notes, 'Newer remote notes');
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

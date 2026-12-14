@@ -175,6 +175,78 @@ void main() {
     },
   );
 
+  testWidgets(
+    'SY-U-3/4: slow clock skew and saved_filter/other rejected entity kinds',
+    (tester) async {
+      final (account, engine, _) = await signedIn(tester);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      engine.clockSkewMs = -4 * 60000;
+      engine.state.rejected.addAll([
+        RejectedChange(
+          opId: 'r1',
+          kind: 'saved_filter',
+          entityId: 'f1',
+          status: 422,
+          message: 'bad query',
+          atMs: now,
+        ),
+        RejectedChange(
+          opId: 'r2',
+          kind: 'reminder',
+          entityId: 'rem1',
+          status: 422,
+          message: 'invalid',
+          atMs: now,
+        ),
+        RejectedChange(
+          opId: 'r3',
+          kind: 'attachment',
+          entityId: 'att1',
+          status: 422,
+          message: 'invalid',
+          atMs: now,
+        ),
+        RejectedChange(
+          opId: 'r4',
+          kind: 'activity',
+          entityId: 'act1',
+          status: 422,
+          message: 'invalid',
+          atMs: now,
+        ),
+        RejectedChange(
+          opId: 'r5',
+          kind: 'focus_session',
+          entityId: 'fs1',
+          status: 422,
+          message: 'invalid',
+          atMs: now,
+        ),
+        RejectedChange(
+          opId: 'r6',
+          kind: 'habit_checkin',
+          entityId: 'hc1',
+          status: 422,
+          message: 'invalid',
+          atMs: now,
+        ),
+      ]);
+      await openDetails(tester);
+
+      expect(find.text('This device’s clock is 4 min slow'), findsOneWidget);
+      for (final label in [
+        'Filter',
+        'Reminder',
+        'Attachment',
+        'Activity',
+        'Focus session',
+        'Habit check-in',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+    },
+  );
+
   testWidgets('SY-U-5: a project without its key is listed and can be left', (
     tester,
   ) async {

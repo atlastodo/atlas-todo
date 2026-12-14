@@ -1,8 +1,8 @@
-# Missing: the road to a full port
+# Missing: implementation checklist
 
-The working list of what the original does that this port does not yet. Items move to their area
-spec (with numbered rules and tests) as they are built, and are ticked here. Order is the build
-order: local features first, then the account and sync stack they will ride on, then sharing.
+Historical tracker of features brought into the Flutter app (all items below are now implemented
+and specified in their area specs). Order was the build order: local features first, then the
+account and sync stack they ride on, then sharing.
 
 Legend: ⬜ to do · 🟡 in progress / partial · ✅ done · ➖ decided against (with the reason)
 
@@ -28,7 +28,7 @@ Legend: ⬜ to do · 🟡 in progress / partial · ✅ done · ➖ decided again
   blobs on the server.
 - ✅ (PF-1…3, IC-1) Nested projects / folders (`projectTree.ts`, `FolderPicker`) and project icons (`StyleEditor`).
 - ✅ (IM-1…3) Import from Todoist and TickTick (`importTodoist.ts`, `importTicktick.ts`).
-- ✅ (L10N-1) UI translations (`todo-core/src/locales/*.json`), with the original catalogs plus this port’s own strings in `assets/locales/extra`.
+- ✅ (L10N-1) UI translations (`assets/locales/*.json`), with supplementary strings in `assets/locales/extra/`.
 - ✅ (OB-1…3) Onboarding tour (the setup wizard, `OnboardingModal`).
 
 ## 1b. Parity gaps found by review ([INBOX.md](INBOX.md))
@@ -184,7 +184,7 @@ The client engine is core's Dart client (`atlas_client`), held to the core repo'
   sign-up; at sign-in local data merges or is discarded, asked (SY-S-9); preferences sync as the
   `preference` entity (SY-M-6).
 - ✅ Reading protocol 6 (legacy) rows and the legacy migration (SY-L-1, SY-L-2).
-- ✅ (SY-A-8) Fast Argon2id on the web: hash-wasm's WASM build, as atlas-todo uses (under a second
+- ✅ (SY-A-8) Fast Argon2id on the web: Rust client core WASM (`web/core_loader.js`, under a second
   in Chrome; the pure-Dart one stays the fallback and the native path).
 - ✅ Passkeys: add, sign in, rename, remove (SY-PK-1…3); passkey-only accounts, removing the
   password, confirming with a passkey (SY-PK-4, SY-PK-5); on the web and Android.

@@ -262,7 +262,7 @@ class _ShareDialogState extends State<_ShareDialog> {
   final _numbers = <String, String?>{};
   String? _showing;
 
-  SharingService get _s => AccountScope.maybeOf(context)!.sharing!;
+  SharingService? get _s => AccountScope.maybeOf(context)?.sharing;
   String get _pid => widget.project.id;
 
   @override
@@ -278,8 +278,11 @@ class _ShareDialogState extends State<_ShareDialog> {
   }
 
   Future<void> _reload() async {
+    if (!mounted) return;
+    final s = _s;
+    if (s == null) return;
     try {
-      final m = await _s.members(_pid);
+      final m = await s.members(_pid);
       if (mounted) setState(() => _members = m);
     } on ApiError catch (e) {
       // Not shared yet: nobody but this account.
@@ -295,18 +298,22 @@ class _ShareDialogState extends State<_ShareDialog> {
     }
   }
 
-  Future<void> _run(Future<void> Function() f) async {
+  Future<bool> _run(Future<void> Function() f) async {
+    if (!mounted) return false;
     setState(() {
       _busy = true;
       _error = null;
     });
+    var ok = false;
     try {
       await f();
-      await _reload();
+      ok = true;
+      if (mounted) await _reload();
     } on Object catch (e) {
       if (mounted) setState(() => _error = describeShareError(e));
     }
     if (mounted) setState(() => _busy = false);
+    return ok;
   }
 
   /// SH-10: takes over the project, confirmed.
@@ -320,9 +327,10 @@ class _ShareDialogState extends State<_ShareDialog> {
       action: tr('Become owner'),
     );
     if (!ok || !mounted) return;
+    final s = _s;
+    if (s == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    await _run(() => _s.claimOwnership(_pid));
-    if (_error == null) {
+    if (await _run(() => s.claimOwnership(_pid))) {
       messenger?.showSnackBar(
         SnackBar(content: Text(tr('You are now the owner of this project'))),
       );
@@ -332,9 +340,11 @@ class _ShareDialogState extends State<_ShareDialog> {
   Future<void> _invite() async {
     final email = _email.text.trim();
     if (!email.contains('@')) return;
+    final s = _s;
+    if (s == null) return;
     final p = widget.project;
     await _run(() async {
-      await _s.invite(
+      await s.invite(
         _pid,
         email,
         _role,
@@ -352,7 +362,9 @@ class _ShareDialogState extends State<_ShareDialog> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final me = _s.userId;
+    final s = _s;
+    if (s == null) return const SizedBox.shrink();
+    final me = s.userId;
     final members = _members;
     final myRole =
         members?.where((m) => m.userId == me).firstOrNull?.role ?? 'owner';
@@ -461,7 +473,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                 const Center(child: CircularProgressIndicator())
               else
                 for (final m in members.where((m) => m.state != 'removed'))
-                  _memberRow(m, me, owner),
+                  _memberRow(s, m, me, owner),
             ],
           ),
         ),
@@ -478,9 +490,11 @@ class _ShareDialogState extends State<_ShareDialog> {
                       title: tr('Leave this project?'),
                       message: tr('You lose access until invited again.'),
                     );
-                    if (!ok) return;
-                    await _run(() => _s.remove(_pid, me));
-                    if (context.mounted) Navigator.pop(context);
+                    if (!ok || !mounted) return;
+                    final cur = _s;
+                    if (cur == null) return;
+                    final left = await _run(() => cur.remove(_pid, me));
+                    if (left && context.mounted) Navigator.pop(context);
                   },
             child: Text(tr('Leave project'), style: TextStyle(color: c.danger)),
           ),
@@ -492,10 +506,10 @@ class _ShareDialogState extends State<_ShareDialog> {
     );
   }
 
-  Widget _memberRow(Member m, String me, bool owner) {
+  Widget _memberRow(SharingService s, Member m, String me, bool owner) {
     final c = context.c;
     final self = m.userId == me;
-    final verified = _s.trust.verified(m.userId);
+    final verified = s.trust.verified(m.userId);
     return Container(
       key: Key('member-${m.userId}'),
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -545,7 +559,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                       ? null
                       : (v) => v == null || v == m.role
                             ? null
-                            : _run(() => _s.setRole(_pid, m.userId, v)),
+                            : _run(() => s.setRole(_pid, m.userId, v)),
                 )
               else
                 Text(roleLabel(m.role), style: TextStyle(color: c.muted)),
@@ -558,7 +572,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                     if (_showing == m.userId) {
                       return setState(() => _showing = null);
                     }
-                    final n = await _s.safetyNumberWith(m.raw);
+                    final n = await s.safetyNumberWith(m.raw);
                     if (mounted) {
                       setState(() {
                         _numbers[m.userId] = n;
@@ -574,7 +588,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                   icon: const Icon(Icons.key_outlined, size: 18),
                   onPressed: _busy
                       ? null
-                      : () => _run(() => _s.redeliver(_pid, m)),
+                      : () => _run(() => s.redeliver(_pid, m)),
                 ),
               if (owner && !self && m.role != 'owner')
                 IconButton(
@@ -583,17 +597,17 @@ class _ShareDialogState extends State<_ShareDialog> {
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: _busy
                       ? null
-                      : () => _run(() => _s.remove(_pid, m.userId)),
+                      : () => _run(() => s.remove(_pid, m.userId)),
                 ),
             ],
           ),
-          if (_showing == m.userId) _safety(m),
+          if (_showing == m.userId) _safety(s, m),
         ],
       ),
     );
   }
 
-  Widget _safety(Member m) {
+  Widget _safety(SharingService s, Member m) {
     final c = context.c;
     final n = _numbers[m.userId];
     if (n == null) {
@@ -612,7 +626,7 @@ class _ShareDialogState extends State<_ShareDialog> {
       for (var i = 0; i < n.length; i += 5)
         n.substring(i, (i + 5).clamp(0, n.length)),
     ];
-    final verified = _s.trust.verified(m.userId) == n;
+    final verified = s.trust.verified(m.userId) == n;
     return Padding(
       padding: const EdgeInsets.only(left: 38, top: 4),
       child: Column(
@@ -633,7 +647,7 @@ class _ShareDialogState extends State<_ShareDialog> {
           ),
           TextButton(
             onPressed: () =>
-                setState(() => _s.markVerified(m.userId, verified ? null : n)),
+                setState(() => s.markVerified(m.userId, verified ? null : n)),
             child: Text(
               verified ? tr('Remove verification') : tr('Mark as verified'),
             ),
