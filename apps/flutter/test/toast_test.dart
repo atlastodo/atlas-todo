@@ -75,26 +75,78 @@ void main() {
     },
   );
 
-  testWidgets('on phones it spans the width, in front of the + button (TO-1)', (
-    tester,
-  ) async {
-    await pumpApp(tester, size: phone);
-    final plus = find.byKey(const ValueKey('fab-add'));
-    toast(tester.element(plus), 'Deleted 2 tasks');
-    await settle(tester);
-    final box = tester.getRect(card);
-    expect(box.width, phone.width - 32);
-    final fab = tester.getRect(plus);
-    expect(box.contains(fab.center), isTrue);
-    // In front: what is hit there is the toast, not the + button.
-    final top = tester
-        .hitTestOnBinding(fab.center)
-        .path
-        .map((e) => e.target)
-        .whereType<RenderObject>()
-        .first;
-    expect(_isUnder(top, tester.renderObject(card)), isTrue);
-  });
+  testWidgets(
+    'on phones it spans the width and lifts + (with its tip and focus bar) above it (TO-1, H-13, FO-2)',
+    (tester) async {
+      final store = await pumpApp(tester, size: phone);
+      final plus = find.byKey(const ValueKey('fab-add'));
+      final tip = find.byKey(const ValueKey('fab-tip'));
+      final focusBar = find.byKey(const ValueKey('focus-bar'));
+      final restingFab = tester.getRect(plus);
+      final restingTip = tester.getRect(tip);
+      // H-13: the tip sits directly above + (12 px gap).
+      expect(
+        restingFab.top - restingTip.bottom,
+        moreOrLessEquals(12, epsilon: 1),
+      );
+
+      // Start a focus run so the floating focus bar is also on screen (FO-2).
+      store.focus.start(null);
+      await settle(tester);
+      final restingFocus = tester.getRect(focusBar);
+      expect(restingFocus.bottom, lessThan(restingFab.top));
+
+      toast(tester.element(plus), 'Deleted 2 tasks');
+      await settle(tester);
+      final shortCard = tester.getRect(card);
+      expect(shortCard.width, phone.width - 32);
+      final liftedFab = tester.getRect(plus);
+      final liftedTip = tester.getRect(tip);
+      final liftedFocus = tester.getRect(focusBar);
+      expect(liftedFab.bottom, lessThan(shortCard.top));
+      expect(
+        liftedFab.top - liftedTip.bottom,
+        moreOrLessEquals(12, epsilon: 1),
+      );
+      expect(liftedFocus.bottom, lessThan(liftedFab.top));
+
+      // Replacing with a taller multi-line toast lifts + further so it still clears it.
+      toast(
+        tester.element(plus),
+        'Recurring task completed — next occurrence scheduled for Monday morning in Work',
+        action: 'Undo',
+      );
+      await settle(tester);
+      final tallCard = tester.getRect(card);
+      expect(tallCard.height, greaterThan(shortCard.height));
+      final higherFab = tester.getRect(plus);
+      expect(higherFab.bottom, lessThan(tallCard.top));
+      expect(higherFab.top, lessThan(liftedFab.top));
+
+      // + stays usable while the toast is shown.
+      await tester.tap(plus);
+      await settle(tester);
+      final compose = find.text('e.g. Call the dentist tomorrow 9am p2 #Home');
+      expect(compose, findsOneWidget);
+      Navigator.of(tester.element(compose)).pop();
+      await settle(tester);
+
+      // Closing the toast returns + and the focus bar to their resting positions.
+      await tester.tap(find.byKey(const ValueKey('toast-close')));
+      await settle(tester);
+      expect(card, findsNothing);
+      expect(
+        tester.getRect(plus).top,
+        moreOrLessEquals(restingFab.top, epsilon: 1),
+      );
+      expect(
+        tester.getRect(focusBar).top,
+        moreOrLessEquals(restingFocus.top, epsilon: 1),
+      );
+      store.focus.stop();
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 
   testWidgets('it is announced and goes once its time is up (TO-1, N-27)', (
     tester,
@@ -131,11 +183,4 @@ void main() {
       expect(card, findsNothing);
     },
   );
-}
-
-bool _isUnder(RenderObject t, RenderObject ancestor) {
-  for (RenderObject? r = t; r != null; r = r.parent) {
-    if (r == ancestor) return true;
-  }
-  return false;
 }

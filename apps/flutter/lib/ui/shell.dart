@@ -728,12 +728,24 @@ class _AppShellState extends State<AppShell> {
                       )
                     : null,
                 // L-S-6: the + hides while selecting, for the selection toolbar.
+                // TO-1: a toast pushes the + button (with its Habits tip/button) up above it.
                 floatingActionButton: !wide && _hasFab
                     ? ListenableBuilder(
                         listenable: _selection,
                         builder: (_, _) => _selection.active
                             ? const SizedBox.shrink()
-                            : HabitsFab(onAdd: () => _compose(navContext)),
+                            : ListenableBuilder(
+                                listenable: toastLift,
+                                child: HabitsFab(
+                                  onAdd: () => _compose(navContext),
+                                ),
+                                builder: (_, child) => Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: toastLift.value,
+                                  ),
+                                  child: child,
+                                ),
+                              ),
                       )
                     : null,
                 bottomNavigationBar: wide
@@ -791,7 +803,18 @@ class _AppShellState extends State<AppShell> {
                                         Positioned(
                                           right: 16,
                                           bottom: wide ? 16 : 88,
-                                          child: const FocusBar(),
+                                          child: ListenableBuilder(
+                                            listenable: toastLift,
+                                            child: const FocusBar(),
+                                            builder: (_, child) => Padding(
+                                              padding: EdgeInsets.only(
+                                                bottom: wide
+                                                    ? 0
+                                                    : toastLift.value,
+                                              ),
+                                              child: child,
+                                            ),
+                                          ),
                                         ),
                                       ],
                                     ),

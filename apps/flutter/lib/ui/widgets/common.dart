@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'sheet.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -938,10 +939,16 @@ void redoWithToast(BuildContext context) {
 /// The toast on screen, replaced by the next one (TO-1).
 OverlayEntry? _toastEntry;
 
+/// Vertical lift (toast height + gap) the phone + button and focus bar take to clear a toast (TO-1).
+final _toastLift = ValueNotifier<double>(0);
+ValueListenable<double> get toastLift => _toastLift;
+
+const _toastFabGap = 12.0;
+
 /// TO-1…2: a toast at the bottom centre, after atlas-todo's `ToastProvider.tsx`: on phones the full
-/// width just above the + button, else up to 384 px wide; it rises from the bottom, wraps to three
-/// lines, has ✕, and a bar that drains over the toast duration (SE-3). [action] (Undo) and
-/// [secondary] (Open, shown first) run and close it.
+/// width just above the bottom bar, pushing the + button up above it, else up to 384 px wide; it
+/// rises from the bottom, wraps to three lines, has ✕, and a bar that drains over the toast
+/// duration (SE-3). [action] (Undo) and [secondary] (Open, shown first) run and close it.
 void toast(
   BuildContext context,
   String message, {
@@ -953,7 +960,8 @@ void toast(
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   final seconds = StoreScope.maybeOf(context)?.prefs.toastSeconds ?? 4;
-  if (_toastEntry?.mounted ?? false) _toastEntry!.remove();
+  final old = _toastEntry;
+  final previousLift = (old?.mounted ?? false) ? _toastLift.value : 0.0;
   late final OverlayEntry entry;
   final key = UniqueKey(); // one state for the toast's life, however often the overlay rebuilds
   entry = OverlayEntry(
@@ -961,17 +969,33 @@ void toast(
       key: key,
       message: message,
       duration: Duration(seconds: seconds),
+      previousLift: previousLift,
+      onLift: (lift) {
+        if (identical(_toastEntry, entry)) _toastLift.value = lift;
+      },
       actions: [
         if (secondary != null) (secondary, onSecondary ?? () {}),
         if (action != null) (action, onAction ?? () {}),
       ],
       onDone: () {
         if (entry.mounted) entry.remove();
-        if (identical(_toastEntry, entry)) _toastEntry = null;
+        if (identical(_toastEntry, entry)) {
+          _toastEntry = null;
+          _toastLift.value = 0;
+        }
+      },
+      onDispose: () {
+        if (identical(_toastEntry, entry)) {
+          _toastEntry = null;
+          scheduleMicrotask(() {
+            if (_toastEntry == null) _toastLift.value = 0;
+          });
+        }
       },
     ),
   );
   _toastEntry = entry;
+  if (old?.mounted ?? false) old!.remove();
   overlay.insert(entry);
 }
 
@@ -980,23 +1004,34 @@ class _Toast extends StatefulWidget {
     super.key,
     required this.message,
     required this.duration,
+    required this.previousLift,
+    required this.onLift,
     required this.actions,
     required this.onDone,
+    required this.onDispose,
   });
   final String message;
   final Duration duration;
+  final double previousLift;
+  final ValueChanged<double> onLift;
   final List<(String, VoidCallback)> actions;
   final VoidCallback onDone;
+  final VoidCallback onDispose;
 
   @override
   State<_Toast> createState() => _ToastState();
 }
 
 class _ToastState extends State<_Toast> with TickerProviderStateMixin {
+  final _cardKey = GlobalKey();
   late final _show = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
-  )..forward();
+  );
+  late final _curve = CurvedAnimation(
+    parent: _show,
+    curve: Curves.easeOutCubic,
+  );
   // TO-1: the drain is the toast's clock, so it keeps real time when the system asks for less
   // motion (which shortens every other animation, N-26).
   late final _drain = AnimationController(
@@ -1005,19 +1040,58 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
     animationBehavior: AnimationBehavior.preserve,
   )..forward().whenComplete(_close);
   bool _closing = false;
+  double? _targetLift;
+  double _currentLift = 0;
+  double _closeFromLift = 0;
+  double _closeFromCurve = 1;
 
   @override
   void initState() {
     super.initState();
+    _currentLift = widget.previousLift;
+    _show.addListener(_syncLift);
+    _show.forward();
     // N-27: a screen reader says the toast; its actions are reachable as buttons.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) announce(context, widget.message);
+      if (!mounted) return;
+      _measure();
+      announce(context, widget.message);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
+  }
+
+  void _measure() {
+    final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final next = box.size.height + _toastFabGap;
+    if (_targetLift == next) return;
+    _targetLift = next;
+    _syncLift();
+  }
+
+  void _syncLift() {
+    final target = _targetLift;
+    if (target == null) return;
+    final t = _curve.value;
+    final lift = _closing
+        ? _closeFromLift * (_closeFromCurve > 0 ? t / _closeFromCurve : 0)
+        : widget.previousLift + (target - widget.previousLift) * t;
+    _currentLift = lift;
+    widget.onLift(lift);
   }
 
   Future<void> _close() async {
     if (_closing || !mounted) return;
     _closing = true;
+    _closeFromLift = _currentLift;
+    _closeFromCurve = _curve.value;
     _drain.stop();
     await _show.reverse();
     widget.onDone();
@@ -1025,8 +1099,11 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _show.removeListener(_syncLift);
+    _curve.dispose();
     _show.dispose();
     _drain.dispose();
+    widget.onDispose();
     super.dispose();
   }
 
@@ -1040,9 +1117,8 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
     final bottom =
         mq.viewInsets.bottom +
         mq.viewPadding.bottom +
-        // Phones: in front of the + button, which sits 16 px over the 64 px bottom bar.
+        // Phones: 16 px above the 64 px bottom bar; the + button lifts above the toast (TO-1).
         (phone ? 64 + 16 : 24);
-    final curve = CurvedAnimation(parent: _show, curve: Curves.easeOutCubic);
     return Positioned(
       left: 16,
       right: 16,
@@ -1052,10 +1128,11 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
           position: Tween(
             begin: const Offset(0, 0.6),
             end: Offset.zero,
-          ).animate(curve),
+          ).animate(_curve),
           child: FadeTransition(
-            opacity: curve,
+            opacity: _curve,
             child: ConstrainedBox(
+              key: _cardKey,
               constraints: BoxConstraints(
                 maxWidth: phone ? double.infinity : 384,
               ),

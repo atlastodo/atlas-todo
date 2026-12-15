@@ -226,8 +226,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 - **TO-1** A toast is a card at the bottom centre: on phones the full width (inside a 16 px margin)
-  just above the bottom bar, in front of the + button (covering it while shown), rising from the
-  bottom; on wide screens up to 384 px
+  just above the bottom bar, pushing the + button (with its hold-for-habits tip or button, H-13,
+  and the running focus bar, FO-2) up above it so + stays usable while a toast is shown, rising
+  from the bottom; on wide screens up to 384 px
   wide. It wraps its message to three lines rather than cutting it off, has ✕ to close, and a thin
   bar that drains over its time (SE-3's toast duration). Its text is Inter, as everywhere in the
   app (the theme's font, so no text falls back to another font). A new toast replaces the shown one.
