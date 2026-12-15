@@ -1,9 +1,7 @@
-## v0.2.0-rc.16
+## v0.2.0-rc.17
 
 ### Fixes
-- Fix json null clearing, project ownership, folder guard, changes race, and read-only tokens
-- Enforce commenter read-only role, preserve remote edits, and fix screen lifecycles
-- Harden attachments, store, sync, reminders, habits, and input guards
+- Lift add button above toast notifications
 
 ### Maintenance
-- 1 dependency update, 1 maintenance commit (CI, build, tests) ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0-rc.15...v0.2.0-rc.16))
+- 2 dependency updates ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0-rc.16...v0.2.0-rc.17))
