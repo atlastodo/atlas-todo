@@ -86,7 +86,11 @@ void main() {
     final loop = [p('a', parent: 'b'), p('b', parent: 'a')];
     expect(projectAncestors(loop, 'a').map((x) => x.id), ['b']);
     expect(projectDescendantIds(loop, 'a'), {'b'});
-    expect(flattenProjectTree(loop), isEmpty);
+    // PF-1: cyclic folders promote deterministically to top level instead of vanishing.
+    expect(flattenProjectTree(loop).map((r) => r.project.id).toSet(), {
+      'a',
+      'b',
+    });
     expect(hiddenProjectIds(loop), isEmpty);
   });
   test('wouldCycleProject', () {

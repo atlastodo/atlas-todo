@@ -58,7 +58,9 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 - **T-ST-1** Indent nests a task under the sibling above it (same project, section and parent) as its last child.
 - **T-ST-2** Outdent moves a subtask to its grandparent (or top level), right after its former parent.
 - **T-ST-3** Ordering uses fractional `sort_order`; a move writes one midpoint rank, renumbering only when ranks tie.
-- **T-ST-4** A parent whose parent is missing from the current list renders at top level (orphan rule).
+- **T-ST-4** A parent whose parent is missing from the current list (or whose ancestor chain forms
+  a cycle after concurrent offline edits) renders at top level (orphan/cycle rule) instead of
+  vanishing.
 - **T-ST-5** Completing a parent leaves its subtasks as they are; deleting a parent deletes its subtree.
 
 ## Detail

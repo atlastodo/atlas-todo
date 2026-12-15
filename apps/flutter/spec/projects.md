@@ -60,7 +60,8 @@ rather than by drag; on the board, section columns drag to reorder (B-5).
 - **PF-1** A folder (a project with kind `folder`, synced like one) holds projects and other folders,
   never tasks; it is not a destination and does not appear in project pickers. Projects → New
   folder creates one; New/Edit project and folder have a Folder choice (folders only, never itself
-  or what is inside it). A project whose folder is missing shows at the top level.
+  or what is inside it). A project or folder whose parent is missing (or forms a cycle after
+  concurrent offline edits) shows at the top level instead of vanishing.
 - **PF-2** The sidebar (when it lists all projects), the phone menu and Projects show folders and
   projects as an indented tree, siblings by order then name. Tapping a folder collapses or expands
   it; that is remembered (`folder_collapsed`).

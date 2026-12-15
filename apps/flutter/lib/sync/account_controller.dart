@@ -172,10 +172,10 @@ class AccountController extends ChangeNotifier {
         final lost = store.dataMissing && state.baseline.isNotEmpty;
         if (lost) {
           state.baseline = {};
+          state.resetPending = true;
           store.applySynced({'version': 1});
         }
         _start(s, state);
-        if (lost) engine!.resetPending = true;
       } catch (e) {
         debugPrint('could not restore the session: $e');
         await vault.delete(_sessionKey);
@@ -686,6 +686,11 @@ class AccountController extends ChangeNotifier {
       try {
         final added = await sharing!.hydrate();
         sharing!.recordBaseline();
+        // SH-5: complete pending key rotations (e.g. a member left) and deliver missing keys.
+        if (engine!.state.cursor > 0) {
+          await sharing!.rotate();
+          await sharing!.deliverMissingKeys();
+        }
         return added;
       } on ApiError catch (e) {
         if (e.status == 401) rethrow;

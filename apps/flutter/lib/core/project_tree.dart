@@ -42,17 +42,42 @@ List<ProjectTreeNode> buildProjectTree(List<Project> projects) {
   final out = [
     for (final p in roots..sort(_bySortOrder)) ProjectTreeNode(p, 0),
   ];
-  // Each id is consumed once; a cycle has no root and is never visited.
-  final stack = [...out];
-  while (stack.isNotEmpty) {
-    final node = stack.removeLast();
-    final kids = childrenOf[node.project.id];
-    if (kids == null) continue;
-    node.children = [
-      for (final k in kids..sort(_bySortOrder))
-        ProjectTreeNode(k, node.depth + 1),
-    ];
-    stack.addAll(node.children);
+  final visited = <String>{for (final n in out) n.project.id};
+  void walk(ProjectTreeNode start) {
+    final stack = [start];
+    while (stack.isNotEmpty) {
+      final node = stack.removeLast();
+      final kids = childrenOf[node.project.id];
+      if (kids == null) continue;
+      final next = [
+        for (final k in [...kids]..sort(_bySortOrder))
+          if (visited.add(k.id)) ProjectTreeNode(k, node.depth + 1),
+      ];
+      node.children = next;
+      stack.addAll(next);
+    }
+  }
+
+  for (final n in out) {
+    walk(n);
+  }
+  // PF-1: concurrent offline edits can form a folder cycle; promote unvisited nodes
+  // deterministically to depth 0 instead of dropping them and what sits inside them.
+  if (visited.length < projects.length) {
+    final cyclic =
+        [
+          for (final p in projects)
+            if (!visited.contains(p.id)) p,
+        ]..sort((a, b) {
+          final c = _bySortOrder(a, b);
+          return c != 0 ? c : a.id.compareTo(b.id);
+        });
+    for (final p in cyclic) {
+      if (!visited.add(p.id)) continue;
+      final n = ProjectTreeNode(p, 0);
+      out.add(n);
+      walk(n);
+    }
   }
   return out;
 }

@@ -74,7 +74,7 @@ class Task {
     'estimate_min': estimateMin,
     'label_ids': labelIds,
     'sort_order': sortOrder,
-    'assignee_id': ?assigneeId,
+    'assignee_id': assigneeId,
     'created_at': createdAt,
     'updated_at': updatedAt,
   };

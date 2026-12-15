@@ -39,15 +39,42 @@ List<TaskTreeNode> buildTaskTree(
     }
   }
   final out = [for (final t in roots..sort(root)) TaskTreeNode(t, 0)];
-  final stack = [...out];
-  while (stack.isNotEmpty) {
-    final node = stack.removeLast();
-    final kids = childrenOf[node.task.id];
-    if (kids == null) continue;
-    node.children = [
-      for (final t in kids..sort(sib)) TaskTreeNode(t, node.depth + 1),
-    ];
-    stack.addAll(node.children);
+  final visited = <String>{for (final n in out) n.task.id};
+  void walk(TaskTreeNode start) {
+    final stack = [start];
+    while (stack.isNotEmpty) {
+      final node = stack.removeLast();
+      final kids = childrenOf[node.task.id];
+      if (kids == null) continue;
+      final next = [
+        for (final t in [...kids]..sort(sib))
+          if (visited.add(t.id)) TaskTreeNode(t, node.depth + 1),
+      ];
+      node.children = next;
+      stack.addAll(next);
+    }
+  }
+
+  for (final n in out) {
+    walk(n);
+  }
+  // T-ST-4: concurrent offline edits can form a parent cycle; promote unvisited nodes
+  // deterministically to depth 0 instead of dropping them and their subtrees.
+  if (visited.length < tasks.length) {
+    final cyclic =
+        [
+          for (final t in tasks)
+            if (!visited.contains(t.id)) t,
+        ]..sort((a, b) {
+          final c = root(a, b);
+          return c != 0 ? c : a.id.compareTo(b.id);
+        });
+    for (final t in cyclic) {
+      if (!visited.add(t.id)) continue;
+      final n = TaskTreeNode(t, 0);
+      out.add(n);
+      walk(n);
+    }
   }
   return out;
 }

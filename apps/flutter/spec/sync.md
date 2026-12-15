@@ -464,9 +464,12 @@ After client-core's `projectKeys.ts`, `trust.ts`, `rotation.ts` and atlas-todo's
   delivered sealed to the invitee and signed. Members list with role, pending state and "Key
   pending" (Retry sends it again); owners change roles and remove members; others can leave.
   "Already a member", no such account, and changed keys say so.
-- **SH-5** Removing a member rotates the key: a new key, delivered to every remaining member whose
-  key is pinned, made canonical once the server records the rotation; the old keys are retired
-  (still read, never written). What is written after reaches only the remaining members.
+- **SH-5** Removing a member (or a member leaving on their own) rotates the key: a new key,
+  delivered to every remaining member whose key is pinned, made canonical once the server records
+  the rotation; the old keys are retired (still read, never written, and delivered to members who
+  join later on invite or through `GET /project-keys/missing`). Owners run pending rotations and
+  missing-key deliveries during sync rounds. What is written after reaches only the remaining
+  members.
 - **SH-6** Notifications (sidebar, signed in) lists invites: the project's name when its preview
   opens ("A shared project" otherwise), who invited, the role and when; Accept records the
   project as accepted and syncs it in, Decline drops it.

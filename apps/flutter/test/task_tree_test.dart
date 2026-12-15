@@ -374,5 +374,35 @@ void main() {
       s.moveTask(t, projectId: personal.id);
       expect(t.assigneeId, isNull);
     });
+    test('T-ST-4: parent cycles from concurrent offline edits render at top level instead of vanishing', () {
+      final a = Task(
+        id: 'a',
+        title: 'A',
+        parentId: 'b',
+        sortOrder: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      );
+      final b = Task(
+        id: 'b',
+        title: 'B',
+        parentId: 'a',
+        sortOrder: 2,
+        createdAt: 2,
+        updatedAt: 2,
+      );
+      final c = Task(
+        id: 'c',
+        title: 'C',
+        parentId: 'b',
+        sortOrder: 3,
+        createdAt: 3,
+        updatedAt: 3,
+      );
+      final rows = flattenTree([a, b, c]);
+      expect(rows.map((r) => r.task.id).toSet(), {'a', 'b', 'c'});
+      expect(rows.first.task.id, 'a');
+      expect(rows.first.depth, 0);
+    });
   });
 }

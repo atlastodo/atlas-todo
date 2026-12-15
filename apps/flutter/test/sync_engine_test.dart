@@ -13,7 +13,11 @@ import 'package:atlas_client/crypto/field.dart';
 import 'package:atlas_client/crypto/keys.dart';
 import 'package:atlas_client/engine.dart';
 import 'package:atlas_client/hlc.dart';
+import 'package:atlas/sync/account_controller.dart';
 import 'package:atlas/sync/mapping.dart';
+import 'package:atlas/sync/session_vault.dart';
+import 'package:atlas/sync/state_store.dart';
+import 'package:atlas_client/crypto/bytes.dart';
 import 'package:atlas_client/wire.dart';
 import 'package:atlas_client/crypto/primitives.dart';
 import 'package:atlas_client/policy.dart';
@@ -147,6 +151,31 @@ class FakeApi extends AtlasApi {
     if (offline) throw NetworkError('offline');
     return {'operations': server.log.toList(), 'cursor': server.cursor};
   }
+}
+
+class _MemStateStore implements SyncStateStore {
+  _MemStateStore([this.value]);
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String json) async => value = json;
+  @override
+  Future<void> clear() async => value = null;
+  @override
+  Future<void> aside(String raw) async {}
+}
+
+class _MemVault implements SessionVault {
+  final _map = <String, String>{};
+  @override
+  Future<String?> read(String name) async => _map[name];
+  @override
+  Future<void> write(String name, String value) async => _map[name] = value;
+  @override
+  Future<void> delete(String name) async => _map.remove(name);
+  @override
+  Future<bool> get durable async => true;
 }
 
 final lexicons = QuickAddLexicons.fromJson(
@@ -903,6 +932,477 @@ void main() async {
         'project_id': '',
       });
       expect(t.projectId, isNull);
+    });
+  });
+
+  group('sync & sharing regressions', () {
+    late FakeServer srv;
+    late AppStore a, b;
+    late SyncEngine ea, eb;
+    setUp(() {
+      srv = FakeServer();
+      final ring = Keyring(dek: generateKey());
+      a = emptyStore();
+      b = emptyStore();
+      ea = device(a, FakeApi(srv), ring);
+      eb = device(b, FakeApi(srv), ring);
+    });
+
+    test('SH-8: clearing assigneeId on unassign or project move syncs to other devices', () async {
+      final p = a.addProject('Shared');
+      final t = a.addTask(title: 'Assigned task', projectId: p.id);
+      a.updateTask(t, (x) => x.assigneeId = 'bob');
+      await ea.sync();
+      await eb.sync();
+      expect(b.task(t.id)?.assigneeId, 'bob');
+
+      // Unassign directly.
+      a.updateTask(a.task(t.id)!, (x) => x.assigneeId = null);
+      await ea.sync();
+      await eb.sync();
+      expect(b.task(t.id)?.assigneeId, isNull);
+
+      // Re-assign, then move to inbox (which clears assigneeId via _clearInvalidAssignee).
+      a.updateTask(a.task(t.id)!, (x) => x.assigneeId = 'bob');
+      await ea.sync();
+      await eb.sync();
+      expect(b.task(t.id)?.assigneeId, 'bob');
+
+      a.moveTask(a.task(t.id)!, projectId: null);
+      await ea.sync();
+      await eb.sync();
+      expect(b.task(t.id)?.projectId, isNull);
+      expect(b.task(t.id)?.assigneeId, isNull);
+    });
+
+    test('SY-S-4 / SH-3: offline edit on task concurrently moved to shared project seals under project key', () async {
+      final pek = generateKey(), kid = projectKeyId(pek);
+      final p = a.addProject('Shared');
+      final t = a.addTask(title: 'Draft');
+      await ea.sync();
+      await eb.sync();
+
+      // Share p on both devices and give both the project key.
+      for (final e in [ea, eb]) {
+        e.keyring.addProjectKey(p.id, kid, pek);
+        e.keyring.setCanonical(p.id, kid);
+        final m = e.state.entities['pm-1'] = SyncedEntity('project_member');
+        m.lww.set('project_id', p.id, const Hlc(1, 0, 'srv'));
+        m.lww.set('user_id', 'u', const Hlc(1, 0, 'srv'));
+        m.lww.set('role', 'owner', const Hlc(1, 0, 'srv'));
+        m.lww.set('state', 'active', const Hlc(1, 0, 'srv'));
+      }
+      ea.rescopeProject(p.id);
+      await ea.sync();
+      await eb.sync();
+
+      // Device B goes offline; Device A moves the task into Shared and syncs; then Device B
+      // edits notes offline before reconnecting (so B's edit has a newer stamp than A's move).
+      final apiB = eb.api as FakeApi;
+      apiB.offline = true;
+
+      a.moveTask(a.task(t.id)!, projectId: p.id);
+      await ea.sync();
+
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      b.updateTask(b.task(t.id)!, (x) => x.notes = 'Edited offline');
+      await eb.sync();
+      expect(eb.pending, greaterThan(0));
+
+      final beforeLen = srv.log.length;
+      apiB.offline = false;
+      await eb.sync();
+      await ea.sync();
+
+      final pushedByB = srv.log
+          .skip(beforeLen)
+          .where((o) => o['entity_id'] == t.id)
+          .toList();
+      expect(pushedByB, isNotEmpty);
+      expect(pushedByB.every((o) => o['scope'] == p.id), isTrue);
+      expect(a.task(t.id)?.notes, 'Edited offline');
+      expect(b.task(t.id)?.projectId, p.id);
+    });
+
+    test('SY-S-14: offline task and comment on a tombstoned shared project are dropped and undone', () async {
+      final pek = generateKey(), kid = projectKeyId(pek);
+      final p = a.addProject('Team');
+      final t = a.addTask(title: 'Shared task', projectId: p.id);
+      ea.keyring.addProjectKey(p.id, kid, pek);
+      ea.keyring.setCanonical(p.id, kid);
+      final pmId = uuid();
+      srv.add([
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'project_id',
+          'value': p.id,
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'user_id',
+          'value': 'u',
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'role',
+          'value': 'editor',
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'state',
+          'value': 'active',
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+      ]);
+      await ea.sync();
+      ea.rescopeProject(p.id);
+      await ea.sync();
+
+      // Device A goes offline, edits the task and adds a comment while membership is revoked.
+      final apiA = ea.api as FakeApi;
+      apiA.offline = true;
+      a.updateTask(a.task(t.id)!, (x) => x.title = 'Offline edit');
+      final c = a.addComment(a.task(t.id)!, 'Offline comment');
+      await ea.sync();
+      expect(ea.pending, greaterThan(0));
+
+      final revokeTs = Hlc(
+        DateTime.now().millisecondsSinceEpoch + 5000,
+        0,
+        'srv',
+      );
+      srv.add([
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'delete',
+          'ts': revokeTs.toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'todo.project',
+          'entity_id': p.id,
+          'scope': null,
+          'op': 'delete',
+          'ts': revokeTs.toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'todo.sealed',
+          'entity_id': t.id,
+          'scope': null,
+          'op': 'delete',
+          'ts': revokeTs.toJson(),
+        },
+      ]);
+
+      apiA.offline = false;
+      await ea.sync();
+
+      expect(ea.phase, SyncPhase.idle);
+      expect(ea.pending, 0);
+      expect(ea.state.leftDiscarded, greaterThan(0));
+      expect(a.task(t.id), isNull);
+      expect(a.comments.any((x) => x.id == c.id), isFalse);
+    });
+
+    test('SY-S-13: 403-rejected new task in a shared project also drops its created activity', () async {
+      final pek = generateKey(), kid = projectKeyId(pek);
+      final p = a.addProject('Team');
+      ea.keyring.addProjectKey(p.id, kid, pek);
+      ea.keyring.setCanonical(p.id, kid);
+      final pmId = uuid();
+      srv.add([
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'project_id',
+          'value': p.id,
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'user_id',
+          'value': 'u',
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'role',
+          'value': 'commenter',
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+        {
+          'id': uuid(),
+          'entity': 'project_member',
+          'entity_id': pmId,
+          'scope': null,
+          'op': 'set',
+          'field': 'state',
+          'value': 'active',
+          'ts': const Hlc(1, 0, 'srv').toJson(),
+        },
+      ]);
+      await ea.sync();
+      ea.rescopeProject(p.id);
+      await ea.sync();
+
+      final apiA = ea.api as FakeApi;
+      final forbidden = a.addTask(title: 'Forbidden task', projectId: p.id);
+      final createdActivity = a.activities
+          .where((x) => x.taskId == forbidden.id)
+          .single;
+      apiA.refuse = (op) => op['entity_id'] == forbidden.id
+          ? ApiError(403, 'requires editor role')
+          : null;
+
+      await ea.sync();
+
+      expect(ea.phase, SyncPhase.idle);
+      expect(ea.pending, 0);
+      expect(ea.state.rejected, isNotEmpty);
+      expect(a.task(forbidden.id), isNull);
+      expect(a.activities.any((x) => x.id == createdActivity.id), isFalse);
+    });
+  });
+
+  group('AccountController recovery & key maintenance', () {
+    test('SY-S-16 / SH-5: load sets resetPending before first sync on corrupt data.json and runs key rotation + missing key delivery', () async {
+      final dek = generateKey();
+      final ownerKp = await generateUserKeypair();
+      final ownerSigning = randomBytes(32);
+      final guestKp = await generateUserKeypair();
+      final k1 = generateKey(), k1Id = projectKeyId(k1);
+      final pid = uuid();
+      final tid = uuid();
+      final userId = uuid();
+      final deviceId = uuid();
+
+      final ring =
+          Keyring(
+              dek: dek,
+              privateKey: ownerKp.secretKey,
+              publicKey: ownerKp.publicKey,
+              signingKey: ownerSigning,
+            )
+            ..addProjectKey(pid, k1Id, k1)
+            ..setCanonical(pid, k1Id);
+      final codec = WireCodec(FieldPolicy());
+      final snapshotOps = [
+        await codec.encode(
+          Operation.set(
+            id: uuid(),
+            entity: 'task',
+            entityId: tid,
+            field: 'title',
+            value: 'From server snapshot',
+            ts: const Hlc(10, 0, 'srv'),
+          ),
+          ScopeKey(dek, dekKeyId, const KeyScope.personal()),
+          ring,
+        ),
+        await codec.encode(
+          Operation.set(
+            id: uuid(),
+            entity: 'task',
+            entityId: tid,
+            field: 'created_at',
+            value: 1000,
+            ts: const Hlc(10, 0, 'srv'),
+          ),
+          ScopeKey(dek, dekKeyId, const KeyScope.personal()),
+          ring,
+        ),
+        await codec.encode(
+          Operation.set(
+            id: uuid(),
+            entity: 'task',
+            entityId: tid,
+            field: 'updated_at',
+            value: 1000,
+            ts: const Hlc(10, 0, 'srv'),
+          ),
+          ScopeKey(dek, dekKeyId, const KeyScope.personal()),
+          ring,
+        ),
+        await codec.encode(
+          Operation.set(
+            id: uuid(),
+            entity: 'preference',
+            entityId: keyTrustId,
+            field: 'pin:$pid:guest',
+            value: guestKp.publicKey,
+            ts: const Hlc(10, 0, 'srv'),
+          ),
+          ScopeKey(dek, dekKeyId, const KeyScope.personal()),
+          ring,
+        ),
+        await codec.encode(
+          Operation.set(
+            id: uuid(),
+            entity: 'preference',
+            entityId: keyTrustId,
+            field: 'minted:$pid',
+            value: k1Id,
+            ts: const Hlc(10, 0, 'srv'),
+          ),
+          ScopeKey(dek, dekKeyId, const KeyScope.personal()),
+          ring,
+        ),
+      ];
+
+      var snapshotRequested = false;
+      var rotationsChecked = false;
+      var missingChecked = false;
+      final delivered = <(String, String)>[];
+
+      final httpSrv = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => httpSrv.close(force: true));
+      httpSrv.listen((req) async {
+        final path = req.uri.path;
+        Future<void> reply(Object body, [int status = 200]) async {
+          req.response.statusCode = status;
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(jsonEncode(body));
+          await req.response.close();
+        }
+
+        if (path == '/sync/snapshot') {
+          snapshotRequested = true;
+          await reply({'cursor': 5, 'operations': snapshotOps});
+        } else if (path == '/sync/pull') {
+          await reply({'cursor': 5, 'operations': <Object?>[]});
+        } else if (path == '/sync/push') {
+          await reply({'cursor': 5, 'applied': 0});
+        } else if (path == '/project-keys') {
+          final wrappedK1 = await wrapProjectKey(k1, dek, pid);
+          await reply({
+            'keys': [
+              {
+                'project_id': pid,
+                'key_id': k1Id,
+                'kind': 'wrapped',
+                'encrypted_pek': wrappedK1,
+              },
+            ],
+            'canonical': {pid: k1Id},
+            'retired': <String, Object?>{},
+          });
+        } else if (path == '/project-keys/rotations') {
+          rotationsChecked = true;
+          await reply(<Object?>[]);
+        } else if (path == '/project-keys/missing') {
+          missingChecked = true;
+          await reply(
+            delivered.isEmpty
+                ? [
+                    {
+                      'project_id': pid,
+                      'user_id': 'guest',
+                      'key_id': k1Id,
+                      'public_key': guestKp.publicKey,
+                    },
+                  ]
+                : <Object?>[],
+          );
+        } else if (req.method == 'PUT' &&
+            path.startsWith('/projects/$pid/member-keys/')) {
+          final uid = path.split('/').last;
+          final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map;
+          delivered.add((uid, body['key_id'] as String));
+          await reply({'ok': true});
+        } else if (path == '/sync/legacy/keys' ||
+            path == '/ws/ticket' ||
+            path == '/instance/policy' ||
+            path == '/auth/me') {
+          await reply({'error': 'not found'}, 404);
+        } else {
+          await reply({});
+        }
+      });
+
+      final baseUrl = 'http://127.0.0.1:${httpSrv.port}';
+      final dataDisk = _MemStateStore('{not valid json');
+      final syncDisk = _MemStateStore();
+      final vault = _MemVault();
+
+      final session = AccountSession(
+        server: baseUrl,
+        userId: userId,
+        email: 'owner@example.test',
+        displayName: 'Owner',
+        deviceId: deviceId,
+        accessToken: 'tok',
+        refreshToken: 'ref',
+        dek: dek,
+        privateKey: ownerKp.secretKey,
+        publicKey: ownerKp.publicKey,
+        signingKey: ownerSigning,
+      );
+      await vault.write('atlas.account.v1', jsonEncode(session.toJson()));
+
+      final savedState = SyncState(userId: userId, node: deviceId)
+        ..cursor = 5
+        ..baseline = {
+          tid: MappedEntity('task', {'title': 'From server snapshot'}),
+        };
+      savedState.entities[keyTrustId] = SyncedEntity('preference')
+        ..lww.set('pin:$pid:guest', guestKp.publicKey, Hlc(1, 0, deviceId))
+        ..lww.set('minted:$pid', k1Id, Hlc(1, 0, deviceId));
+      await syncDisk.write(jsonEncode(savedState.toJson()));
+
+      final store = emptyStore()..dataFile = dataDisk;
+      await store.load();
+      expect(store.dataMissing, isTrue);
+
+      final ac = AccountController(store)
+        ..stateStore = syncDisk
+        ..vault = vault;
+      addTearDown(ac.dispose);
+      await ac.load();
+      await ac.syncNow();
+
+      expect(
+        snapshotRequested,
+        isTrue,
+        reason: 'SY-S-16 rebuilds via snapshot',
+      );
+      expect(store.task(tid)?.title, 'From server snapshot');
+      expect(rotationsChecked, isTrue, reason: 'SH-5 checks pending rotations');
+      expect(missingChecked, isTrue, reason: 'SH-5 checks missing keys');
+      expect(delivered, [('guest', k1Id)]);
     });
   });
 
