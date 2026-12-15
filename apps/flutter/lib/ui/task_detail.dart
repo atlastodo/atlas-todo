@@ -445,8 +445,12 @@ class _SubtasksCard extends StatelessWidget {
     final subs = store.subtasks(task.id);
     final done = subs.where((s) => s.isCompleted).length;
     final pct = subs.isEmpty ? 0.0 : done / subs.length;
+    final phone = isPhone(context);
+    final padH = phone
+        ? const EdgeInsets.symmetric(horizontal: 20)
+        : EdgeInsets.zero;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      padding: EdgeInsets.fromLTRB(phone ? 0 : 20, 16, phone ? 0 : 20, 8),
       decoration: BoxDecoration(
         color: c.raised,
         borderRadius: BorderRadius.circular(16),
@@ -455,45 +459,51 @@ class _SubtasksCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.checklist, size: 19, color: c.muted),
-              const SizedBox(width: 10),
-              Text(
-                tr('Subtasks'),
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                '$done/${subs.length}',
-                style: TextStyle(
-                  color: c.faint,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const Spacer(),
-              if (subs.isNotEmpty)
+          Padding(
+            padding: padH,
+            child: Row(
+              children: [
+                Icon(Icons.checklist, size: 19, color: c.muted),
+                const SizedBox(width: 10),
                 Text(
-                  '${(pct * 100).round()}%',
+                  tr('Subtasks'),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '$done/${subs.length}',
                   style: TextStyle(
-                    color: c.accentText,
-                    fontWeight: FontWeight.w600,
+                    color: c.faint,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-            ],
+                const Spacer(),
+                if (subs.isNotEmpty)
+                  Text(
+                    '${(pct * 100).round()}%',
+                    style: TextStyle(
+                      color: c.accentText,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
           ),
           if (subs.isNotEmpty) ...[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: pct),
-                duration: const Duration(milliseconds: 300),
-                builder: (_, v, _) => LinearProgressIndicator(
-                  value: v,
-                  minHeight: 6,
-                  backgroundColor: c.border,
-                  color: c.accent,
+            Padding(
+              padding: padH,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: pct),
+                  duration: const Duration(milliseconds: 300),
+                  builder: (_, v, _) => LinearProgressIndicator(
+                    value: v,
+                    minHeight: 6,
+                    backgroundColor: c.border,
+                    color: c.accent,
+                  ),
                 ),
               ),
             ),
@@ -508,20 +518,34 @@ class _SubtasksCard extends StatelessWidget {
                   Nav.of(context).openTask(s);
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  padding: phone
+                      ? const EdgeInsets.only(left: 8, right: 20)
+                      : const EdgeInsets.symmetric(vertical: 10),
                   child: Row(
                     children: [
-                      TaskCheckbox(task: s),
-                      const SizedBox(width: 14),
+                      if (phone)
+                        TaskCheckbox(
+                          task: s,
+                          hitPadding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                        )
+                      else ...[
+                        TaskCheckbox(task: s),
+                        const SizedBox(width: 14),
+                      ],
                       Expanded(
-                        child: Text(
-                          s.title,
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: s.isCompleted ? c.faint : c.text,
-                            decoration: s.isCompleted
-                                ? TextDecoration.lineThrough
-                                : null,
+                        child: Padding(
+                          padding: phone
+                              ? const EdgeInsets.symmetric(vertical: 10)
+                              : EdgeInsets.zero,
+                          child: Text(
+                            s.title,
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: s.isCompleted ? c.faint : c.text,
+                              decoration: s.isCompleted
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
                           ),
                         ),
                       ),
@@ -560,12 +584,18 @@ class _SubtasksCard extends StatelessWidget {
               ),
             ),
           if (!readOnly) ...[
-            Divider(color: c.border, height: 16),
-            InlineAddTask(
-              projectId: task.projectId,
-              sectionId: task.sectionId,
-              parentId: task.id,
-              label: tr('Add a subtask'),
+            Padding(
+              padding: padH,
+              child: Divider(color: c.border, height: 16),
+            ),
+            Padding(
+              padding: padH,
+              child: InlineAddTask(
+                projectId: task.projectId,
+                sectionId: task.sectionId,
+                parentId: task.id,
+                label: tr('Add a subtask'),
+              ),
             ),
           ],
         ],

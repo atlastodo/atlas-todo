@@ -128,13 +128,45 @@ void main() {
       Navigator.of(tester.element(find.byType(Dialog))).pop();
       await settle(tester);
 
-      await tester.tap(find.byType(TaskCheckbox).first);
+      final cb = find.byType(TaskCheckbox).first;
+      // T-R-3: 22 px circle without extra hit padding on desktop/web.
+      expect(tester.getSize(cb), const Size(22, 22));
+      await tester.tap(cb);
       await settle(tester);
       expect(find.text('Completed “Call the bank”'), findsOneWidget);
       expect(store.liveTasks.single.isCompleted, isTrue);
       await tester.tap(find.text('Undo'));
       await settle(tester);
       expect(store.liveTasks.single.isCompleted, isFalse);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'T-R-3: on phones the checkbox has a generous tap target so taps near the circle complete it',
+    (tester) async {
+      final store = await pumpApp(tester, size: phone, empty: true);
+      store.addTask(title: 'Call the bank', dueAt: _day(0));
+      await settle(tester);
+
+      final cb = find.byType(TaskCheckbox).first;
+      final size = tester.getSize(cb);
+      expect(size.width, greaterThanOrEqualTo(46));
+      expect(size.height, greaterThanOrEqualTo(46));
+
+      // Tap outside the 22 px circle itself (16 px off-center, still inside the tap target).
+      await tester.tapAt(tester.getCenter(cb) + const Offset(16, 0));
+      await settle(tester);
+      expect(store.liveTasks.single.isCompleted, isTrue);
+      expect(find.byKey(const ValueKey('task-detail-sheet')), findsNothing);
+
+      // Reopen via Undo, then tapping the title opens task details.
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(store.liveTasks.single.isCompleted, isFalse);
+      await tester.tap(find.text('Call the bank'));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('task-detail-sheet')), findsOneWidget);
       await tester.pump(const Duration(seconds: 15));
     },
   );

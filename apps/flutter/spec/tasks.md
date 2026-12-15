@@ -10,7 +10,10 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
 - **T-R-2** Right-aligned: subtask count `done/total`, a repeat icon for recurring tasks, a flag in the priority
   colour (P1–P3), the due date (`Today`, `Tomorrow`, a weekday within the week, else
   `8 Oct, 20:00`). Overdue dates are red; dates due today are green.
-- **T-R-3** Tapping the row opens the task; tapping the checkbox completes it.
+- **T-R-3** Tapping the row opens the task; tapping the checkbox completes it. The checkbox circle
+  is 22 px; on phones it sits inside a generous tap target (at least 46×46 px; expanded on board
+  cards and detail subtasks too) so taps near the circle complete the task instead of opening its
+  details (`task_row_test`).
 - **T-R-4** Completing shows a toast with **Undo**. A recurring task completes this occurrence and spawns the next;
   the toast says when the next one is due.
 - **T-R-5** Subtasks render indented under their parent with a guide line; a caret collapses them.

@@ -600,5 +600,6 @@
  "Show completed": "Erledigte anzeigen",
  "This device’s clock is {{minutes}} min slow": "Die Uhr dieses Geräts geht {{minutes}} Min. nach",
  "Habit check-in": "Gewohnheits-Check-in",
- "invalid": "ungültig"
+ "invalid": "ungültig",
+ "Sign out others": "Andere abmelden"
 }

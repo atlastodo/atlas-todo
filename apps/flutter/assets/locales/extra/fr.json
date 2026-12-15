@@ -600,5 +600,6 @@
  "Show completed": "Afficher les tâches terminées",
  "This device’s clock is {{minutes}} min slow": "L’horloge de cet appareil retarde de {{minutes}} min",
  "Habit check-in": "Validation d’habitude",
- "invalid": "invalide"
+ "invalid": "invalide",
+ "Sign out others": "Déconnecter les autres"
 }

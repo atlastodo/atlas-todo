@@ -975,41 +975,55 @@ class _BoardCardState extends State<BoardCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                padding: isPhone(context)
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.fromLTRB(14, 14, 14, 12),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: TaskCheckbox(task: t),
-                    ),
-                    const SizedBox(width: 12),
+                    if (isPhone(context))
+                      TaskCheckbox(
+                        task: t,
+                        hitPadding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      )
+                    else ...[
+                      TaskCheckbox(task: t),
+                      const SizedBox(width: 12),
+                    ],
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t.title,
-                            style: TextStyle(
-                              fontSize: 15,
-                              height: 1.35,
-                              color: t.isCompleted ? c.faint : c.text,
-                              decoration: t.isCompleted
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          ),
-                          if (t.notes.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: Text(
-                                t.notes,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 13, color: c.faint),
+                      child: Padding(
+                        padding: isPhone(context)
+                            ? const EdgeInsets.fromLTRB(0, 14, 14, 12)
+                            : EdgeInsets.zero,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t.title,
+                              style: TextStyle(
+                                fontSize: 15,
+                                height: 1.35,
+                                color: t.isCompleted ? c.faint : c.text,
+                                decoration: t.isCompleted
+                                    ? TextDecoration.lineThrough
+                                    : null,
                               ),
                             ),
-                        ],
+                            if (t.notes.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: Text(
+                                  t.notes,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: c.faint,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -1086,29 +1100,56 @@ class _BoardCardState extends State<BoardCard> {
                 ),
                 if (subs.isNotEmpty && _showSubs)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    padding: EdgeInsets.fromLTRB(
+                      isPhone(context) ? 0 : 12,
+                      0,
+                      12,
+                      10,
+                    ),
                     child: Column(
                       children: [
                         for (final s in subs)
                           GestureDetector(
                             onTap: () => Nav.of(context).openTask(s),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              padding: isPhone(context)
+                                  ? EdgeInsets.zero
+                                  : const EdgeInsets.symmetric(vertical: 6),
                               child: Row(
                                 children: [
-                                  TaskCheckbox(task: s, size: 17),
-                                  const SizedBox(width: 10),
+                                  if (isPhone(context))
+                                    TaskCheckbox(
+                                      task: s,
+                                      size: 20,
+                                      hitPadding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        12,
+                                        12,
+                                        12,
+                                      ),
+                                    )
+                                  else ...[
+                                    TaskCheckbox(task: s, size: 20),
+                                    const SizedBox(width: 10),
+                                  ],
                                   Expanded(
-                                    child: Text(
-                                      s.title,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        color: s.isCompleted
-                                            ? c.faint
-                                            : c.text.withValues(alpha: 0.85),
-                                        decoration: s.isCompleted
-                                            ? TextDecoration.lineThrough
-                                            : null,
+                                    child: Padding(
+                                      padding: isPhone(context)
+                                          ? const EdgeInsets.symmetric(
+                                              vertical: 10,
+                                            )
+                                          : EdgeInsets.zero,
+                                      child: Text(
+                                        s.title,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          color: s.isCompleted
+                                              ? c.faint
+                                              : c.text.withValues(alpha: 0.85),
+                                          decoration: s.isCompleted
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                        ),
                                       ),
                                     ),
                                   ),

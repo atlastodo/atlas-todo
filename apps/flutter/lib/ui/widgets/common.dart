@@ -180,6 +180,7 @@ class _FocusableState extends State<_Focusable> {
         ),
       },
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: widget.builder(_focused && onTap != null),
       ),

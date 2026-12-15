@@ -112,10 +112,12 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
     (its refresh refused: signed out from another device, or expired) is a sign-out with removal
     off, and the app says so until the next sign-in: "You were signed out" with "Sign in again to
     keep syncing. Your changes on this device are kept." and a **Sign in** button. When it happens
-    while the app is open, it also opens **Sign in again** at once: the sign-in form with the
-    account's email and server filled in (the email is remembered with the kept state). Signing in
-    there goes on from the kept state (no merge question) and closes it; closing it leaves the
-    banner. Test: `account_security_test`.
+    while the app is open, it also opens **Sign in again** at once: a bottom sheet on phones and a
+    dialog on wider screens, showing the sign-in form embedded directly (no nested card border or
+    duplicate "Sign in" heading/subtitle) with the account's email and server filled in (the email
+    is remembered with the kept state). Signing in there goes on from the kept state (no merge
+    question) and closes it; closing it leaves the banner. Test: `account_security_test`,
+    `account_ui_test`.
 - **SY-A-5** The server is configurable (Settings → Account): a self-hosted server's URL.
 - **SY-A-6** Forgot password: the recovery phrase opens the account's recovery-wrapped keys, answers
   the server's challenge, and re-wraps the keys under a new password; the root key comes back from
@@ -134,9 +136,10 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   (atlas-server 0.1.22 caps wraps at 1 KiB and refuses it; the recovery slot then waits for the
   phrase). Another device migrating first wins.
 - **SY-A-10** Settings → Account → Devices & sessions lists every signed-in device (this one
-  marked, first), with Rename, Sign out for each other device, and Sign out other devices
-  (confirmed). It loads as soon as an account signs in while on Settings → Account and clears on
-  sign-out.
+  marked, first), with Rename, Sign out for each other device, and a Sign out other devices row
+  whose button reads **Sign out others** (distinct from **Sign out**, and confirmed). It loads as
+  soon as an account signs in while on Settings → Account and clears on sign-out. Test:
+  `account_ui_test`, `account_security_test`.
 - **SY-A-10b** Each install is one device. A sign-in (password, passkey, sign-up, recovery) sends a
   name for the device and the install's key: a random value made once and kept across sign-outs
   (on the web, per site). Signing in again from the same install replaces its earlier session

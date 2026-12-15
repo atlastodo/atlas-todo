@@ -600,5 +600,6 @@
  "Show completed": "Vis fuldførte",
  "This device’s clock is {{minutes}} min slow": "Denne enheds ur går {{minutes}} min. for langsomt",
  "Habit check-in": "Vanetjek-ind",
- "invalid": "ugyldig"
+ "invalid": "ugyldig",
+ "Sign out others": "Log andre ud"
 }

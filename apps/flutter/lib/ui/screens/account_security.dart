@@ -295,7 +295,7 @@ class _DevicesSectionState extends State<DevicesSection> {
             OutlinedButton(
               key: const ValueKey('revoke-others'),
               onPressed: _revokeOthers,
-              child: Text(tr('Sign out')),
+              child: Text(tr('Sign out others')),
             ),
             description: tr(
               'Sign every other phone, browser and computer out of your account.',

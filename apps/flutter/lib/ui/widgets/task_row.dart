@@ -798,9 +798,15 @@ SwipeAction? swipeActionFor(
 // ─── Checkbox ───────────────────────────────────────────────────────────────
 
 class TaskCheckbox extends StatelessWidget {
-  const TaskCheckbox({super.key, required this.task, this.size = 19});
+  const TaskCheckbox({
+    super.key,
+    required this.task,
+    this.size = 22,
+    this.hitPadding = EdgeInsets.zero,
+  });
   final Task task;
   final double size;
+  final EdgeInsetsGeometry hitPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -813,29 +819,32 @@ class TaskCheckbox extends StatelessWidget {
       label: done ? tr('Reopen') : tr('Complete'),
       checked: done,
       onTap: editable ? () => toggleWithUndo(context, task) : null,
-      builder: (h, f) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: done
-              ? (task.priority == 4 ? c.faint : color)
-              : (h || f || task.priority != 4
-                    ? color.withValues(alpha: 0.1)
-                    : color.withValues(alpha: 0)),
-          border: Border.all(
-            color: done ? color.withValues(alpha: 0) : color,
-            width: 1.6,
+      builder: (h, f) => Padding(
+        padding: hitPadding,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done
+                ? (task.priority == 4 ? c.faint : color)
+                : (h || f || task.priority != 4
+                      ? color.withValues(alpha: 0.1)
+                      : color.withValues(alpha: 0)),
+            border: Border.all(
+              color: done ? color.withValues(alpha: 0) : color,
+              width: 1.6,
+            ),
           ),
+          child: done || h || f
+              ? Icon(
+                  Icons.check,
+                  size: size * 0.62,
+                  color: done ? Colors.white : color,
+                )
+              : null,
         ),
-        child: done || h || f
-            ? Icon(
-                Icons.check,
-                size: size * 0.62,
-                color: done ? Colors.white : color,
-              )
-            : null,
       ),
     );
     if (!editable) return target;
@@ -979,6 +988,8 @@ class _TaskRow extends StatelessWidget {
     final selecting = selection?.active ?? false;
     final selected = selection?.contains(t.id) ?? false;
     final hasCursor = selection?.cursor == t.id;
+    final phone = isPhone(context);
+    final phoneCheck = phone && !selecting;
     if (hasCursor) {
       // Keep the keyboard cursor on screen as j/k walks the list.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1029,7 +1040,9 @@ class _TaskRow extends StatelessWidget {
           selecting ? selection : null,
           t.id,
           Container(
-            padding: EdgeInsets.fromLTRB(depth > 0 ? 16 : 6, 10, 6, 10),
+            padding: phoneCheck
+                ? EdgeInsets.only(left: depth > 0 ? 4 : 0, right: 6)
+                : EdgeInsets.fromLTRB(depth > 0 ? 16 : 6, 10, 6, 10),
             decoration: BoxDecoration(
               color: selected
                   ? c.accentSoft
@@ -1047,203 +1060,222 @@ class _TaskRow extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: selecting
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          // L-S-9: larger on phones, where they are what paints.
-                          child: SelectMark(
-                            selected: selected,
-                            size: isPhone(context) ? 26 : 21,
-                          ),
-                        )
-                      : TaskCheckbox(task: t),
-                ),
-                const SizedBox(width: 12),
+                if (selecting) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      // L-S-9: larger on phones, where they are what paints.
+                      child: SelectMark(
+                        selected: selected,
+                        size: phone ? 26 : 21,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ] else if (phone)
+                  // T-R-3: generous 46×46 tap target on phone so taps near the circle complete.
+                  TaskCheckbox(
+                    task: t,
+                    hitPadding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
+                  )
+                else ...[
+                  TaskCheckbox(task: t),
+                  const SizedBox(width: 12),
+                ],
                 // T-R-7: the title takes what the meta leaves; the meta drops under it on a tight row.
                 Expanded(
-                  child: _TitleMeta(
-                    title: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (renaming == t.id && editable)
-                          _RenameField(task: t)
-                        else
-                          Text(
-                            t.title,
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1.4,
-                              color: t.isCompleted ? c.faint : c.text,
-                              decoration: t.isCompleted
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                              decorationColor: c.faint,
+                  child: Padding(
+                    padding: phoneCheck
+                        ? const EdgeInsets.symmetric(vertical: 11)
+                        : EdgeInsets.zero,
+                    child: _TitleMeta(
+                      title: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (renaming == t.id && editable)
+                            _RenameField(task: t)
+                          else
+                            Text(
+                              t.title,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.4,
+                                color: t.isCompleted ? c.faint : c.text,
+                                decoration: t.isCompleted
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                                decorationColor: c.faint,
+                              ),
                             ),
-                          ),
-                        if (t.notes.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              t.notes,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: c.faint),
+                          if (t.notes.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                t.notes,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: c.faint),
+                              ),
                             ),
-                          ),
-                        if (showProject)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Row(
-                              children: [
-                                if (t.projectId != null) ...[
-                                  Dot(
-                                    hex(
-                                      store.project(t.projectId)?.color ??
-                                          '#a3a3a3',
+                          if (showProject)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Row(
+                                children: [
+                                  if (t.projectId != null) ...[
+                                    Dot(
+                                      hex(
+                                        store.project(t.projectId)?.color ??
+                                            '#a3a3a3',
+                                      ),
+                                      size: 6,
                                     ),
-                                    size: 6,
-                                  ),
-                                  const SizedBox(width: 5),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    store.breadcrumb(t),
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: c.faint,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (labels.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: Wrap(
-                              spacing: 4,
-                              runSpacing: 4,
-                              children: [
-                                for (final l in labels)
-                                  _LabelChip(name: l.name, color: hex(l.color)),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                    // T-R-6: hover actions overlay the title's end, so the row never reflows.
-                    actions: hovered && !selecting
-                        ? ColoredBox(
-                            color: c.hover,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (hovered &&
-                                    !selecting &&
-                                    onAddSubtask != null)
-                                  _Slim(
-                                    IconBtn(
-                                      icon: Icons.playlist_add,
-                                      size: 17,
-                                      tooltip: tr('Add subtask'),
-                                      onTap: onAddSubtask,
-                                    ),
-                                  ),
-                                if (hovered && !selecting)
-                                  _Slim(
-                                    Builder(
-                                      builder: (ctx) => IconBtn(
-                                        icon: Icons.more_horiz,
-                                        size: 17,
-                                        tooltip: tr('More'),
-                                        onTap: () {
-                                          final box =
-                                              ctx.findRenderObject()
-                                                  as RenderBox;
-                                          showTaskMenu(
-                                            ctx,
-                                            t,
-                                            box.localToGlobal(
-                                              box.size.bottomLeft(Offset.zero),
-                                            ),
-                                          );
-                                        },
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      store.breadcrumb(t),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: c.faint,
                                       ),
                                     ),
                                   ),
-                              ],
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                    meta: Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (subtaskCount != null) ...[
-                            const SizedBox(width: 6),
-                            Icon(
-                              Icons.check_circle_outline,
-                              size: 14,
-                              color: c.faint,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              '${subtaskCount!.$1}/${subtaskCount!.$2}',
-                              style: TextStyle(fontSize: 12, color: c.faint),
-                            ),
-                          ],
-                          if (t.recurrence != null) ...[
-                            const SizedBox(width: 10),
-                            Tooltip(
-                              message:
-                                  formatRule(t.recurrence!) ?? t.recurrence!,
-                              child: Icon(
-                                Icons.repeat,
-                                size: 15,
-                                color: c.faint,
+                                ],
                               ),
                             ),
-                          ],
-                          if (t.priority < 4) ...[
-                            const SizedBox(width: 10),
-                            Icon(
-                              Icons.outlined_flag,
-                              size: 16,
-                              color: priorityColors[t.priority],
-                            ),
-                          ],
-                          if (t.dueAt != null) ...[
-                            const SizedBox(width: 12),
-                            Text(
-                              formatDueRelative(t.dueAt!, now),
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: dueColor,
-                                fontWeight: overdue ? FontWeight.w500 : null,
+                          if (labels.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Wrap(
+                                spacing: 4,
+                                runSpacing: 4,
+                                children: [
+                                  for (final l in labels)
+                                    _LabelChip(
+                                      name: l.name,
+                                      color: hex(l.color),
+                                    ),
+                                ],
                               ),
                             ),
-                          ],
-                          if (onToggleExpanded != null)
-                            _Slim(
-                              IconBtn(
-                                icon: expanded
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
-                                size: 18,
-                                tooltip: expanded
-                                    ? tr('Hide subtasks')
-                                    : tr('Show subtasks'),
-                                onTap: onToggleExpanded,
+                        ],
+                      ),
+                      // T-R-6: hover actions overlay the title's end, so the row never reflows.
+                      actions: hovered && !selecting
+                          ? ColoredBox(
+                              color: c.hover,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (hovered &&
+                                      !selecting &&
+                                      onAddSubtask != null)
+                                    _Slim(
+                                      IconBtn(
+                                        icon: Icons.playlist_add,
+                                        size: 17,
+                                        tooltip: tr('Add subtask'),
+                                        onTap: onAddSubtask,
+                                      ),
+                                    ),
+                                  if (hovered && !selecting)
+                                    _Slim(
+                                      Builder(
+                                        builder: (ctx) => IconBtn(
+                                          icon: Icons.more_horiz,
+                                          size: 17,
+                                          tooltip: tr('More'),
+                                          onTap: () {
+                                            final box =
+                                                ctx.findRenderObject()
+                                                    as RenderBox;
+                                            showTaskMenu(
+                                              ctx,
+                                              t,
+                                              box.localToGlobal(
+                                                box.size.bottomLeft(
+                                                  Offset.zero,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             )
-                          else
-                            const SizedBox(width: 6),
-                        ],
+                          : const SizedBox.shrink(),
+                      meta: Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (subtaskCount != null) ...[
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.check_circle_outline,
+                                size: 14,
+                                color: c.faint,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                '${subtaskCount!.$1}/${subtaskCount!.$2}',
+                                style: TextStyle(fontSize: 12, color: c.faint),
+                              ),
+                            ],
+                            if (t.recurrence != null) ...[
+                              const SizedBox(width: 10),
+                              Tooltip(
+                                message:
+                                    formatRule(t.recurrence!) ?? t.recurrence!,
+                                child: Icon(
+                                  Icons.repeat,
+                                  size: 15,
+                                  color: c.faint,
+                                ),
+                              ),
+                            ],
+                            if (t.priority < 4) ...[
+                              const SizedBox(width: 10),
+                              Icon(
+                                Icons.outlined_flag,
+                                size: 16,
+                                color: priorityColors[t.priority],
+                              ),
+                            ],
+                            if (t.dueAt != null) ...[
+                              const SizedBox(width: 12),
+                              Text(
+                                formatDueRelative(t.dueAt!, now),
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: dueColor,
+                                  fontWeight: overdue ? FontWeight.w500 : null,
+                                ),
+                              ),
+                            ],
+                            if (onToggleExpanded != null)
+                              _Slim(
+                                IconBtn(
+                                  icon: expanded
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  size: 18,
+                                  tooltip: expanded
+                                      ? tr('Hide subtasks')
+                                      : tr('Show subtasks'),
+                                  onTap: onToggleExpanded,
+                                ),
+                              )
+                            else
+                              const SizedBox(width: 6),
+                          ],
+                        ),
                       ),
                     ),
                   ),

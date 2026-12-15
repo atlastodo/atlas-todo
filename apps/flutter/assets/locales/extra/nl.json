@@ -600,5 +600,6 @@
  "Show completed": "Voltooide tonen",
  "This device’s clock is {{minutes}} min slow": "De klok van dit apparaat loopt {{minutes}} min achter",
  "Habit check-in": "Gewoonte-check-in",
- "invalid": "ongeldig"
+ "invalid": "ongeldig",
+ "Sign out others": "Andere uitloggen"
 }

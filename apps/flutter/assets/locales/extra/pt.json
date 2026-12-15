@@ -600,5 +600,6 @@
  "Show completed": "Mostrar concluídas",
  "This device’s clock is {{minutes}} min slow": "O relógio deste dispositivo está {{minutes}} min atrasado",
  "Habit check-in": "Registro de hábito",
- "invalid": "inválido"
+ "invalid": "inválido",
+ "Sign out others": "Sair dos outros"
 }

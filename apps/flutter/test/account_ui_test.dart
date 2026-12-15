@@ -18,6 +18,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:atlas/sync/account_controller.dart';
 import 'package:atlas/ui/screens/account.dart';
+import 'package:atlas/ui/screens/account_security.dart';
+import 'package:atlas/ui/theme.dart';
 import 'package:atlas/ui/widgets/common.dart' show PageHeader;
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -493,9 +495,17 @@ void main() {
       await settle(tester);
       final dialog = find.byKey(const ValueKey('sign-in-again'));
       expect(dialog, findsOneWidget);
+      expect(find.byType(Dialog), findsOneWidget);
       expect(
         find.descendant(of: dialog, matching: find.text('me@example.test')),
         findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining('replaces what is on this device'),
+        ),
+        findsNothing,
       );
       await tester.tap(
         find.descendant(of: dialog, matching: find.byTooltip('Close')),
@@ -507,6 +517,79 @@ void main() {
       await settle(tester);
       expect(dialog, findsOneWidget);
       await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'SY-A-4b: on phones Sign in again opens as a bottom sheet without a duplicate sign-in heading',
+    (tester) async {
+      await pumpApp(tester, size: phone);
+      final account = AccountScope.maybeOf(
+        tester.element(find.byType(PageHeader).first),
+      )!;
+      account
+        ..signedOutByServer = true
+        ..offerSignIn = true
+        ..signedOutEmail = 'me@example.test';
+      await tester.runAsync(() => account.setServer(account.server));
+      await settle(tester);
+      await settle(tester);
+
+      final sheet = find.byKey(const ValueKey('sign-in-again'));
+      expect(sheet, findsOneWidget);
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byKey(const ValueKey('sheet-drag-handle')), findsOneWidget);
+      expect(
+        find.descendant(of: sheet, matching: find.text('me@example.test')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.textContaining('replaces what is on this device'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.byTooltip('Close')),
+      );
+      await settle(tester);
+      expect(sheet, findsNothing);
+      expect(find.text('You were signed out'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'SY-A-10: Sign out other devices button reads “Sign out others”',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final account = _TwoDevicesAccount(store)..session = fakeSession();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme('indigo', false),
+          home: Scaffold(
+            body: AccountScope(
+              account: account,
+              child: const SingleChildScrollView(child: DevicesSection()),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      final revokeOthers = find.byKey(const ValueKey('revoke-others'));
+      expect(revokeOthers, findsOneWidget);
+      expect(
+        find.descendant(
+          of: revokeOthers,
+          matching: find.text('Sign out others'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: revokeOthers, matching: find.text('Sign out')),
+        findsNothing,
+      );
     },
   );
 
@@ -565,4 +648,14 @@ void main() {
       }
     },
   );
+}
+
+class _TwoDevicesAccount extends AccountController {
+  _TwoDevicesAccount(super.store);
+
+  @override
+  Future<List<Map>> listSessions() async => [
+    {'device_id': 'd1', 'device_name': 'Laptop', 'current': true},
+    {'device_id': 'd2', 'device_name': 'Phone', 'current': false},
+  ];
 }

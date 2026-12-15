@@ -5,7 +5,7 @@ import '../secret_clipboard.dart';
 
 import 'dart:async';
 
-import '../widgets/sheet.dart' show openOnce;
+import '../widgets/sheet.dart' show isPhone, openOnce, showSheet;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -117,9 +117,14 @@ class AccountSection extends StatelessWidget {
 enum _Mode { signIn, create, recover }
 
 class _SignInForm extends StatefulWidget {
-  const _SignInForm(this.account, {this.initialCreate = false});
+  const _SignInForm(
+    this.account, {
+    this.initialCreate = false,
+    this.embedded = false,
+  });
   final AccountController account;
   final bool initialCreate;
+  final bool embedded;
   @override
   State<_SignInForm> createState() => _SignInFormState();
 }
@@ -342,23 +347,66 @@ class _SignInFormState extends State<_SignInForm> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final phone = isPhone(context);
+    final showHeader = !widget.embedded || _mode != _Mode.signIn;
     InputDecoration deco(String label, {String? hint}) => InputDecoration(
       labelText: label,
       hintText: hint,
       border: const OutlineInputBorder(),
-      isDense: true,
+      isDense: !phone,
     );
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        border: Border.all(color: c.border),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: AutofillGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    final primaryBtn = FilledButton(
+      onPressed: _busy ? null : _submit,
+      child: _busy
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Text(switch (_mode) {
+              _Mode.create => tr('Create account'),
+              _Mode.signIn => tr('Sign in'),
+              _Mode.recover => tr('Recover'),
+            }),
+    );
+    final passkeyBtn = _mode == _Mode.create && _showPasskeys
+        ? OutlinedButton.icon(
+            key: const ValueKey('passkey-sign-up'),
+            onPressed: _busy ? null : _passkeySignUp,
+            icon: const Icon(Icons.fingerprint, size: 18),
+            label: Text(tr('Create account with a passkey')),
+          )
+        : _mode == _Mode.signIn && _showPasskeys
+        ? OutlinedButton.icon(
+            key: const ValueKey('passkey-sign-in'),
+            onPressed: _busy ? null : _passkey,
+            icon: const Icon(Icons.fingerprint, size: 18),
+            label: Text(tr('Sign in with a passkey')),
+          )
+        : null;
+    final modeButtons = [
+      for (final (mode, label) in [
+        (_Mode.signIn, tr('I have an account')),
+        (_Mode.create, tr('Create an account')),
+        (_Mode.recover, tr('Forgot password?')),
+      ])
+        if (mode != _mode)
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _mode = mode;
+                    _error = null;
+                    _scheduled = null;
+                  }),
+            child: Text(label),
+          ),
+    ];
+    final body = AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showHeader) ...[
             Text(
               switch (_mode) {
                 _Mode.create => tr('Create an account'),
@@ -380,181 +428,156 @@ class _SignInFormState extends State<_SignInForm> {
               ),
             }, style: TextStyle(color: c.muted, fontSize: 13)),
             const SizedBox(height: 16),
+          ],
+          TextField(
+            controller: _server,
+            decoration: deco(tr('Server'), hint: 'https://atlas.example.com'),
+            keyboardType: TextInputType.url,
+            // SY-A-13: not part of the login a password manager saves.
+            autofillHints: null,
+            enabled: !_busy,
+            onChanged: (_) => _probeServer(),
+          ),
+          const SizedBox(height: 12),
+          if (_creating) ...[
             TextField(
-              controller: _server,
-              decoration: deco(tr('Server'), hint: 'https://atlas.example.com'),
-              keyboardType: TextInputType.url,
-              // SY-A-13: not part of the login a password manager saves.
-              autofillHints: null,
-              enabled: !_busy,
-              onChanged: (_) => _probeServer(),
+              controller: _name,
+              decoration: deco(tr('Name (optional)')),
+              autofillHints: const [AutofillHints.name],
+              readOnly: _busy,
             ),
             const SizedBox(height: 12),
-            if (_creating) ...[
-              TextField(
-                controller: _name,
-                decoration: deco(tr('Name (optional)')),
-                autofillHints: const [AutofillHints.name],
-                readOnly: _busy,
+            TextField(
+              controller: _invite,
+              decoration: deco(
+                tr('Invite code'),
+                hint: tr('Only needed when signup is closed'),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _invite,
-                decoration: deco(
-                  tr('Invite code'),
-                  hint: tr('Only needed when signup is closed'),
-                ),
-                autofillHints: null,
-                autocorrect: false,
-                readOnly: _busy,
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (webLoginForm && _mode != _Mode.recover)
-              webLoginFields(
-                email: _email,
-                password: _password,
-                newPassword: _creating,
-                busy: _busy,
-                onSubmit: _submit,
-                emailLabel: tr('Email'),
-                passwordLabel: tr('Password'),
-              )
-            else ...[
-              TextField(
-                controller: _email,
-                decoration: deco(tr('Email')),
-                keyboardType: TextInputType.emailAddress,
-                // SY-A-13: the account name a password manager files the login under.
-                autofillHints: const [
-                  AutofillHints.username,
-                  AutofillHints.email,
-                ],
-                readOnly: _busy,
-              ),
-              const SizedBox(height: 12),
-              if (_mode == _Mode.recover) ...[
-                TextField(
-                  controller: _phrase,
-                  decoration: deco(tr('Recovery phrase'), hint: tr('24 words')),
-                  autofillHints: null,
-                  minLines: 2,
-                  maxLines: 3,
-                  readOnly: _busy,
-                  autocorrect: false,
-                ),
-                const SizedBox(height: 12),
+              autofillHints: null,
+              autocorrect: false,
+              readOnly: _busy,
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (webLoginForm && _mode != _Mode.recover)
+            webLoginFields(
+              email: _email,
+              password: _password,
+              newPassword: _creating,
+              busy: _busy,
+              onSubmit: _submit,
+              emailLabel: tr('Email'),
+              passwordLabel: tr('Password'),
+            )
+          else ...[
+            TextField(
+              controller: _email,
+              decoration: deco(tr('Email')),
+              keyboardType: TextInputType.emailAddress,
+              // SY-A-13: the account name a password manager files the login under.
+              autofillHints: const [
+                AutofillHints.username,
+                AutofillHints.email,
               ],
+              readOnly: _busy,
+            ),
+            const SizedBox(height: 12),
+            if (_mode == _Mode.recover) ...[
               TextField(
-                controller: _password,
-                decoration: deco(
-                  _mode == _Mode.recover ? tr('New password') : tr('Password'),
-                ),
-                obscureText: true,
-                autofillHints: [
-                  _mode == _Mode.signIn
-                      ? AutofillHints.password
-                      : AutofillHints.newPassword,
-                ],
-                // Read-only, not disabled, while signing in: a disabled field drops the browser's form
-                // before it can offer to save the login (SY-A-13).
+                controller: _phrase,
+                decoration: deco(tr('Recovery phrase'), hint: tr('24 words')),
+                autofillHints: null,
+                minLines: 2,
+                maxLines: 3,
                 readOnly: _busy,
-                onSubmitted: (_) => _submit(),
+                autocorrect: false,
               ),
+              const SizedBox(height: 12),
             ],
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  _error!,
-                  key: const ValueKey('account-error'),
-                  style: TextStyle(color: c.danger, fontSize: 13),
+            TextField(
+              controller: _password,
+              decoration: deco(
+                _mode == _Mode.recover ? tr('New password') : tr('Password'),
+              ),
+              obscureText: true,
+              autofillHints: [
+                _mode == _Mode.signIn
+                    ? AutofillHints.password
+                    : AutofillHints.newPassword,
+              ],
+              // Read-only, not disabled, while signing in: a disabled field drops the browser's form
+              // before it can offer to save the login (SY-A-13).
+              readOnly: _busy,
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                _error!,
+                key: const ValueKey('account-error'),
+                style: TextStyle(color: c.danger, fontSize: 13),
+              ),
+            ),
+          if (_insecureRetry case final retry?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  key: const ValueKey('allow-insecure'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          await widget.account.allowInsecureServer();
+                          await retry();
+                        },
+                  child: Text(tr('Connect over http anyway')),
                 ),
               ),
-            if (_insecureRetry case final retry?)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton(
-                    key: const ValueKey('allow-insecure'),
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            await widget.account.allowInsecureServer();
-                            await retry();
-                          },
-                    child: Text(tr('Connect over http anyway')),
-                  ),
+            ),
+          if (_scheduled != null && _mode == _Mode.signIn)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  key: const ValueKey('restore-account'),
+                  onPressed: _busy ? null : () => _submit(restore: true),
+                  child: Text(tr('Cancel deletion and restore account')),
                 ),
               ),
-            if (_scheduled != null && _mode == _Mode.signIn)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton(
-                    key: const ValueKey('restore-account'),
-                    onPressed: _busy ? null : () => _submit(restore: true),
-                    child: Text(tr('Cancel deletion and restore account')),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
+            ),
+          const SizedBox(height: 16),
+          if (phone) ...[
+            primaryBtn,
+            if (passkeyBtn != null) ...[const SizedBox(height: 8), passkeyBtn],
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.center,
+              children: modeButtons,
+            ),
+          ] else
             Wrap(
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(switch (_mode) {
-                          _Mode.create => tr('Create account'),
-                          _Mode.signIn => tr('Sign in'),
-                          _Mode.recover => tr('Recover'),
-                        }),
-                ),
-                if (_mode == _Mode.create && _showPasskeys)
-                  OutlinedButton.icon(
-                    key: const ValueKey('passkey-sign-up'),
-                    onPressed: _busy ? null : _passkeySignUp,
-                    icon: const Icon(Icons.fingerprint, size: 18),
-                    label: Text(tr('Create account with a passkey')),
-                  ),
-                if (_mode == _Mode.signIn && _showPasskeys)
-                  OutlinedButton.icon(
-                    key: const ValueKey('passkey-sign-in'),
-                    onPressed: _busy ? null : _passkey,
-                    icon: const Icon(Icons.fingerprint, size: 18),
-                    label: Text(tr('Sign in with a passkey')),
-                  ),
-                for (final (mode, label) in [
-                  (_Mode.signIn, tr('I have an account')),
-                  (_Mode.create, tr('Create an account')),
-                  (_Mode.recover, tr('Forgot password?')),
-                ])
-                  if (mode != _mode)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _mode = mode;
-                              _error = null;
-                              _scheduled = null;
-                            }),
-                      child: Text(label),
-                    ),
-              ],
+              children: [primaryBtn, ?passkeyBtn, ...modeButtons],
             ),
-          ],
-        ),
+        ],
       ),
+    );
+    if (widget.embedded) return body;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: body,
     );
   }
 }
@@ -1077,18 +1100,34 @@ class _SignOutDialogState extends State<_SignOutDialog> {
 }
 
 /// SY-A-4b: **Sign in again**, after the server ended the session: the sign-in form with the
-/// account's email and server filled in. It closes once signed in.
+/// account's email and server filled in. A bottom sheet on phones, a dialog on wider screens;
+/// closes once signed in.
 Future<void> showSignInAgain(BuildContext context) => openOnce(
   context,
   'sign-in-again',
-  () => showDialog<void>(
-    context: context,
-    builder: (ctx) => const _SignInAgain(),
-  ),
+  () => isPhone(context)
+      ? showSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          useSafeArea: true,
+          backgroundColor: context.c.surface,
+          builder: (ctx) => Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: const SafeArea(top: false, child: _SignInAgain(sheet: true)),
+          ),
+        )
+      : showDialog<void>(
+          context: context,
+          builder: (ctx) => const _SignInAgain(),
+        ),
 );
 
 class _SignInAgain extends StatefulWidget {
-  const _SignInAgain();
+  const _SignInAgain({this.sheet = false});
+  final bool sheet;
   @override
   State<_SignInAgain> createState() => _SignInAgainState();
 }
@@ -1119,41 +1158,55 @@ class _SignInAgainState extends State<_SignInAgain> {
   @override
   Widget build(BuildContext context) {
     final a = _account;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                tr('Sign in again'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            IconBtn(
+              icon: Icons.close,
+              tooltip: tr('Close'),
+              onTap: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          tr(
+            'You were signed out. Sign in again to keep syncing. Your changes on this device are kept.',
+          ),
+          style: TextStyle(color: context.c.muted, fontSize: 13.5),
+        ),
+        const SizedBox(height: 20),
+        if (a != null && !a.signedIn) _SignInForm(a, embedded: true),
+      ],
+    );
+    if (widget.sheet) {
+      return ConstrainedBox(
+        key: const ValueKey('sign-in-again'),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: content,
+        ),
+      );
+    }
     return Dialog(
       key: const ValueKey('sign-in-again'),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      tr('Sign in again'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconBtn(
-                    icon: Icons.close,
-                    tooltip: tr('Close'),
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                tr(
-                  'You were signed out. Sign in again to keep syncing. Your changes on this device are kept.',
-                ),
-                style: TextStyle(color: context.c.muted, fontSize: 13),
-              ),
-              if (a != null && !a.signedIn) _SignInForm(a),
-            ],
-          ),
+          child: content,
         ),
       ),
     );
