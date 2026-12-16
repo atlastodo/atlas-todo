@@ -27,7 +27,7 @@ Try it at [app.atlastodo.dev](https://app.atlastodo.dev) (a test server that may
 and ideas go to [Discussions](https://github.com/atlastodo/atlas-todo/discussions); see
 [Getting help](#getting-help).
 
-https://github.com/user-attachments/assets/64eb8e44-dfdd-4231-9dc5-579d463a158e
+https://github.com/user-attachments/assets/ee568805-cd26-4a58-b186-53bad8382b6b
 
 <p>
   <img src="docs/screenshots/task-detail.png" alt="The task detail: notes, subtasks, attachments and comments next to a properties panel with due date, priority, labels, repeat and reminders">
