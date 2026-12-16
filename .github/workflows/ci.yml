@@ -225,6 +225,32 @@ jobs:
           tool: cargo-nextest@0.9.143
       - run: cargo nextest run --workspace --locked
 
+  # The crates and their locked dependencies (core's included) on the oldest Rust that Cargo.toml
+  # says they build with; the other jobs use rust-toolchain.toml's.
+  msrv:
+    name: MSRV
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the workspace rust-version
+        # Read from Cargo.toml so raising the MSRV is a one-line manifest change.
+        run: |
+          msrv="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          test -n "$msrv" || { echo "::error::No rust-version in Cargo.toml"; exit 1; }
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          # Overrides rust-toolchain.toml for the rest of the job.
+          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+          # rust-cache keys on every installed toolchain: keep only ours, as core's CI does.
+          rustup toolchain list | cut -d" " -f1 | grep -v "^$msrv-" | xargs -r -n1 rustup toolchain uninstall
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
+      - run: cargo check --workspace --all-targets --locked
+
   # The server image's Dockerfile (release.yml builds and pushes it), on a stub web build: the image
   # must start on the pinned core base, serve the stub at / and answer the API.
   docker:
