@@ -185,7 +185,14 @@ void main() {
       );
       d = diffSchedule([a], {'a': 10, 'old': null});
       expect(d.toCancel, ['old']);
-      expect(diffSchedule([a], {'a': 10}, rebook: true).toSchedule, [a]);
+      d = diffSchedule([a, b], {'a': 10, 'b': 20}, reworded: {'a'});
+      expect(
+        [d.toSchedule, d.toCancel],
+        [
+          [a],
+          isEmpty,
+        ],
+      );
     });
   });
 
@@ -291,6 +298,77 @@ void main() {
     io.respond!(r.id, reminderCompleteAction);
     expect(store.task(t.id)!.isCompleted, isFalse);
     service.dispose();
+  });
+
+  group('RM-3: the OS delivers', () {
+    late AppStore store;
+    late RecordingNotifier io;
+    late int clock;
+    ReminderService launch() => ReminderService(store, io)..clock = () => clock;
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      store = emptyStoreForReminders();
+      io = RecordingNotifier();
+      clock = store.now;
+    });
+
+    test(
+      'a delivered notification stays until its task is completed',
+      () async {
+        final t = store.addTask(title: 'Call');
+        final r = store.setReminder(t, at: clock + 60000);
+        final service = launch();
+        await service.start();
+        clock += 90000;
+        service.check();
+        await service.reconcile();
+        expect([io.cancelled, io.shown], [isEmpty, isEmpty]);
+        store.toggleTask(t);
+        await service.reconcile();
+        expect(io.cancelled, [r.id]);
+        service.dispose();
+      },
+    );
+
+    test(
+      'one delivered while the app was closed is not announced again',
+      () async {
+        final t = store.addTask(title: 'Call');
+        final r = store.setReminder(t, at: clock + 60000);
+        final service = launch();
+        await service.start();
+        service.dispose();
+        io.deliver(r.id);
+        clock += 90000;
+        // One the OS never had (it came in by sync) still is.
+        store.setReminder(store.addTask(title: 'New'), at: clock - 1000);
+        final again = launch();
+        await again.start();
+        expect(
+          [io.shown, io.cancelled],
+          [
+            ['New'],
+            isEmpty,
+          ],
+        );
+        again.dispose();
+      },
+    );
+
+    test('a changed title or first note line is booked anew', () async {
+      final t = store.addTask(title: 'Call');
+      final r = store.setReminder(t, at: clock + 60000);
+      final service = launch();
+      await service.start();
+      store.updateTask(t, (x) {
+        x.title = 'Call Ann';
+        x.notes = 'Her new number';
+      });
+      await service.reconcile();
+      final b = io.booking[r.id]!;
+      expect([b.title, b.body], ['Call Ann', 'Her new number']);
+      service.dispose();
+    });
   });
 
   test('planReminderResponse: complete, snooze an hour, ignore the rest', () {

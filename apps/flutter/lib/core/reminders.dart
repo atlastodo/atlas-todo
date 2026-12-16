@@ -134,27 +134,20 @@ List<ScheduledReminder> futureReminders(
           ScheduledReminder(r.id, at, task.title, reminderBody(task)),
 ];
 
-/// What to book and cancel to get from [scheduled] (id → fire instant) to [desired]. [rebook]
-/// books everything again (the text may have changed).
+/// What to book and cancel to get from [scheduled] (id → fire instant) to [desired]. Those in
+/// [reworded] are booked again: their text changed.
 ({List<ScheduledReminder> toSchedule, List<String> toCancel}) diffSchedule(
   List<ScheduledReminder> desired,
   Map<String, int?> scheduled, {
-  bool rebook = false,
+  Set<String> reworded = const {},
 }) {
   final byId = {for (final d in desired) d.reminderId: d};
-  if (rebook) {
-    return (
-      toSchedule: desired,
-      toCancel: [
-        for (final id in scheduled.keys)
-          if (!byId.containsKey(id)) id,
-      ],
-    );
-  }
   return (
     toSchedule: [
       for (final d in desired)
-        if (scheduled[d.reminderId] != d.fireAt) d,
+        if (scheduled[d.reminderId] != d.fireAt ||
+            reworded.contains(d.reminderId))
+          d,
     ],
     toCancel: [
       for (final id in scheduled.keys)

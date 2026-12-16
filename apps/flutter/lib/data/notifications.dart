@@ -5,10 +5,12 @@
 // mobile app's notify.ts).
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
@@ -321,7 +323,18 @@ class ReminderService {
   final Notifier notifier;
 
   /// Booked id → fire instant (null: adopted from an earlier launch, so always stale).
+  /// One the OS delivered stays in here while its notification may be in the shade.
   final _scheduled = <String, int?>{};
+
+  /// Booked id → the title and body booked.
+  final _texts = <String, (String, String)>{};
+
+  /// Where the bookings are kept, so the next launch knows what the OS delivered meanwhile.
+  static const _bookingsKey = 'atlas.reminderBookings';
+  String _savedBookings = '';
+
+  /// A delivered notification is forgotten (left as it is) after this.
+  static const _deliveredKeepMs = 7 * Duration.millisecondsPerDay;
 
   /// What this session announced (id → fire instant), so an undo that drops a fired stamp
   /// does not announce it twice.
@@ -338,8 +351,15 @@ class ReminderService {
     // RM-3: a tap that started the app (its action too) counts as one while it ran.
     final launch = await notifier.launchedBy();
     if (launch != null) _onResponse(launch.$1, launch.$2);
-    for (final id in await notifier.booked()) {
+    final pending = await notifier.booked();
+    for (final id in pending) {
       _scheduled.putIfAbsent(id, () => null);
+    }
+    // RM-3: booked, due and no longer pending: the OS delivered it while the app was closed.
+    final now = clock();
+    for (final MapEntry(key: id, value: at)
+        in (await _readBookings()).entries) {
+      if (at <= now) _scheduled.putIfAbsent(id, () => at);
     }
     store.addListener(_changed);
     _tick = Timer.periodic(const Duration(seconds: 30), (_) => check());
@@ -406,10 +426,24 @@ class ReminderService {
   Future<void> _doReconcile() async {
     if (!notifier.schedules) return;
     final want = desired();
-    final diff = diffSchedule(want, _scheduled);
+    final now = clock();
+    _scheduled.removeWhere(
+      (_, at) => at != null && now - at > _deliveredKeepMs,
+    );
+    final diff = diffSchedule(
+      want,
+      _scheduled,
+      reworded: {
+        for (final s in want)
+          if (_texts[s.reminderId] != (s.title, s.body)) s.reminderId,
+      },
+    );
     for (final id in diff.toCancel) {
+      // Cancelling would take a delivered notification out of the shade.
+      if (_delivered(id, _scheduled[id], now)) continue;
       await notifier.cancel(id);
       _scheduled.remove(id);
+      _texts.remove(id);
     }
     for (final s in diff.toSchedule) {
       await notifier.schedule(
@@ -417,6 +451,62 @@ class ReminderService {
         withActions: !s.reminderId.startsWith('habit:'),
       );
       _scheduled[s.reminderId] = s.fireAt;
+      _texts[s.reminderId] = (s.title, s.body);
+    }
+    await _saveBookings();
+  }
+
+  /// RM-3: whether the OS delivered [id], booked for [at], and what it reminds of still stands:
+  /// an open task's reminder at that time, or a habit day not recorded yet.
+  bool _delivered(String id, int? at, int now) {
+    if (at == null || at > now || !store.prefs.remindersEnabled) return false;
+    if (id.startsWith('habit:')) {
+      return habitReminders(
+        store.habits.where((h) => id.startsWith('habit:${h.id}:')),
+        (id) => {
+          for (final c in store.checkins.where((c) => c.habitId == id))
+            c.date: c.state,
+        },
+        at - 1,
+        weekStartsOn: store.prefs.weekStartsOn,
+        horizonDays: 1,
+      ).any((s) => s.reminderId == id && s.fireAt == at);
+    }
+    final r = store.reminders
+        .where((x) => x.id == id && x.deletedAt == null)
+        .firstOrNull;
+    final task = r == null ? null : _openTasks[r.taskId];
+    return task != null &&
+        !task.isCompleted &&
+        reminderFireAt(r!, task, TimeZoneRules.current) == at;
+  }
+
+  Future<Map<String, int>> _readBookings() async {
+    if (!notifier.schedules) return const {};
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final raw = jsonDecode(sp.getString(_bookingsKey) ?? '{}') as Map;
+      return {
+        for (final e in raw.entries)
+          if (e.value is int) '${e.key}': e.value as int,
+      };
+    } on Object {
+      return const {};
+    }
+  }
+
+  Future<void> _saveBookings() async {
+    final raw = jsonEncode({
+      for (final e in _scheduled.entries)
+        if (e.value != null) e.key: e.value,
+    });
+    if (raw == _savedBookings) return;
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString(_bookingsKey, raw);
+      _savedBookings = raw;
+    } on Object catch (e) {
+      debugPrint('bookings not kept: $e');
     }
   }
 
@@ -521,7 +611,7 @@ class RecordingNotifier implements Notifier {
   @override
   final bool schedules;
   final booking = <String, ScheduledReminder>{};
-  final shown = <String>[];
+  final shown = <String>[], cancelled = <String>[];
   NotifyPermission perm = NotifyPermission.undecided;
   bool? exact;
   NotificationResponseHandler? respond;
@@ -547,7 +637,14 @@ class RecordingNotifier implements Notifier {
     required bool withActions,
   }) async => shown.add(title);
   @override
-  Future<void> cancel(String id) async => booking.remove(id);
+  Future<void> cancel(String id) async {
+    booking.remove(id);
+    cancelled.add(id);
+  }
+
+  /// The OS shows what was booked under [id]: no longer pending.
+  void deliver(String id) => booking.remove(id);
+
   @override
   Future<List<String>> booked() async => booking.keys.toList();
   @override

@@ -139,6 +139,31 @@ void main() {
     expect([p(r.at!).month, p(r.at!).day, p(r.at!).hour], [10, 10, 9]);
   });
 
+  test('T-M-3: Skip occurrence moves the start and a timed reminder at the same time of day; Undo puts them back', () {
+    TimeZoneRules.current = zone('Europe/Copenhagen');
+    int at(int month, int day, int hour) =>
+        makeInstant(DateTime.now().year + 1, month, day, hour, 0, 0);
+    final s = emptyStore();
+    final t = s.addTask(
+      title: 'Rent',
+      dueAt: at(9, 10, 12),
+      recurrence: 'FREQ=MONTHLY',
+    );
+    s.updateTask(t, (x) => x.startAt = at(9, 9, 8));
+    s.setReminder(t, at: at(9, 10, 9));
+    final before = s.bulkEdit([t], (_) {});
+    final moved = s.skipOccurrence(t)!;
+    List<int?> state() => [
+      s.task(t.id)!.dueAt,
+      s.task(t.id)!.startAt,
+      s.reminderOf(t.id)!.at,
+    ];
+    // Months count from 0: October to November, past the clock change.
+    expect(state(), [at(10, 10, 12), at(10, 9, 8), at(10, 10, 9)]);
+    s.undoSkip(s.changedSince(before), moved);
+    expect(state(), [at(9, 10, 12), at(9, 9, 8), at(9, 10, 9)]);
+  });
+
   test('T-R-4: completing again keeps the next occurrence there is, and makes a deleted one anew', () {
     final s = emptyStore();
     final t = s.addTask(

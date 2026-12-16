@@ -63,6 +63,9 @@ Core rules `swipe.ts` → `lib/core/swipe.dart` (tests `test/swipe_test.dart`).
   `None`, the active one highlighted), and actions grouped into rounded cards (*Task*, *Organize*,
   *Edit*, and a separate bottom group for *Archive* and *Delete*) (`phone_detail_test`).
 - **T-M-3** Skip occurrence advances a recurring task to its next occurrence without completing it.
+  Its start and a fixed-time reminder move by the same days at the same time of day, also across a
+  clock change, as in T-R-4; Undo puts the due date, start and reminder back. Tests `task_row_test`,
+  `next_occurrence_test`.
 
 ## Subtasks
 
@@ -158,7 +161,10 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   unless that morning has passed or reminders are off.
 - **RM-3** On Android, iOS and macOS reminders are booked with the OS, so they arrive with the app
   closed; bookings follow every change (moved, completed, deleted, switched off) and an earlier
-  launch's leftovers are cancelled. Elsewhere, and for whatever the OS did not deliver, the app
+  launch's leftovers are cancelled. A booking shows the task's title and first note line as they are
+  now: changing them books it again. A notification the OS delivered stays in the shade until it is
+  tapped or dismissed, or its task is completed, deleted or given another time, and the app does not
+  announce it a second time, also when it was delivered while the app was closed. Elsewhere, and for whatever the OS did not deliver, the app
   announces a due reminder while it runs (a notification where possible, and a banner with Open).
   Over 15 minutes late it is only marked fired. A task notification has Complete and Snooze 1
   hour; tapping it opens the task. A tap, Complete or Snooze on a notification that starts the
@@ -184,6 +190,9 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
   ("Pending…"); a blob the server refuses stays here ("Failed"). The file key never leaves the
   device except wrapped. Other devices show the name once a held key opens it, else "Attachment".
 - **AT-3** Delete (×) soft-deletes with Undo; it syncs. A trashed task hides its attachments.
+  Deleting for good (one item, or Empty trash) keeps the file on this device as long as Undo or Redo
+  can bring the attachment back, so it comes back with its file; after that the file goes too (at
+  the next start at the latest).
 - **AT-4** Tapping one opens it: an image in a viewer (with Save), any other file saved where the
   person picks (desktop save dialog, Android's SAF save picker, or a download on the web).
   Cancelling the save picker saves nothing and shows no error. Bytes come from this device, else

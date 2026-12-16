@@ -564,7 +564,8 @@ Future<void> showTaskMenu(
     case 'skip':
       if (!editable) return;
       final before = store.bulkEdit([t], (_) {});
-      if (store.skipOccurrence(t)) {
+      final moved = store.skipOccurrence(t);
+      if (moved != null) {
         final undo = store.changedSince(before);
         toast(
           context,
@@ -572,7 +573,7 @@ Future<void> showTaskMenu(
             'date': formatDueRelative(store.task(t.id)!.dueAt!, store.now),
           }),
           action: tr('Undo'),
-          onAction: () => store.restoreSnapshots(undo),
+          onAction: () => store.undoSkip(undo, moved),
         );
       }
     case 'indent':

@@ -201,6 +201,29 @@ void main() {
     expect(s.tasks.length, beforeCount);
   });
 
+  test(
+    'DT-3: an import keeps attachments with their keys, uploaded or not',
+    () async {
+      final s = seeded();
+      final svc = AttachmentService(MemoryBlobCache());
+      s.attachmentService = svc;
+      final t = s.tasks.single;
+      await svc.add(s, t, 'here.txt', [1, 2, 3]);
+      final up = await svc.add(s, t, 'up.txt', [4, 5]);
+      s.releaseAttachment(up, {'v': 2, 'kid': 'k', 'iv': 'i', 'ct': 'c'});
+      importBundle(s, exportBundle(seeded()));
+      // As after a restart: nothing opened is in memory any more.
+      svc.clearMemory();
+      expect(
+        [for (final a in s.attachmentsOn(t.id)) await svc.load(a)],
+        [
+          [1, 2, 3],
+          [4, 5],
+        ],
+      );
+    },
+  );
+
   test('DT-4: clearAll clears trash, reminders, comments, attachments, activities and focus sessions', () async {
     final s = seeded();
     final svc = AttachmentService(MemoryBlobCache());

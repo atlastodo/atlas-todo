@@ -93,7 +93,8 @@ screens show the section list beside the section; phones switch sections in plac
   `passwordCheck`), so exporting works without a connection; only a device that never had one
   online says to try again when online. Test: `account_security_test`.
 - **DT-3** Import… opens a file (or takes pasted text where files cannot be opened) and merges it:
-  each imported field wins over the device's, nothing the file lacks is deleted, unknown kinds and
+  each imported field wins over the device's, nothing the file lacks is deleted (attachments, which
+  no file carries, stay as they are, with their files and keys, uploaded or not), unknown kinds and
   non-canonical ids are skipped, and the port's older export format is read too. The merge is one
   undo step; the toast offers Undo. Tests `transfer_test`.
 - **DT-3b** On the web a picked file (an import, another app's export, an attachment) is read in

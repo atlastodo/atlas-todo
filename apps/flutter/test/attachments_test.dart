@@ -322,7 +322,42 @@ void main() {
       expect(await collab.service.load(got2), file);
     });
 
-    test('purging a task drops unreferenced blobs; forgetAccountData clears memory and project prefs', () async {
+    test('AT-3: deleted for good, a file stays while Undo can bring it back, then goes', () async {
+      SharedPreferences.setMockInitialValues({});
+      final cache = MemoryBlobCache();
+      final service = AttachmentService(cache);
+      final store = emptyStore()
+        ..historyCoalesce = Duration.zero
+        ..attachmentService = service;
+      final t = store.addTask(title: 'A');
+      final a = await service.add(store, t, 'one.txt', file);
+      store.deleteTask(t);
+      store.emptyTrash();
+      await Future<void>.delayed(Duration.zero);
+      store.undo();
+      store.undo();
+      expect(await service.load(store.attachmentsOn(t.id).single), file);
+      store.redo();
+      store.redo();
+      for (var i = 0; i <= AppStore.historyDepth; i++) {
+        store.addTask(title: '$i');
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(await cache.get(a.blobSha), isNull);
+
+      // Closed before that: it goes at the next start.
+      final u = store.addTask(title: 'B');
+      final b = await service.add(store, u, 'two.txt', file);
+      store.deleteTask(u);
+      store.emptyTrash();
+      await Future<void>.delayed(Duration.zero);
+      expect(await cache.get(b.blobSha), isNotNull);
+      await (emptyStore()..attachmentService = service).load();
+      await Future<void>.delayed(Duration.zero);
+      expect(await cache.get(b.blobSha), isNull);
+    });
+
+    test('purging a task drops unreferenced blobs once undo is past; forgetAccountData clears memory and project prefs', () async {
       final store = emptyStore();
       final cache = MemoryBlobCache();
       final service = AttachmentService(cache);
@@ -341,6 +376,7 @@ void main() {
 
       store.deleteTask(t1);
       store.purge(t1);
+      store.applySynced(store.dataJson()); // the history restarts (SY-S-5)
       await Future<void>.delayed(Duration.zero);
       expect(await cache.get(a1.blobSha), isNull);
       expect(await cache.get(a2.blobSha), isNotNull);

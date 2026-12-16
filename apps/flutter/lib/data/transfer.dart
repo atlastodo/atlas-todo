@@ -120,7 +120,11 @@ int importBundle(AppStore store, Map<String, Object?> bundle) {
     }
   }
   if (count > 0) {
-    final data = dataOfEntities(merged.entries)..remove('members');
+    final data = dataOfEntities(merged.entries)
+      ..remove('members')
+      // DT-3: no file carries attachments, and the entities leave out what only this device has
+      // (its files' keys, and those not uploaded yet).
+      ..['attachments'] = store.dataJson()['attachments'];
     try {
       store.replaceData(data);
     } on TypeError {

@@ -77,13 +77,13 @@ Future<void> _start() async {
   final store = AppStore(lexicons);
   await store.refreshDeviceZone();
   // SE-7c: a dev build starts with the sample data (its storage is its own app's).
+  store.attachmentService = AttachmentService(BlobCache.platform());
   await store.load(demo: kDebugMode);
   // A browser check of the WASM Argon2id (`--dart-define=ATLAS_SELFTEST=argon2`): the result
   // goes to the console. Never in a normal build.
   if (const String.fromEnvironment('ATLAS_SELFTEST') == 'argon2') {
     unawaited(argon2SelfTest());
   }
-  store.attachmentService = AttachmentService(BlobCache.platform());
   await _loadLanguage(store.prefs.language);
   store.languageLoader = _loadLanguage;
   store.reminderService = ReminderService(store, LocalNotifier());

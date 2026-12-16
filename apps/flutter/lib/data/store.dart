@@ -296,6 +296,9 @@ enum TrashKind { task, project, folder, section, label, filter, habit }
 
 typedef TrashItem = ({TrashKind kind, String id, String name, int deletedAt});
 
+/// T-M-3: a fixed-time reminder Skip occurrence moved.
+typedef MovedReminder = ({String id, int from, int to});
+
 class AppStore extends ChangeNotifier {
   AppStore(this.lexicons);
 
@@ -446,6 +449,7 @@ class AppStore extends ChangeNotifier {
     }
     _applyPrefs();
     await _keepLoadTheme(sp);
+    _orphanBlobs.addAll(sp.getStringList(_orphanBlobsKey) ?? const []);
     // TZ-2: a first run seeds the last-seen zone silently, so a new install never prompts.
     if (prefs.timezone.isEmpty &&
         prefs.lastSeenTimezone.isEmpty &&
@@ -634,6 +638,7 @@ class AppStore extends ChangeNotifier {
     _sinceStep
       ..reset()
       ..stop();
+    _sweepBlobs();
   }
 
   /// Records a step when the data changed (HI-1); changes close together join one step (HI-2).
@@ -657,6 +662,7 @@ class AppStore extends ChangeNotifier {
     _sinceStep
       ..reset()
       ..start();
+    _sweepBlobs();
   }
 
   /// Puts the data back as it was before the newest step (HI-3). False when there is none.
@@ -2161,18 +2167,37 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Moves a recurring task to its next occurrence without completing it (spec T-M-3).
-  bool skipOccurrence(Task t) {
+  /// Returns the fixed-time reminders it moved, for [undoSkip]; null when the series has no next.
+  List<MovedReminder>? skipOccurrence(Task t) {
     t = _held(t);
-    if (t.recurrence == null || t.dueAt == null) return false;
-    final adv = advanceSeries(t.recurrence!, t.dueAt!, now);
-    if (adv == null) return false;
-    final shift = adv.next - t.dueAt!;
+    if (t.recurrence == null || t.dueAt == null) return null;
+    final due = t.dueAt!;
+    final adv = advanceSeries(t.recurrence!, due, now);
+    if (adv == null) return null;
     t.dueAt = adv.next;
     t.recurrence = adv.rule;
-    if (t.startAt != null) t.startAt = t.startAt! + shift;
+    if (t.startAt != null) t.startAt = shiftWithDue(t.startAt!, due, adv.next);
+    final moved = <MovedReminder>[];
+    for (final r in reminders) {
+      final at = r.at;
+      if (r.taskId != t.id || r.deletedAt != null || at == null) continue;
+      r.at = shiftWithDue(at, due, adv.next);
+      moved.add((id: r.id, from: at, to: r.at!));
+    }
     t.updatedAt = now;
     changed();
-    return true;
+    return moved;
+  }
+
+  /// T-M-3: puts back what [skipOccurrence] changed: the task's fields in [before], and the
+  /// reminders still where it moved them (HI-8).
+  void undoSkip(List<Map<String, dynamic>> before, List<MovedReminder> moved) {
+    for (final m in moved) {
+      for (final r in reminders) {
+        if (r.id == m.id && r.at == m.to) r.at = m.from;
+      }
+    }
+    restoreSnapshots(before);
   }
 
   /// Applies one edit to several tasks as one change. Returns their JSON before, for undo.
@@ -2287,15 +2312,48 @@ class AppStore extends ChangeNotifier {
     _dropOrphanBlobs(gone);
   }
 
+  /// AT-3: blobs whose attachment was deleted for good, kept while the history can bring it back.
+  /// Saved too, so what is left when the app closes goes at the next start.
+  final _orphanBlobs = <String>{};
+  static const _orphanBlobsKey = 'atlas.orphanBlobs';
+
   void _dropOrphanBlobs(Iterable<Attachment> gone) {
+    if (attachmentService == null || gone.isEmpty) return;
+    _orphanBlobs.addAll({for (final a in gone) a.blobSha});
+    _saveOrphanBlobs();
+    _sweepBlobs();
+  }
+
+  /// AT-3: deletes the orphaned blobs no step of the history holds any more.
+  void _sweepBlobs() {
     final service = attachmentService;
-    if (service == null || gone.isEmpty) return;
-    final kept = {for (final a in attachments) a.blobSha};
-    for (final sha in {for (final a in gone) a.blobSha}) {
-      if (!kept.contains(sha)) {
-        unawaited(service.cache.remove(sha).catchError((Object _) {}));
-      }
+    if (service == null || _orphanBlobs.isEmpty) return;
+    final undoable = {
+      for (final s in [..._undo, _current, ..._redo])
+        for (final a in s['attachments'] ?? const <String>[])
+          for (final sha in _orphanBlobs)
+            if (a.contains(sha)) sha,
+    };
+    final done = _orphanBlobs.difference(undoable);
+    if (done.isEmpty) return;
+    final held = {for (final a in attachments) a.blobSha};
+    for (final sha in done.difference(held)) {
+      unawaited(service.cache.remove(sha).catchError((Object _) {}));
     }
+    _orphanBlobs.removeAll(done);
+    _saveOrphanBlobs();
+  }
+
+  void _saveOrphanBlobs() {
+    final list = _orphanBlobs.toList();
+    unawaited(() async {
+      try {
+        final sp = await SharedPreferences.getInstance();
+        await sp.setStringList(_orphanBlobsKey, list);
+      } on Object catch (e) {
+        debugPrint('could not note the files to delete: $e');
+      }
+    }());
   }
 
   /// AC-4: deletes [actor]'s activity entries older than [days] days (others' are theirs);
