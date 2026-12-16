@@ -1,10 +1,12 @@
 // L-D-1: drag to reorder in a smart list under manual sort.
 
+import 'package:atlas/data/models.dart';
 import 'package:atlas/core/grouping.dart';
 import 'package:atlas/data/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app.dart';
+import 'sync_engine_test.dart' show emptyStore;
 
 void main() {
   testWidgets(
@@ -40,4 +42,33 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  test('L-D-1: between two tasks of the same rank, the dragged one still lands there', () {
+    final s = emptyStore();
+    // First in their projects: all ranked alike.
+    final tied = [
+      for (final (i, name) in ['a', 'b', 'c', 'd'].indexed)
+        Task(
+          id: name,
+          title: name,
+          projectId: s.addProject('P$name').id,
+          sortOrder: 1,
+          createdAt: i,
+          updatedAt: i,
+        ),
+    ];
+    s.tasks.addAll(tied);
+    s.tasks.add(
+      Task(id: 'e', title: 'e', sortOrder: 2, createdAt: 9, updatedAt: 9),
+    );
+    s.changed();
+    String order() =>
+        sortTasks(s.liveTasks, SortBy.manual).map((t) => t.title).join();
+    s.reorderNextTo(s.task('d')!, s.task('b')!);
+    expect(order(), 'adbce');
+    s.reorderNextTo(s.task('a')!, s.task('c')!, after: true);
+    expect(order(), 'dbcae');
+    s.reorderNextTo(s.task('e')!, s.task('d')!);
+    expect(order(), 'edbca');
+  });
 }

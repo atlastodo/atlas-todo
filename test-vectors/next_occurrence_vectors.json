@@ -1,0 +1,17 @@
+{
+  "_doc": "The ids of a recurring task's next occurrence (spec T-R-4): a version 8 uuid made of the first 16 bytes of sha256(namespace, 0x00, key). `next` is the id of the occurrence that completing `task` makes (namespace next_occurrence, key the task's id); `next_reminder` is the id of the copy of its `reminder` (namespace next_reminder, key `next`, 0x00, the reminder's id). Read by crates/atlas-todo-rules and apps/flutter/test/next_occurrence_test.dart.",
+  "vectors": [
+    {
+      "task": "00000000-0000-4000-8000-000000000001",
+      "next": "28271a06-f2d6-8c85-a3be-4e427db0cb16",
+      "reminder": "00000000-0000-4000-8000-0000000000a0",
+      "next_reminder": "fe52e0ca-558c-86f1-a173-b2fe56cb90e1"
+    },
+    {
+      "task": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "next": "887e65ad-0858-8e00-bd79-4c2655b42ec0",
+      "reminder": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "next_reminder": "6327a663-ab52-88b7-b3d2-4c06b428d687"
+    }
+  ]
+}

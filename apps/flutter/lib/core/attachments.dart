@@ -51,7 +51,7 @@ class Attachment {
     'meta': meta,
     'sort_order': sortOrder,
     'created_at': createdAt,
-    'deleted_at': ?deletedAt,
+    'deleted_at': deletedAt,
     'local_key': ?localKey,
   };
 

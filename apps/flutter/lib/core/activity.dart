@@ -304,7 +304,7 @@ class TaskComment {
     'body': body,
     'created_at': createdAt,
     'edited_at': editedAt,
-    'deleted_at': ?deletedAt,
+    'deleted_at': deletedAt,
   };
   factory TaskComment.fromJson(Map<String, dynamic> j) => TaskComment(
     id: j['id'] as String,

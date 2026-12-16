@@ -10,8 +10,8 @@ use super::dates::parse_due;
 use super::filter::{evaluate, parse, EvalContext};
 use super::quick_add::{parse_quick_add, QuickAddContext};
 use super::task::{
-    all_tasks, create_task, soft_delete_task, to_task, toggle_task, update_task, CreateTaskInput,
-    Task,
+    all_tasks, create_task, next_occurrence_id, next_reminder_id, soft_delete_task, to_task,
+    toggle_task, update_task, CreateTaskInput, Task,
 };
 use atlas_client::store::Store;
 
@@ -300,6 +300,68 @@ fn task_rule_vectors() {
         assert_eq!(result, s["result"], "{name}: result");
         assert_eq!(got, s["expected"], "{name}");
     }
+}
+
+#[test]
+fn next_occurrence_vectors() {
+    let f = fixture("next_occurrence_vectors.json");
+    for v in f["vectors"].as_array().unwrap() {
+        let s = |k: &str| v[k].as_str().unwrap();
+        assert_eq!(next_occurrence_id(s("task")), s("next"));
+        assert_eq!(
+            next_reminder_id(s("next"), s("reminder")),
+            s("next_reminder")
+        );
+    }
+}
+
+/// T-R-4: completing again after a reopen makes no second next occurrence, unless the first was
+/// deleted; a removed reminder does not come back on it.
+#[test]
+fn completing_again_keeps_one_next_occurrence() {
+    let now = 1_791_972_000_000i64;
+    let mut store = Store::with(
+        Uuid::parse_str("00000000-0000-4000-8000-0000000000ff").unwrap(),
+        Box::new(move || now as u64),
+        Box::new(Uuid::new_v4),
+    );
+    for (k, v) in [
+        ("title", json!("Water plants")),
+        ("due_at", json!(now)),
+        ("recurrence", json!("FREQ=DAILY")),
+    ] {
+        store.set(EntityKind::Task, TASK_ID, k, v);
+    }
+    let removed = "00000000-0000-4000-8000-0000000000a0";
+    for (k, v) in [
+        ("task_id", json!(TASK_ID)),
+        ("offset_min_before_due", json!(10)),
+        ("deleted_at", json!(now)),
+    ] {
+        store.set(EntityKind::Reminder, removed, k, v);
+    }
+    let find = |store: &Store, id: &str| all_tasks(store).into_iter().find(|t| t.id == id);
+    let toggle = |store: &mut Store| {
+        let t = find(store, TASK_ID).unwrap();
+        toggle_task(store, &t, Some("u1"), now, &TimeZone::UTC)
+    };
+
+    let next = toggle(&mut store).unwrap();
+    assert_eq!(store.list(EntityKind::Reminder).len(), 1);
+    store.set(EntityKind::Task, &next, "title", json!("Renamed"));
+    toggle(&mut store);
+    assert_eq!(toggle(&mut store).as_deref(), Some(next.as_str()));
+    assert_eq!(all_tasks(&store).len(), 2);
+    assert_eq!(find(&store, &next).unwrap().title, "Renamed");
+
+    store.set(EntityKind::Task, &next, "deleted_at", json!(now));
+    toggle(&mut store);
+    assert_eq!(toggle(&mut store).as_deref(), Some(next.as_str()));
+    let again = find(&store, &next).unwrap();
+    assert_eq!(
+        (again.title.as_str(), again.deleted_at),
+        ("Water plants", None)
+    );
 }
 
 #[test]

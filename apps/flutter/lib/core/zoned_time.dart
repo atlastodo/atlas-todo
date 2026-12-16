@@ -153,6 +153,23 @@ int addDays(int ms, int n, [TimeZoneRules? zone]) {
   return makeInstant(p.year, p.month, p.day + n, 0, 0, 0, zone);
 }
 
+/// [ms] moved by the days between [fromDue] and [toDue], at the same time of day (a task's start
+/// and reminders, when its due date moves to the next occurrence).
+int shiftWithDue(int ms, int fromDue, int toDue, [TimeZoneRules? zone]) {
+  final p = zonedParts(ms, zone);
+  final days = dayOffset(toDue, fromDue, zone);
+  return makeInstant(
+        p.year,
+        p.month,
+        p.day + days,
+        p.hour,
+        p.minute,
+        p.second,
+        zone,
+      ) +
+      ms % 1000;
+}
+
 bool isAllDay(int dueAt, [TimeZoneRules? zone]) {
   final p = zonedParts(dueAt, zone);
   return p.hour == defaultDueHour && p.minute == defaultDueMinute;

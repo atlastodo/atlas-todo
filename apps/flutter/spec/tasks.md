@@ -15,7 +15,13 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
   cards and detail subtasks too) so taps near the circle complete the task instead of opening its
   details (`task_row_test`).
 - **T-R-4** Completing shows a toast with **Undo**. A recurring task completes this occurrence and spawns the next;
-  the toast says when the next one is due.
+  the toast says when the next one is due. The next occurrence takes the task's fields, its start
+  moved by the same days at the same time of day, and its reminders moved along (a fixed time by
+  the same days, an offset as it is). Its id and its reminders' ids are derived from the completed
+  task's (`test-vectors/next_occurrence_vectors.json`, shared with the CLI), so two devices that
+  complete the same task offline make one next occurrence, not two. Completing a task again whose
+  next occurrence is still there makes no other; one that was deleted is made anew. Undo reopens
+  the task and takes the next occurrence back. Tests `next_occurrence_test`, `task_rules_vectors`.
 - **T-R-5** Subtasks render indented under their parent with a guide line; a caret collapses them.
 - **T-R-7** The title, notes, project and labels take the row's whole width less what the meta
   (T-R-2) needs. Only when the meta leaves the title less than half the row does it move under the
@@ -104,7 +110,7 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 - **RE-1** In the task detail, changing the due date or time, start, priority or estimate of an open
   recurring task with a due date first asks "Edit recurring task": **Just this task** detaches this
   one as a one-off (its rule cleared) and creates the series again from its next occurrence with the
-  old fields; **This and future tasks** edits in place (a moved due date re-anchors a monthly rule's
+  old fields and reminders (T-R-4; its id is derived too, so the same edit on two devices makes one); **This and future tasks** edits in place (a moved due date re-anchors a monthly rule's
   day); **Cancel** changes nothing. A change to the rule itself is always a series edit and never
   forks. Title and notes, edited as you type, apply to the series. Tests `recurring_edit_test`.
 

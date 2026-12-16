@@ -6,7 +6,7 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 
-import '../sync/mapping.dart' show derivedUuid;
+import 'derived_id.dart';
 import 'recurrence.dart';
 import 'zoned_time.dart';
 

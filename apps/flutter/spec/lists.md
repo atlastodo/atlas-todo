@@ -23,7 +23,10 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
   with its kind, "Deleted <when>" and "N days left"; each has Restore and Delete forever, and Empty
   trash removes all (after a confirm). An item 30 days in the trash is removed for good when the
   app opens and every 6 hours while it runs, on whichever device gets there first (the removals
-  sync). Removing a project or folder for good takes its sections, tasks, nested projects and
+  sync). Signed in, that waits for a sync round that went through, so what another device restored
+  meanwhile is not removed; a device the server signed out (SY-A-4b) removes nothing until it is
+  signed in again. What sits in a shared project this account may not edit (SH-8) is listed without
+  Restore and Delete forever, and neither Empty trash nor the 30 days remove it here. Removing a project or folder for good takes its sections, tasks, nested projects and
   their activity along; a section its tasks; a routine its members and check-ins; a task its
   reminders, comments, attachments and activity; a label leaves the tasks that wore it. Deleting
   records `project_deleted` / `section_deleted` (and `*_restored` on restore); removing for good
@@ -89,7 +92,8 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 
 - **L-D-1** In Today, Upcoming, Inbox, All tasks, a filter or a label sorted **Manual**, rows drag
   (long press) like a project's: a drop before or after a row only reorders (the task keeps its
-  project and section; its rank lands between the target and the target's neighbour), and a drop
+  project and section; its rank lands between the target and the target's neighbour; where those two
+  have the same rank, the tasks tied with them are renumbered to make room), and a drop
   onto a row nests it (T-DD-3). Other sorts don't drag (`smart_reorder_test`).
 
 ## Rename in place

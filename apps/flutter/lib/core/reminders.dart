@@ -31,7 +31,7 @@ class Reminder {
     'offset_min_before_due': offsetMinBeforeDue,
     'fired_at': firedAt,
     'created_at': createdAt,
-    'deleted_at': ?deletedAt,
+    'deleted_at': deletedAt,
   };
   factory Reminder.fromJson(Map<String, dynamic> j) {
     int? n(Object? v) => v is num ? v.toInt() : null;

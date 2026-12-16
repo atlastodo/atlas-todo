@@ -63,12 +63,12 @@ class _PlanDayState extends State<_PlanDay> {
     final writes = planDayWrites(_items, _decisions, endOfDay(_now));
     Navigator.pop(context);
     if (writes.isEmpty) return;
-    final before = store.applyPlanDay(writes);
+    final undo = store.changedSince(store.applyPlanDay(writes));
     toast(
       context,
       trn('Planned {{count}} task', 'Planned {{count}} tasks', writes.length),
       action: tr('Undo'),
-      onAction: () => store.restoreSnapshots(before),
+      onAction: () => store.restoreSnapshots(undo),
     );
   }
 

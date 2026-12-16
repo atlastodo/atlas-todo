@@ -17,6 +17,8 @@ reschedule…). Asked for in this port: every change can be taken back and redon
   **Undo** action; with nothing to undo or redo it says "Nothing to undo" / "Nothing to redo".
 - **HI-7** Undo and Redo are also buttons: in the sidebar header on wide screens (disabled when there
   is nothing to undo or redo) and at the top of the phone menu.
-- **HI-8** The toasts' own Undo buttons keep working; using one is itself a new step.
+- **HI-8** The toasts' own Undo buttons keep working; using one is itself a new step. They work on
+  the data as it is when pressed, also when a sync round came in between, and take back only what
+  the action changed: another device's later edit to another field stays.
 
 Checklist: ✅ HI-1…8 (`history_test`)

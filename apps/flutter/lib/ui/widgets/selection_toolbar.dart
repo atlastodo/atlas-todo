@@ -244,11 +244,12 @@ class BulkActions {
   ]) {
     sel.clear();
     if (!context.mounted) return;
+    final undo = store.changedSince(before);
     toast(
       context,
       msg,
       action: tr('Undo'),
-      onAction: () => store.restoreSnapshots(before, spawned: spawned),
+      onAction: () => store.restoreSnapshots(undo, spawned: spawned),
     );
   }
 

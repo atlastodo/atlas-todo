@@ -2,9 +2,9 @@
 // atlas-todo writes (todo-core's taskMapper, projectMapper, sectionMapper, habits; the mobile app's
 // label, saved filter and check-in hooks), so both apps can share one account.
 
-import 'package:atlas_client/crypto/bytes.dart';
-import 'package:atlas_client/crypto/hash.dart';
 import 'package:atlas_client/entity.dart';
+
+import '../core/derived_id.dart';
 
 export 'package:atlas_client/entity.dart';
 
@@ -86,16 +86,6 @@ Map<String, Object?> prefsFromWire(Map<String, Object?> fields) {
     out[k] = fields[w];
   }
   return out;
-}
-
-/// A version 8 uuid derived from [namespace] and [key] (todo-core's `derivedUuidV2`), so devices
-/// that create the same thing independently create the same entity.
-String derivedUuid(String namespace, String key) {
-  final b = sha256(utf8Bytes('$namespace\u0000$key')).sublist(0, 16);
-  b[6] = (b[6] & 0x0f) | 0x80;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  final h = bytesToHex(b);
-  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
 }
 
 /// A habit check-in's entity id: one per habit and day (`useHabitCheckins`).
@@ -185,6 +175,8 @@ bool isMappable(String kind, Map<String, Object?> fields) => switch (kind) {
   'habit_checkin' => fields['habit_id'] is String && fields['date'] is String,
   'section' => fields['project_id'] is String,
   'label' || 'saved_filter' || 'habit' => true,
+  // HI-8: deleted ones are not shown, but an Undo may still bring them back.
+  'comment' || 'reminder' || 'attachment' => true,
   _ => syncedKinds.contains(kind) && !_trashed(fields),
 };
 

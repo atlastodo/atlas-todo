@@ -6,10 +6,12 @@ import 'dart:ui' as ui;
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/derived_id.dart';
 import '../core/filter_query.dart';
 import '../core/format.dart' as fmt;
 import '../core/duplicate.dart';
@@ -930,6 +932,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void removeReminder(Reminder r, {bool removed = true}) {
+    r = _held(r);
     r.deletedAt = removed ? now : null;
     changed();
   }
@@ -960,6 +963,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void deleteComment(TaskComment c, {bool deleted = true}) {
+    c = _held(c);
     c.deletedAt = deleted ? now : null;
     changed();
   }
@@ -975,12 +979,14 @@ class AppStore extends ChangeNotifier {
 
   /// AT-3: a soft delete (the server reclaims the blob later); undone with [deleted] false.
   void deleteAttachment(Attachment a, {bool deleted = true}) {
+    a = _held(a);
     a.deletedAt = deleted ? now : null;
     changed(newStep: true);
   }
 
   /// AT-2: its blob is up and its key wrapped: the metadata may sync.
   void releaseAttachment(Attachment a, Map<String, Object?> wrappedKey) {
+    a = _held(a);
     a.wrappedKey = wrappedKey;
     changedQuietly();
   }
@@ -1234,6 +1240,34 @@ class AppStore extends ChangeNotifier {
     return _taskIndex[id];
   }
 
+  /// HI-8: what the data holds now for [x]. A sync round replaces every object ([applySynced]), so
+  /// one a toast's Undo or an open dialog kept may no longer be in it, and a change to it would be
+  /// lost. [x] itself when it is gone.
+  T _held<T extends Object>(T x) {
+    final Object? held = switch (x) {
+      Task(:final id) => task(id),
+      Project(:final id) =>
+        project(id) ?? _binProjects.where((o) => o.id == id).firstOrNull,
+      Section(:final id) =>
+        section(id) ?? _binSections.where((o) => o.id == id).firstOrNull,
+      Label(:final id) =>
+        label(id) ?? _binLabels.where((o) => o.id == id).firstOrNull,
+      SavedFilter(:final id) => [
+        ...filters,
+        ..._binFilters,
+      ].where((o) => o.id == id).firstOrNull,
+      Habit(:final id) => [
+        ...habits,
+        ..._binHabits,
+      ].where((o) => o.id == id).firstOrNull,
+      Reminder(:final id) => reminders.where((o) => o.id == id).firstOrNull,
+      TaskComment(:final id) => comments.where((o) => o.id == id).firstOrNull,
+      Attachment(:final id) => attachments.where((o) => o.id == id).firstOrNull,
+      _ => null,
+    };
+    return (held ?? x) as T;
+  }
+
   Label? labelByName(String name) => labels
       .where((l) => l.name.toLowerCase() == name.toLowerCase())
       .firstOrNull;
@@ -1367,6 +1401,7 @@ class AppStore extends ChangeNotifier {
       updateTask(t, (x) => x.archivedAt = archived ? now : null);
 
   void setSectionArchived(Section s, bool archived) {
+    s = _held(s);
     s.archivedAt = archived ? now : null;
     changed();
   }
@@ -1539,6 +1574,7 @@ class AppStore extends ChangeNotifier {
   }
 
   Task addTask({
+    String? id,
     required String title,
     String notes = '',
     String? projectId,
@@ -1552,7 +1588,7 @@ class AppStore extends ChangeNotifier {
   }) {
     final n = now;
     final t = Task(
-      id: newId(),
+      id: id ?? newId(),
       title: title,
       notes: notes,
       projectId: projectId,
@@ -1679,38 +1715,20 @@ class AppStore extends ChangeNotifier {
   }
 
   void updateTask(Task t, void Function(Task) edit) {
+    t = _held(t);
     edit(t);
     t.updatedAt = now;
     changed();
   }
 
-  /// Complete or reopen. Completing a recurring task with a due date spawns the next occurrence
-  /// (taskOps.ts `toggleTask`). Returns the spawned task, for undo.
+  /// Complete or reopen. Completing a recurring task with a due date makes the next occurrence
+  /// (T-R-4). Returns the one it made, for undo.
   Task? toggleTask(Task t) {
+    t = _held(t);
     final completing = !t.isCompleted;
-    Task? spawned;
-    if (completing && t.recurrence != null && t.dueAt != null) {
-      final adv = advanceSeries(t.recurrence!, t.dueAt!, now);
-      if (adv != null) {
-        final shift = adv.next - t.dueAt!;
-        spawned = addTask(
-          title: t.title,
-          notes: t.notes,
-          projectId: t.projectId,
-          sectionId: t.sectionId,
-          parentId: t.parentId,
-          priority: t.priority,
-          dueAt: adv.next,
-          recurrence: adv.rule,
-          labelIds: t.labelIds,
-          notify: false,
-        );
-        if (t.startAt != null) spawned.startAt = t.startAt! + shift;
-        spawned.estimateMin = t.estimateMin;
-        spawned.assigneeId = t.assigneeId;
-        spawned.sortOrder = t.sortOrder;
-      }
-    }
+    final spawned = completing
+        ? _spawnNext(t, t, nextOccurrenceId(t.id))
+        : null;
     t.isCompleted = completing;
     t.completedAt = completing ? now : null;
     t.updatedAt = now;
@@ -1718,18 +1736,67 @@ class AppStore extends ChangeNotifier {
     return spawned;
   }
 
+  /// T-R-4: the next occurrence of [t] with [from]'s fields, under [id], which devices completing
+  /// the same task share. Null when the series ends or that occurrence is still there.
+  Task? _spawnNext(Task t, Task from, String id) {
+    if (from.recurrence == null || from.dueAt == null) return null;
+    final had = task(id);
+    if (had != null && had.deletedAt == null) return null;
+    final due = from.dueAt!;
+    final adv = advanceSeries(from.recurrence!, due, now);
+    if (adv == null) return null;
+    if (had != null) _purgeTasks({id}); // deleted since: made anew
+    final next = addTask(
+      id: id,
+      title: from.title,
+      notes: from.notes,
+      projectId: from.projectId,
+      sectionId: from.sectionId,
+      parentId: from.parentId,
+      priority: from.priority,
+      dueAt: adv.next,
+      recurrence: adv.rule,
+      labelIds: from.labelIds,
+      notify: false,
+    );
+    if (from.startAt != null) {
+      next.startAt = shiftWithDue(from.startAt!, due, adv.next);
+    }
+    next
+      ..estimateMin = from.estimateMin
+      ..assigneeId = from.assigneeId
+      ..sortOrder = from.sortOrder;
+    reminders.addAll([
+      for (final r in reminders)
+        if (r.taskId == t.id && r.deletedAt == null)
+          Reminder(
+            id: nextReminderId(id, r.id),
+            taskId: id,
+            at: r.at == null ? null : shiftWithDue(r.at!, due, adv.next),
+            offsetMinBeforeDue: r.offsetMinBeforeDue,
+            createdAt: now,
+          ),
+    ]);
+    return next;
+  }
+
+  /// T-R-4: reopens a task just completed and takes back the occurrence that made.
   void undoToggle(Task t, Task? spawned) {
-    if (spawned != null) tasks.remove(spawned);
-    t.isCompleted = !t.isCompleted;
-    t.completedAt = t.isCompleted ? now : null;
+    t = _held(t);
+    if (spawned != null) _purgeTasks({spawned.id});
+    t.isCompleted = false;
+    t.completedAt = null;
+    t.updatedAt = now;
     changed();
   }
 
   /// Soft delete, with the subtree.
   List<Task> deleteTask(Task t) {
+    t = _held(t);
     final removed = <Task>[t, ..._descendants(t.id)];
+    final at = now;
     for (final x in removed) {
-      x.deletedAt = now;
+      x.deletedAt = at;
     }
     changed();
     return removed;
@@ -1737,7 +1804,7 @@ class AppStore extends ChangeNotifier {
 
   void restoreTasks(List<Task> ts) {
     for (final x in ts) {
-      x.deletedAt = null;
+      _held(x).deletedAt = null;
     }
     changed();
   }
@@ -1773,6 +1840,7 @@ class AppStore extends ChangeNotifier {
   }
 
   Task duplicateTask(Task t) {
+    t = _held(t);
     final seen = <String>{t.id};
     Task copyOne(Task src, {required String title, required String? parentId}) {
       final copy = addTask(
@@ -1817,6 +1885,7 @@ class AppStore extends ChangeNotifier {
 
   /// Move into a project/section (with the subtree), at the end.
   void moveTask(Task t, {String? projectId, String? sectionId}) {
+    t = _held(t);
     final projectChanged = t.projectId != projectId;
     t.projectId = projectId;
     t.sectionId = sectionId;
@@ -1847,6 +1916,8 @@ class AppStore extends ChangeNotifier {
     Task? before,
     String? parentId,
   }) {
+    t = _held(t);
+    if (before != null) before = _held(before);
     final projectChanged = t.projectId != projectId;
     final siblings =
         liveTasks
@@ -1881,6 +1952,8 @@ class AppStore extends ChangeNotifier {
   /// Drag and drop in a project list (spec T-DD-*): [t] lands next to [target] at its level,
   /// before it or after it. Returns false when that would put a task inside its own subtree.
   bool dropNextTo(Task t, Task target, {bool after = false}) {
+    t = _held(t);
+    target = _held(target);
     if (t.id == target.id ||
         wouldCycle(liveTasks.toList(), t.id, target.parentId)) {
       return false;
@@ -1918,6 +1991,8 @@ class AppStore extends ChangeNotifier {
   /// its rank falls between [target] and [target]'s neighbour among all siblings, so it lands there
   /// in any list that shows both. A subtask dropped by another parent's subtask joins that parent.
   bool reorderNextTo(Task t, Task target, {bool after = false}) {
+    t = _held(t);
+    target = _held(target);
     if (t.id == target.id ||
         wouldCycle(liveTasks.toList(), t.id, target.parentId)) {
       return false;
@@ -1928,11 +2003,7 @@ class AppStore extends ChangeNotifier {
             .toList()
           ..sort(_byManual);
     final i = siblings.indexOf(target);
-    final j = after ? i + 1 : i - 1;
-    final neighbour = j >= 0 && j < siblings.length ? siblings[j] : null;
-    t.sortOrder = neighbour == null
-        ? target.sortOrder + (after ? 1 : -1)
-        : (target.sortOrder + neighbour.sortOrder) / 2;
+    _rankAt(t, siblings, after ? i + 1 : i);
     if (t.parentId != target.parentId) {
       t.parentId = target.parentId;
       if (target.parentId != null) {
@@ -1952,8 +2023,55 @@ class AppStore extends ChangeNotifier {
     return true;
   }
 
+  /// L-D-1: ranks [t] at position [at] of [siblings] (sorted, without [t]).
+  void _rankAt(Task t, List<Task> siblings, int at) {
+    if (at <= 0) {
+      t.sortOrder = siblings.first.sortOrder - 1;
+      return;
+    }
+    final low = siblings[at - 1].sortOrder;
+    if (at == siblings.length) {
+      t.sortOrder = low + 1;
+      return;
+    }
+    // The tasks tied with the one before: they move up, spread below the next rank. A task this
+    // account may not edit (SH-8) stays where it is.
+    var end = at;
+    while (end < siblings.length && siblings[end].sortOrder == low) {
+      end++;
+    }
+    final run = [
+      t,
+      for (final x in siblings.sublist(at, end))
+        if (canEdit(x.projectId)) x,
+    ];
+    final high = end < siblings.length ? siblings[end].sortOrder : null;
+    final step = high == null ? 1.0 : (high - low) / (run.length + 1);
+    final ranks = [
+      low,
+      for (var k = 1; k <= run.length; k++) low + step * k,
+      ?high,
+    ];
+    final fits = [
+      for (var k = 1; k < ranks.length; k++) ranks[k] > ranks[k - 1],
+    ].every((ok) => ok);
+    if (fits) {
+      for (var k = 0; k < run.length; k++) {
+        run[k].sortOrder = ranks[k + 1];
+      }
+      return;
+    }
+    // No numbers left between the two.
+    final all = [...siblings]..insert(at, t);
+    for (var k = 0; k < all.length; k++) {
+      if (canEdit(all[k].projectId)) all[k].sortOrder = k + 1.0;
+    }
+  }
+
   /// Drops [t] onto [parent], making it [parent]'s last subtask (spec T-DD-3). False on a cycle.
   bool nestUnder(Task t, Task parent) {
+    t = _held(t);
+    parent = _held(parent);
     if (wouldCycle(liveTasks.toList(), t.id, parent.id)) return false;
     final projectChanged = t.projectId != parent.projectId;
     t.sortOrder = rankAfterChildren(liveTasks.toList(), parent.id, t.id);
@@ -1973,7 +2091,7 @@ class AppStore extends ChangeNotifier {
 
   void reorder(List<Task> ordered) {
     for (var i = 0; i < ordered.length; i++) {
-      ordered[i].sortOrder = i + 1.0;
+      _held(ordered[i]).sortOrder = i + 1.0;
     }
     changed();
   }
@@ -1993,6 +2111,7 @@ class AppStore extends ChangeNotifier {
   bool outdent(Task t) => _applyReparent(t, outdentTarget(_treeTasks, t.id));
 
   bool _applyReparent(Task t, ReparentTarget? target) {
+    t = _held(t);
     if (target == null) return false;
     t.parentId = target.parentId;
     for (final w in target.writes) {
@@ -2013,6 +2132,7 @@ class AppStore extends ChangeNotifier {
     void Function(Task) edit, {
     required bool thisOnly,
   }) {
+    t = _held(t);
     final before = Task.fromJson(t.toJson());
     if (!thisOnly || t.recurrence == null || t.dueAt == null) {
       edit(t);
@@ -2033,27 +2153,8 @@ class AppStore extends ChangeNotifier {
       changed();
       return;
     }
-    final adv = advanceSeries(before.recurrence!, before.dueAt!, now);
-    if (adv != null) {
-      final next = addTask(
-        title: before.title,
-        notes: before.notes,
-        projectId: before.projectId,
-        sectionId: before.sectionId,
-        parentId: before.parentId,
-        priority: before.priority,
-        dueAt: adv.next,
-        recurrence: adv.rule,
-        labelIds: before.labelIds,
-        notify: false,
-      );
-      next.estimateMin = before.estimateMin;
-      next.assigneeId = before.assigneeId;
-      if (before.startAt != null) {
-        next.startAt = before.startAt! + (adv.next - before.dueAt!);
-      }
-      next.sortOrder = before.sortOrder;
-    }
+    final forkId = seriesForkId(t.id);
+    _spawnNext(t, before, task(forkId) == null ? forkId : newId());
     t.recurrence = null;
     t.updatedAt = now;
     changed();
@@ -2061,6 +2162,7 @@ class AppStore extends ChangeNotifier {
 
   /// Moves a recurring task to its next occurrence without completing it (spec T-M-3).
   bool skipOccurrence(Task t) {
+    t = _held(t);
     if (t.recurrence == null || t.dueAt == null) return false;
     final adv = advanceSeries(t.recurrence!, t.dueAt!, now);
     if (adv == null) return false;
@@ -2078,8 +2180,9 @@ class AppStore extends ChangeNotifier {
     Iterable<Task> ts,
     void Function(Task) edit,
   ) {
-    final before = [for (final t in ts) t.toJson()];
-    for (final t in ts) {
+    final held = [for (final t in ts) _held(t)];
+    final before = [for (final t in held) t.toJson()];
+    for (final t in held) {
       edit(t);
       t.updatedAt = now;
     }
@@ -2087,16 +2190,34 @@ class AppStore extends ChangeNotifier {
     return before;
   }
 
-  /// Restores tasks from snapshots taken by [bulkEdit], removing the tasks the edit [spawned]
+  /// HI-8: what Undo has to put back after an action on the tasks in [before] (their JSON from
+  /// [bulkEdit]): per task its id and the old value of each field the action changed.
+  List<Map<String, dynamic>> changedSince(List<Map<String, dynamic>> before) {
+    bool same(Object? a, Object? b) =>
+        a is List && b is List ? listEquals(a, b) : a == b;
+    return [
+      for (final j in before)
+        if (task(j['id'] as String)?.toJson() case final after?)
+          {
+            for (final e in j.entries)
+              if (e.key == 'id' ||
+                  (e.key != 'updated_at' && !same(e.value, after[e.key])))
+                e.key: e.value,
+          },
+    ];
+  }
+
+  /// Puts back the fields in [snapshots] ([changedSince]), removing the tasks the edit [spawned]
   /// (a recurring task's next occurrence).
   void restoreSnapshots(
     List<Map<String, dynamic>> snapshots, {
     List<Task> spawned = const [],
   }) {
-    tasks.removeWhere((t) => spawned.any((s) => identical(s, t)));
+    _purgeTasks({for (final s in spawned) s.id});
     for (final j in snapshots) {
       final i = tasks.indexWhere((t) => t.id == j['id']);
-      if (i >= 0) tasks[i] = Task.fromJson(j);
+      if (i < 0) continue;
+      tasks[i] = Task.fromJson({...tasks[i].toJson(), ...j, 'updated_at': now});
     }
     changed();
   }
@@ -2118,6 +2239,7 @@ class AppStore extends ChangeNotifier {
         ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
 
   void restoreFromTrash(Task t) {
+    t = _held(t);
     // Restoring a subtask whose parent is still deleted brings it back at top level.
     if (t.parentId != null && task(t.parentId!)?.deletedAt != null) {
       t.parentId = null;
@@ -2328,6 +2450,17 @@ class AppStore extends ChangeNotifier {
     return items..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
   }
 
+  /// L-6: whether this account may restore or remove [id] from the trash: not what sits in a
+  /// shared project it only comments in (SH-8).
+  bool canEditTrashed(TrashKind kind, String id) => switch (kind) {
+    TrashKind.task => canEdit(task(id)?.projectId),
+    TrashKind.project || TrashKind.folder => canEdit(id),
+    TrashKind.section => canEdit(
+      _binSections.where((x) => x.id == id).firstOrNull?.projectId,
+    ),
+    _ => true,
+  };
+
   bool _underTrashedFolder(Project p) {
     final all = [...projects, ..._binProjects];
     return projectAncestors(all, p.id).any((a) => a.deletedAt != null);
@@ -2372,7 +2505,11 @@ class AppStore extends ChangeNotifier {
         });
       case TrashKind.project || TrashKind.folder:
         final all = [...projects, ..._binProjects];
-        final doomed = {id, ...projectDescendantIds(all, id)};
+        final doomed = {
+          id,
+          for (final p in projectDescendantIds(all, id))
+            if (canEdit(p)) p,
+        };
         _purgeTasks({
           for (final t in tasks)
             if (doomed.contains(t.projectId)) t.id,
@@ -2392,7 +2529,7 @@ class AppStore extends ChangeNotifier {
         _binSections.removeWhere((x) => x.id == id);
       case TrashKind.label:
         for (final t in tasks) {
-          if (t.labelIds.contains(id)) {
+          if (t.labelIds.contains(id) && canEdit(t.projectId)) {
             t.labelIds = t.labelIds.where((x) => x != id).toList();
           }
         }
@@ -2415,12 +2552,12 @@ class AppStore extends ChangeNotifier {
 
   void emptyTrash() {
     for (final i in trashItems) {
-      _purgeItem(i.kind, i.id);
+      if (canEditTrashed(i.kind, i.id)) _purgeItem(i.kind, i.id);
     }
     // Tasks deleted inside what went are gone with it; any others deleted on their own too.
     _purgeTasks({
       for (final t in tasks)
-        if (t.deletedAt != null) t.id,
+        if (t.deletedAt != null && canEdit(t.projectId)) t.id,
     });
     _sortBin();
     changed();
@@ -2444,10 +2581,10 @@ class AppStore extends ChangeNotifier {
         if (old(f.deletedAt)) (TrashKind.filter, f.id),
       for (final h in _binHabits)
         if (old(h.deletedAt)) (TrashKind.habit, h.id),
-    ];
+    ]..removeWhere((i) => !canEditTrashed(i.$1, i.$2));
     final expiredAtts = [
       for (final a in attachments)
-        if (old(a.deletedAt)) a,
+        if (old(a.deletedAt) && canEdit(task(a.taskId)?.projectId)) a,
     ];
     if (due.isEmpty && expiredAtts.isEmpty) return 0;
     for (final (kind, id) in due) {
@@ -2490,6 +2627,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void updateProject(Project p, void Function(Project) edit) {
+    p = _held(p);
     edit(p);
     changed();
   }
@@ -2497,6 +2635,7 @@ class AppStore extends ChangeNotifier {
   /// Deletes [p]; a folder takes everything inside it along (PF-3).
   /// L-6: to the trash, with what is in it (a folder's projects, a project's sections and tasks).
   void deleteProject(Project p) {
+    p = _held(p);
     p.deletedAt = now;
     _sortBin();
     changed();
@@ -2505,6 +2644,7 @@ class AppStore extends ChangeNotifier {
   /// PF-3: moves [p] into [folderId] (null: the top level), last among its new siblings. False when
   /// that would put a folder inside itself.
   bool moveProject(Project p, String? folderId) {
+    p = _held(p);
     if (folderId != null && project(folderId)?.isFolder != true) return false;
     if (wouldCycleProject(projects, p.id, folderId)) return false;
     final siblings = projects.where(
@@ -2521,6 +2661,7 @@ class AppStore extends ChangeNotifier {
 
   /// B-5: moves [s] to position [to] among its project's sections (renumbering them).
   void reorderSection(Section s, int to) {
+    s = _held(s);
     final list = sectionsOf(s.projectId)..remove(s);
     list.insert(to.clamp(0, list.length), s);
     for (var i = 0; i < list.length; i++) {
@@ -2544,6 +2685,7 @@ class AppStore extends ChangeNotifier {
 
   /// P-5: the project, its sections and open tasks, copied beside the original.
   Project duplicateProject(Project p) {
+    p = _held(p);
     final plan = planProjectDuplicate(
       p,
       sectionsOf(p.id),
@@ -2566,6 +2708,7 @@ class AppStore extends ChangeNotifier {
 
   /// P-2: a section and its open tasks, copied right below it.
   Section duplicateSection(Section s) {
+    s = _held(s);
     final plan = planSectionDuplicate(s, tasks, mkId: newId, now: now);
     final list = sectionsOf(s.projectId);
     final after = list.skipWhile((x) => x != s).skip(1).firstOrNull;
@@ -2578,6 +2721,7 @@ class AppStore extends ChangeNotifier {
 
   /// P-2: moves a section, with its tasks, to the end of another project.
   void moveSection(Section s, String projectId) {
+    s = _held(s);
     final projectChanged = s.projectId != projectId;
     final target = sectionsOf(projectId);
     moveSectionToProject(s, projectId, tasks, now);
@@ -2594,6 +2738,7 @@ class AppStore extends ChangeNotifier {
 
   /// P-2: moves a section one place up (-1) or down (+1) within its project.
   void shiftSection(Section s, int delta) {
+    s = _held(s);
     final list = sectionsOf(s.projectId);
     final i = list.indexOf(s);
     final j = i + delta;
@@ -2607,12 +2752,14 @@ class AppStore extends ChangeNotifier {
   }
 
   void renameSection(Section s, String name) {
+    s = _held(s);
     s.name = name;
     changed();
   }
 
   /// L-6: to the trash, with its tasks.
   void deleteSection(Section s) {
+    s = _held(s);
     s.deletedAt = now;
     _sortBin();
     changed();
@@ -2636,6 +2783,7 @@ class AppStore extends ChangeNotifier {
 
   /// L-6: to the trash; the tasks that wear it keep it until it is removed for good.
   void deleteLabel(Label l) {
+    l = _held(l);
     l.deletedAt = now;
     _sortBin();
     changed();
@@ -2649,12 +2797,14 @@ class AppStore extends ChangeNotifier {
   }
 
   void updateFilter(SavedFilter f, void Function(SavedFilter) edit) {
+    f = _held(f);
     edit(f);
     changed();
   }
 
   /// L-6: to the trash.
   void deleteFilter(SavedFilter f) {
+    f = _held(f);
     f.deletedAt = now;
     _sortBin();
     changed();
@@ -2711,6 +2861,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void updateHabit(Habit h, void Function(Habit) edit) {
+    h = _held(h);
     edit(h);
     changed();
   }
@@ -2721,6 +2872,7 @@ class AppStore extends ChangeNotifier {
 
   /// L-6: to the trash with its check-ins (a routine with its members), all back on restore.
   void deleteHabit(Habit h) {
+    h = _held(h);
     h.deletedAt = now;
     _sortBin();
     changed();
@@ -2728,6 +2880,7 @@ class AppStore extends ChangeNotifier {
 
   /// Into a group, or out to the top level with [groupId] null. False when refused (groups never nest).
   bool moveHabit(Habit h, String? groupId) {
+    h = _held(h);
     final move = moveHabitTarget(habits, h.id, groupId);
     if (move == null) return false;
     h.parentId = move.parentId;
@@ -2744,6 +2897,7 @@ class AppStore extends ChangeNotifier {
 
   /// Changes the goal, recording a schedule version so the past keeps its old rules.
   void setHabitGoal(Habit h, {HabitGoal? goal, List<int>? days, int? target}) {
+    h = _held(h);
     final history = appendScheduleChange(
       h,
       goal: goal,
@@ -2762,12 +2916,13 @@ class AppStore extends ChangeNotifier {
   /// Renumbers habits in [ordered] (the "All" list after a drag).
   void reorderHabits(List<Habit> ordered) {
     for (var i = 0; i < ordered.length; i++) {
-      ordered[i].sortOrder = i + 1.0;
+      _held(ordered[i]).sortOrder = i + 1.0;
     }
     changed();
   }
 
   void archiveHabit(Habit h, bool archived) {
+    h = _held(h);
     h.archivedAt = archived ? now : null;
     changed();
   }

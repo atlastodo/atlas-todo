@@ -70,7 +70,9 @@ void rescheduleWithUndo(BuildContext context, List<Task> ts, int? dueAt) {
       if (store.canEdit(t.projectId)) t,
   ];
   if (editable.isEmpty) return;
-  final before = store.bulkEdit(editable, (t) => t.dueAt = dueAt);
+  final undo = store.changedSince(
+    store.bulkEdit(editable, (t) => t.dueAt = dueAt),
+  );
   final what = editable.length == 1
       ? '“${editable.single.title}”'
       : trn('{{count}} task', '{{count}} tasks', editable.length);
@@ -83,7 +85,7 @@ void rescheduleWithUndo(BuildContext context, List<Task> ts, int? dueAt) {
             'date': formatDueRelative(dueAt, store.now),
           }),
     action: tr('Undo'),
-    onAction: () => store.restoreSnapshots(before),
+    onAction: () => store.restoreSnapshots(undo),
   );
 }
 
@@ -243,11 +245,12 @@ Future<void> editLabels(BuildContext context, List<Task> ts) async {
       ...chosen,
     }.toList(),
   );
+  final undo = store.changedSince(before);
   toast(
     context,
     tr('Labels updated'),
     action: tr('Undo'),
-    onAction: () => store.restoreSnapshots(before),
+    onAction: () => store.restoreSnapshots(undo),
   );
 }
 
@@ -560,15 +563,16 @@ Future<void> showTaskMenu(
       toggleWithUndo(context, t);
     case 'skip':
       if (!editable) return;
-      final before = [t.toJson()];
+      final before = store.bulkEdit([t], (_) {});
       if (store.skipOccurrence(t)) {
+        final undo = store.changedSince(before);
         toast(
           context,
           tr('Skipped to {{date}}', {
-            'date': formatDueRelative(t.dueAt!, store.now),
+            'date': formatDueRelative(store.task(t.id)!.dueAt!, store.now),
           }),
           action: tr('Undo'),
-          onAction: () => store.restoreSnapshots(before),
+          onAction: () => store.restoreSnapshots(undo),
         );
       }
     case 'indent':
@@ -2257,6 +2261,7 @@ Future<void> moveToColumn(BuildContext context, Task t) async {
   if (picked == null || picked.$1 == t.sectionId || !context.mounted) return;
   final before = store.bulkEdit([t], (_) {});
   store.moveToSection(t, t.projectId!, picked.$1);
+  final undo = store.changedSince(before);
   final name = picked.$1 == null
       ? tr('No section')
       : store
@@ -2267,7 +2272,7 @@ Future<void> moveToColumn(BuildContext context, Task t) async {
     context,
     tr('Moved to {{name}}', {'name': name}),
     action: tr('Undo'),
-    onAction: () => store.restoreSnapshots(before),
+    onAction: () => store.restoreSnapshots(undo),
   );
 }
 
