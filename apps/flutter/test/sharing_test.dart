@@ -3,6 +3,7 @@
 // so what is written after reaches only the remaining members.
 
 import 'package:atlas/sync/account_controller.dart';
+import 'package:atlas/sync/state_store.dart';
 import 'package:atlas_client/crypto/bytes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -211,8 +212,9 @@ void main() async {
       await guest.syncNow();
       expect(guest.store.tasks.any((t) => t.title == 'After removal'), isFalse);
 
-      // A second owner device reads everything, old key and new.
-      final again = AccountController(emptyStore());
+      // A second owner device (with storage of its own) reads everything, old key and new.
+      final again = AccountController(emptyStore())
+        ..stateStore = const PrefsStateStore('second.device');
       await again.setServer(server);
       await again.signIn(email: owner.session!.email, password: pw);
       await again.syncNow();

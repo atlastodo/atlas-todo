@@ -171,8 +171,7 @@ class AccountController extends ChangeNotifier {
         // of reading its absence as deletes.
         final lost = store.dataMissing && state.baseline.isNotEmpty;
         if (lost) {
-          state.baseline = {};
-          state.resetPending = true;
+          _rebuildLost(state);
           store.applySynced({'version': 1});
         }
         _start(s, state);
@@ -180,10 +179,39 @@ class AccountController extends ChangeNotifier {
         debugPrint('could not restore the session: $e');
         await vault.delete(_sessionKey);
       }
+    } else if (store.dataMissing) {
+      await _keepLost();
     }
     if (_disposed) return;
     notifyListeners();
   }
+
+  /// SY-S-16: [state] without what it last saw of the data, to take that from the server again. The
+  /// settings count as known, so this device's defaults don't replace the account's (SY-M-6).
+  void _rebuildLost(SyncState state) {
+    state.baseline = {preferencesId: _ownPreferences()};
+    state.resetPending = true;
+  }
+
+  /// SY-S-16, signed out: the sync state kept for signing back in (SY-A-4b) goes on without the data
+  /// that was lost.
+  Future<void> _keepLost() async {
+    try {
+      final raw = await stateStore.read();
+      if (raw == null) return;
+      final state = SyncState.fromJson(
+        (jsonDecode(raw) as Map).cast<String, Object?>(),
+      );
+      if (state.baseline.isEmpty) return;
+      _rebuildLost(state);
+      await stateStore.write(jsonEncode(state.toJson()));
+    } on Object catch (e) {
+      debugPrint('could not update the sync state: $e');
+    }
+  }
+
+  MappedEntity _ownPreferences() =>
+      MappedEntity('preference', prefsToWire(store.prefs.toJson()));
 
   Future<void> setServer(String url) async {
     server = url.trim().replaceAll(RegExp(r'/+$'), '');
@@ -634,10 +662,7 @@ class AccountController extends ChangeNotifier {
     }
     // An existing account keeps its settings: this device's count as already known (SY-M-6).
     if (!newAccount && kept == null) {
-      state.baseline[preferencesId] = MappedEntity(
-        'preference',
-        prefsToWire(store.prefs.toJson()),
-      );
+      state.baseline[preferencesId] = _ownPreferences();
     }
     joinedExisting = !newAccount;
     if (signedOutByServer) {
@@ -668,17 +693,18 @@ class AccountController extends ChangeNotifier {
 
   void _start(AccountSession s, SyncState state, {AtlasApi? api}) {
     final gen = ++_sessionGen;
+    bool live() => !_disposed && gen == _sessionGen;
     session = s;
     store.actorId = s.userId;
     server = s.server;
     _api = api ?? (_newApi()..setTokens(s.accessToken, s.refreshToken));
     final ring = s.keyring();
     engine = SyncEngine(
-      host: TodoSyncHost(store),
+      host: TodoSyncHost(store, live: live),
       api: _api!,
       keyring: ring,
       state: state,
-      save: _saveState,
+      save: (state) => _saveState(state, live),
     )..addListener(_onEngine);
     // SH-1: project keys are fetched and opened in each round (and after membership changes).
     sharing = SharingService(api: _api!, engine: engine!, session: s);
@@ -779,6 +805,21 @@ class AccountController extends ChangeNotifier {
     );
     _prunedAt = days;
     store.pruneOwnActivity(me, days);
+  }
+
+  /// L-6: removes what has been in the trash for 30 days. Signed in, only after a round that went
+  /// through, so what another device restored meanwhile stays; not at all on a device the server
+  /// signed out, which cannot know.
+  Future<void> sweepTrash() async {
+    final e = engine;
+    if (e == null) {
+      if (!signedOutByServer) store.sweepTrash();
+      return;
+    }
+    final gen = _sessionGen;
+    await syncNow();
+    if (_disposed || gen != _sessionGen || e.phase != SyncPhase.idle) return;
+    store.sweepTrash();
   }
 
   /// SY-S-6: a change syncs shortly after (edits close together go in one round).
@@ -1007,10 +1048,11 @@ class AccountController extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveState(SyncState state) async {
-    if (session == null) return;
+  Future<void> _saveState(SyncState state, [bool Function()? live]) async {
+    if (session == null || live?.call() == false) return;
     // SY-S-12: the data first, so the state is never ahead of it.
     await store.saveNow();
+    if (live?.call() == false) return; // SY-A-4: the session ended meanwhile
     await stateStore.write(jsonEncode(state.toJson()));
   }
 

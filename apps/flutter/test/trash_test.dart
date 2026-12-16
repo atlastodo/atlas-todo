@@ -182,4 +182,43 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  testWidgets(
+    'L-6, SH-8: a commenter sees what was deleted in the shared project, and removes none of it',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      final p = store.addProject('Shared');
+      final s = store.addSection(p.id, 'Beds');
+      final theirs = store.addTask(title: 'Theirs', projectId: p.id);
+      final mine = store.addTask(title: 'Mine');
+      store.actorId = 'me';
+      store.members = [
+        for (final (id, role) in [('me', 'commenter'), ('ana', 'owner')])
+          ProjectMember(projectId: p.id, userId: id, role: role),
+      ];
+      for (final t in [theirs, mine]) {
+        store.deleteTask(t);
+      }
+      store.deleteSection(s);
+      Nav.of(tester.element(find.byType(PageHeader).first))
+          .go(const Destination(DestKind.trash));
+      await settle(tester);
+      expect(find.text('Theirs'), findsOneWidget);
+      expect(find.text('Restore'), findsOneWidget);
+      expect(find.byTooltip('Delete permanently'), findsOneWidget);
+
+      await tester.tap(find.text('Empty trash'));
+      await settle(tester);
+      await tester.tap(find.text('Delete all'));
+      await settle(tester);
+      expect(store.trashItems.map((i) => i.name).toSet(), {'Theirs', 'Beds'});
+      expect(find.text('Empty trash'), findsNothing);
+
+      store.task(theirs.id)!.deletedAt = store.now - 31 * day;
+      store.changed();
+      expect(store.sweepTrash(), 0);
+      expect(store.task(theirs.id), isNotNull);
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
 }

@@ -42,11 +42,22 @@ void registerTodoApp() => registerApp(todoDefinition);
 
 /// The AppStore as the sync engine sees it (spec/sync.md SY-M-*, SY-S-5).
 class TodoSyncHost implements SyncHost {
-  TodoSyncHost(this.store);
+  TodoSyncHost(this.store, {this.live});
   final AppStore store;
 
+  /// SY-A-4: whether the session this syncs for goes on. Once it ended, a round still under way
+  /// may not touch the data: the throw ends it.
+  final bool Function()? live;
+
+  void _checkLive() {
+    if (live?.call() == false) throw StateError('the session has ended');
+  }
+
   @override
-  Map<String, MappedEntity> entities() => entitiesOfData(store.syncJson());
+  Map<String, MappedEntity> entities() {
+    _checkLive();
+    return entitiesOfData(store.syncJson());
+  }
 
   @override
   Map<String, Object?> createDefaults(String kind) =>
@@ -60,6 +71,7 @@ class TodoSyncHost implements SyncHost {
   Map<String, MappedEntity> rebuild(
     List<MapEntry<String, MappedEntity>> merged,
   ) {
+    _checkLive();
     final data = dataOfEntities(merged);
     final mine = entities();
     final theirs = entitiesOfData(data);

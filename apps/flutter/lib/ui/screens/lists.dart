@@ -950,7 +950,7 @@ class ArchiveScreen extends StatelessWidget {
         tasks.isEmpty &&
         archivedHabits.isEmpty;
     return ListPage(
-      title: tr('Archive'),
+      title: trc('Archive', 'place'),
       body: empty
           ? EmptyState(
               icon: Icons.archive_outlined,
@@ -1045,10 +1045,11 @@ class TrashScreen extends StatelessWidget {
     final c = context.c;
     // L-6: the top of each deletion; what went with it comes back with it.
     final trash = store.trashItems;
+    final mine = trash.where((i) => store.canEditTrashed(i.kind, i.id)).toSet();
     return ListPage(
       title: tr('Recently deleted'),
       actions: [
-        if (trash.isNotEmpty)
+        if (mine.isNotEmpty)
           TextButton(
             style: TextButton.styleFrom(foregroundColor: c.danger),
             onPressed: () async {
@@ -1058,7 +1059,7 @@ class TrashScreen extends StatelessWidget {
                 message: trn(
                   'Permanently delete {{count}} item in trash? This action cannot be undone.',
                   'Permanently delete all {{count}} items in trash? This action cannot be undone.',
-                  trash.length,
+                  mine.length,
                 ),
                 action: tr('Delete all'),
               )) {
@@ -1126,17 +1127,19 @@ class TrashScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        TextButton(
-                          onPressed: () =>
-                              store.restoreItem(item.kind, item.id),
-                          child: Text(tr('Restore')),
-                        ),
-                        IconBtn(
-                          icon: Icons.delete_forever_outlined,
-                          tooltip: tr('Delete permanently'),
-                          color: c.danger,
-                          onTap: () => store.purgeItem(item.kind, item.id),
-                        ),
+                        if (mine.contains(item)) ...[
+                          TextButton(
+                            onPressed: () =>
+                                store.restoreItem(item.kind, item.id),
+                            child: Text(tr('Restore')),
+                          ),
+                          IconBtn(
+                            icon: Icons.delete_forever_outlined,
+                            tooltip: tr('Delete permanently'),
+                            color: c.danger,
+                            onTap: () => store.purgeItem(item.kind, item.id),
+                          ),
+                        ],
                       ],
                     ),
                   ),

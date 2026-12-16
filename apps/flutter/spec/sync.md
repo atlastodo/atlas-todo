@@ -98,7 +98,10 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
   labels, filters, habits and check-ins, focus sessions, comments, activity, reminders, attachments
   and their cached files, the member list, favourites and the trash. Settings stay. Undo cannot
   bring any of it back (the history is emptied). Off, the data stays on the device and stops
-  syncing. Delete account (SY-A-12) removes the same. Test: `account_ui_test`.
+  syncing. Delete account (SY-A-12) removes the same. A sync round still under way when a session
+  ends, however it ends, stops there: it neither reads this device's data any more (a cleared store
+  would look like everything deleted) nor writes the data or the sync state, which may be another
+  session's by then. Tests: `account_ui_test`, `account_security_test`.
   - Changes not yet on the server (the queue, and edits since the last round) change what it says:
     "n changes on this device have not reached the server yet." With removal on, they are lost:
     the dialog says so, no longer says the tasks stay in the account, and the button reads **Sign
@@ -306,11 +309,12 @@ Checklist: ✅ SY-U-1…8 (`sidebar_polish_test`, `sync_details_test`)
   deletes). Test: `sync_details_test`; the web's IndexedDB and the move checked in a browser
   (manual).
 - **SY-S-16** Data that is gone or unreadable while the sync state is not (a lost or damaged file)
-  is never taken for deleting everything: the sync state's baseline is dropped and the next round
+  is never taken for deleting everything, neither at start nor when signing back in goes on from
+  the kept state (SY-A-4b): the sync state's baseline is dropped and the next round
   rebuilds the data from a snapshot with the queue on top (as SY-S-15), so nothing is deleted on
   the server or on other devices. A file that is there but does not read is first kept beside it
   as `data.json.unreadable` (on the web, under its own key), so the next save does not overwrite
-  the only copy. Test: `sync_details_test`.
+  the only copy. Tests: `sync_details_test`, `account_security_test`.
 
 - **SY-S-13** A change the server refuses for good never blocks the ones behind it. A push refused
   with 413 (too large), 422, a 400 other than `clock_skew`, or a 403 that names no account-wide
@@ -339,7 +343,9 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-12 (d
   `habit_checkin` (one per habit and day, its id derived from both as todo-core does).
 - **SY-M-2** Every kind round-trips between two devices.
 - **SY-M-3** What the port cannot show is left alone: fields it has no model for (units, …).
-  Trashed projects, sections, labels, filters and habits are in its trash (L-6). Folders are projects (PF-1) and sync both
+  Trashed projects, sections, labels, filters and habits are in its trash (L-6). Deleted comments,
+  reminders and attachments stay in the data, unshown, so Undo still finds them after a sync
+  (HI-8). Folders are projects (PF-1) and sync both
   ways.
 - **SY-M-4** Reminders and attachments sync too (AT-2).
 - **SY-M-6** Preferences sync as the one `preference` entity (todo-core's `PREFERENCES_ID`), with

@@ -2,6 +2,11 @@
 // is refused; an older account gets a root key at sign-in; devices list, rename and sign out; a
 // new recovery phrase replaces the old; deleting the account ends its sessions.
 
+import 'package:atlas_client/wire.dart' show Keyring;
+import 'package:atlas_client/engine.dart';
+import 'package:atlas/sync/todo_sync.dart';
+
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:atlas_client/account.dart';
@@ -401,6 +406,132 @@ void main() async {
       expect(await later.verifyPassword('not the password'), isFalse);
       later.dispose();
       await c.signOut();
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'SY-S-16: signing back in after the data was lost deletes nothing and brings it back',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final e = email('lost');
+      final c = AccountController(emptyStore());
+      await c.setServer(server);
+      await c.signUp(email: e, password: pw);
+      c.store.addTask(title: 'Precious');
+      c.store.prefs.weekStartsOn = 0;
+      c.store.changed();
+      await c.syncNow();
+      // The server ended the session: the sync state is still there, the data is not.
+      await c.vault.delete('atlas.account.v1');
+      c.dispose();
+      await (await SharedPreferences.getInstance()).remove('atlas.v1');
+      final empty = emptyStore();
+      await empty.load();
+      expect(empty.dataMissing, isTrue);
+      final back = AccountController(empty);
+      await back.load();
+      empty.addTask(title: 'Written meanwhile');
+      await back.signIn(email: e, password: pw);
+      await back.syncNow();
+      expect(empty.liveTasks.map((t) => t.title).toSet(), {
+        'Precious',
+        'Written meanwhile',
+      });
+      expect(empty.prefs.weekStartsOn, 0);
+      back.dispose();
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'SY-A-4: a round under way at sign-out neither fills the cleared store nor deletes on the server',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final e = email('midround');
+      final c = AccountController(emptyStore());
+      await c.setServer(server);
+      await c.signUp(email: e, password: pw);
+      c.store.addTask(title: 'Mine');
+      await c.syncNow();
+      final engine = c.engine!;
+      // Held just before the round looks at the data again.
+      final reached = Completer<void>(), go = Completer<void>();
+      engine.hydrateKeys = () async {
+        reached.complete();
+        await go.future;
+        return false;
+      };
+      final round = engine.sync();
+      await reached.future;
+      await c.signOut(serverToo: false);
+      await c.store.forgetAccountData();
+      go.complete();
+      await round;
+      expect(c.store.tasks, isEmpty);
+      expect(engine.pending, 0);
+      expect(await c.stateStore.read(), isNull);
+
+      await c.signIn(email: e, password: pw);
+      await c.syncNow();
+      expect(c.store.liveTasks.single.title, 'Mine');
+      c.dispose();
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'L-6: what another device restored is not removed by a device that was away',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final e = email('sweep');
+      final c = AccountController(emptyStore());
+      await c.setServer(server);
+      await c.signUp(email: e, password: pw);
+      final t = c.store.addTask(title: 'Wanted after all');
+      c.store.deleteTask(t);
+      c.store.task(t.id)!.deletedAt = c.store.now - 31 * 86400000;
+      c.store.changed();
+      await c.syncNow();
+
+      final other = await signIn(AtlasApi(server), email: e, password: pw);
+      final b = emptyStore();
+      final eb = SyncEngine(
+        host: TodoSyncHost(b),
+        api: authed(other),
+        keyring: Keyring(dek: other.dek),
+        state: SyncState(userId: other.userId, node: other.deviceId),
+      );
+      await eb.sync();
+      b.restoreTasks([b.task(t.id)!]);
+      await eb.sync();
+
+      await c.sweepTrash();
+      expect(c.store.liveTasks.single.title, 'Wanted after all');
+
+      // Out of the server's reach it cannot know, and removes nothing.
+      c.store.deleteTask(c.store.task(t.id)!);
+      c.store.task(t.id)!.deletedAt = c.store.now - 31 * 86400000;
+      c.store.changed();
+      await c.syncNow();
+      final saved =
+          jsonDecode((await c.vault.read('atlas.account.v1'))!) as Map;
+      await c.vault.write(
+        'atlas.account.v1',
+        jsonEncode({...saved, 'server': 'http://127.0.0.1:9'}),
+      );
+      c.dispose();
+      final away = AccountController(c.store);
+      await away.load();
+      await away.sweepTrash();
+      expect(c.store.trashItems.single.name, 'Wanted after all');
+      away.dispose();
     },
     skip: skip,
     timeout: const Timeout(Duration(minutes: 3)),

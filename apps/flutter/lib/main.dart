@@ -88,12 +88,12 @@ Future<void> _start() async {
   store.languageLoader = _loadLanguage;
   store.reminderService = ReminderService(store, LocalNotifier());
   store.focus.chime = () => unawaited(playChime()); // FO-4
-  // L-6: what has been in the trash for 30 days goes, now and every 6 hours.
-  store.sweepTrash();
-  Timer.periodic(const Duration(hours: 6), (_) => store.sweepTrash());
   unawaited(store.reminderService!.start());
   final account = AccountController(store);
   await account.load();
+  // L-6: what has been in the trash for 30 days goes, now and every 6 hours.
+  unawaited(account.sweepTrash());
+  Timer.periodic(const Duration(hours: 6), (_) => account.sweepTrash());
   // N-25: before another tab takes the app over, everything is saved.
   onTabHandOver(account.saveForHandOver);
   runApp(
