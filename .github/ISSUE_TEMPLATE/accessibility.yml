@@ -36,7 +36,8 @@ body:
       options:
         - Android app
         - Web app (browser)
-        - Desktop app (Electron)
+        - Linux desktop app
+        - Command line (atlas-todo CLI)
     validations:
       required: true
   - type: input
@@ -51,7 +52,7 @@ body:
     id: version
     attributes:
       label: App version
-      placeholder: e.g. 0.1.10
+      placeholder: e.g. 0.2.0
   - type: dropdown
     id: impact
     attributes:

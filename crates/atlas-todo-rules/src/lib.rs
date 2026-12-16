@@ -1,7 +1,7 @@
 //! `atlas-todo-rules`: Atlas Todo's rules on Atlas core's engine (`atlas-client`), at parity with
 //! `@atlastodo/todo-core` through the fixtures in `test-vectors/`:
 //!
-//! - [`register_todo_app`]: the todo app definition (`packages/todo-core/src/definition.json`),
+//! - [`register_todo_app`]: the todo app definition (`app-definition.json`),
 //!   which tells the engine how todo's kinds scope to shared projects. Core has no todo rules.
 //! - [`rules`]: the task rules, recurrence, quick add, filters and due dates.
 //! - [`client`]: [`client::TodoClient`], what the `atlas-todo` CLI calls: tasks, projects and
@@ -14,9 +14,8 @@ use std::sync::Once;
 
 use atlas_client::apps::{register_app, AppDefinition};
 
-/// Atlas Todo's app definition, shared with the TypeScript package.
-pub const TODO_APP_DEFINITION: &str =
-    include_str!("../../../packages/todo-core/src/definition.json");
+/// Atlas Todo's app definition (`app-definition.json`; the Flutter app carries the same definition).
+pub const TODO_APP_DEFINITION: &str = include_str!("../../../app-definition.json");
 
 /// Register the todo app definition with the engine (once; every later call does nothing).
 pub fn register_todo_app() {

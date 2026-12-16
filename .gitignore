@@ -9,23 +9,13 @@ devenv.local.yaml
 # pre-commit
 .pre-commit-config.yaml
 
-# The jest cache CI keeps inside the checkout; Prettier skips it via this file, oxlint via its own
-# ignores.
-/.jest-cache/
-
-# Node / Bun / frontend
-node_modules/
+# Release builds (apps/flutter/tool/release.sh)
 dist/
-dist-desktop/
-dist-web/
-atlas-desktop-*.tar.gz
+atlas-todo-*.tar.gz
 atlas-todo-web-*.tar.gz
 # nix build outputs
 result
 result-*
-.vite/
-*.tsbuildinfo
-bun.lockb.tmp
 
 # Env / secrets
 .env
@@ -40,11 +30,6 @@ bun.lockb.tmp
 local.properties
 *.apk
 *.aab
-apps/mobile/android/
-apps/mobile/ios/
-# The local Expo modules' Gradle output from a native build (Prettier skips what is ignored here).
-apps/mobile/modules/*/android/build/
-apps/mobile/modules/*/android/.gradle/
 # A local native Android project, never tracked.
 apps/android/
 

@@ -11,12 +11,12 @@ answer helps the next person too:
 | A bug in the app, or a well-defined feature       | [an issue](https://github.com/atlastodo/atlas-todo/issues/new/choose)                                                                       |
 | A bug in the server, the image or the `atlas` CLI | [an issue in the core repository](https://github.com/atlastodo/atlas/issues/new/choose)                                                     |
 | A security problem                                | [SECURITY.md](../SECURITY.md): privately, never in a public issue                                                                           |
-| A problem with a server someone else runs         | that server's admin (the app's _Report a problem_ screen reaches them, not this project)                                                    |
+| A problem with a server someone else runs         | that server's admin                                                                                                                         |
 
 Before asking, the [self-hosting guide](https://github.com/atlastodo/atlas/blob/main/docs/self-hosting.md)
 covers settings, reverse proxies, backups and upgrades, and
-[the roadmap](https://github.com/atlastodo/atlas/blob/main/ROADMAP.md) says what is planned and
-what is not.
+[the roadmap](../ROADMAP.md) (and [core's roadmap](https://github.com/atlastodo/atlas/blob/main/ROADMAP.md))
+says what is planned and what is not.
 
 ## What to expect
 
@@ -25,8 +25,9 @@ what is not.
 - Security reports are acknowledged within 7 days ([SECURITY.md](../SECURITY.md#what-happens-next)).
 - Only the latest release gets fixes. Please check a bug against it before reporting.
 - Releases ship when they are ready, with no fixed schedule.
-- Requests that don't fit [the roadmap](https://github.com/atlastodo/atlas/blob/main/ROADMAP.md)
-  may be declined, with the reason. The
+- Requests that don't fit [the roadmap](../ROADMAP.md) (or
+  [core's roadmap](https://github.com/atlastodo/atlas/blob/main/ROADMAP.md)) may be declined, with
+  the reason. The
   [design decisions](https://github.com/atlastodo/atlas/tree/main/docs/decisions) explain the
   bigger ones.
 - There is no paid support or uptime guarantee, including for the test server at

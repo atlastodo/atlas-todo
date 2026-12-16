@@ -31,16 +31,20 @@ pub enum NameMatch {
 /// The project `name` names, for filing a task by name: the account's own projects first, as a
 /// shared project's name is set by its owner and must not capture tasks meant for the user's own.
 pub fn resolve_project_name(projects: &[Project], name: &str, user_id: &str) -> NameMatch {
+    resolve_project_name_with(projects, name, |p| p.owner_id == user_id)
+}
+
+fn resolve_project_name_with<F: Fn(&Project) -> bool>(
+    projects: &[Project],
+    name: &str,
+    is_own: F,
+) -> NameMatch {
     let lower = name.to_lowercase();
     let matches: Vec<&Project> = projects
         .iter()
         .filter(|p| p.name.to_lowercase() == lower)
         .collect();
-    let own: Vec<&Project> = matches
-        .iter()
-        .copied()
-        .filter(|p| p.owner_id == user_id)
-        .collect();
+    let own: Vec<&Project> = matches.iter().copied().filter(|p| is_own(p)).collect();
     let pick = if own.is_empty() { matches } else { own };
     match pick.as_slice() {
         [] => NameMatch::None,
@@ -292,12 +296,40 @@ impl TodoClient {
             .collect()
     }
 
+    /// Projects that can hold tasks (excludes folders).
+    fn task_projects(&self) -> Vec<Project> {
+        self.projects()
+            .into_iter()
+            .filter(|p| p.kind != "folder")
+            .collect()
+    }
+
+    fn is_own_project(&self, project: &Project) -> bool {
+        let user_id = self.user_id();
+        let has_active_members = self
+            .session
+            .store
+            .list(EntityKind::ProjectMember)
+            .iter()
+            .any(|e| {
+                e.fields.get("project_id").and_then(Value::as_str) == Some(project.id.as_str())
+                    && e.fields.get("state").and_then(Value::as_str) == Some("active")
+            });
+        if has_active_members {
+            atlas_client::scope::is_project_creator(&self.session.store, &project.id, user_id)
+        } else if !project.owner_id.is_empty() {
+            project.owner_id == user_id
+        } else {
+            atlas_client::scope::is_project_creator(&self.session.store, &project.id, user_id)
+        }
+    }
+
     fn project_id(&self, reference: &str) -> Result<String> {
-        let projects = self.projects();
+        let projects = self.task_projects();
         if let Some(p) = projects.iter().find(|p| p.id == reference) {
             return Ok(p.id.clone());
         }
-        match resolve_project_name(&projects, reference, self.user_id()) {
+        match resolve_project_name_with(&projects, reference, |p| self.is_own_project(p)) {
             NameMatch::One(id) => Ok(id),
             NameMatch::Ambiguous => Err(Error::atlas(
                 "ambiguous_project",
@@ -438,6 +470,7 @@ impl TodoClient {
 
     /// Create a task and push it.
     pub fn create_task(&mut self, input: CreateTask) -> Result<TaskView> {
+        self.session.require_write()?;
         let title = input.title.trim();
         if title.is_empty() {
             return Err(Error::atlas("bad_input", "a task needs a title"));
@@ -486,11 +519,11 @@ impl TodoClient {
 
     /// Create a task from one line in the app's quick-add syntax.
     pub fn quick_add(&mut self, text: &str) -> Result<TaskView> {
-        let projects = self.projects();
+        self.session.require_write()?;
+        let projects = self.task_projects();
         let labels = self.labels();
-        let user = self.user_id().to_owned();
         let by_name = |name: &str| -> Option<String> {
-            match resolve_project_name(&projects, name, &user) {
+            match resolve_project_name_with(&projects, name, |p| self.is_own_project(p)) {
                 NameMatch::One(id) => Some(id),
                 NameMatch::Ambiguous | NameMatch::None => None,
             }
@@ -519,6 +552,7 @@ impl TodoClient {
 
     /// Change a task's fields (`patch`, in order) and push. Unchanged values are skipped.
     pub fn update_task(&mut self, id: &str, patch: Vec<(String, Value)>) -> Result<TaskView> {
+        self.session.require_write()?;
         let task = self.raw_task(id)?;
         let mut clean = patch;
         // Resolved in the SDK's order: the project, the priority, then the labels.
@@ -527,9 +561,8 @@ impl TodoClient {
                 continue;
             };
             *value = match (name, &*value) {
-                ("project_id", Value::String(p)) if !p.is_empty() => {
-                    Value::from(self.project_id(p)?)
-                }
+                ("project_id", Value::String(p)) if p.is_empty() => Value::Null,
+                ("project_id", Value::String(p)) => Value::from(self.project_id(p)?),
                 ("priority", v) if !v.is_null() => Value::from(check_priority(v)?),
                 ("label_ids", Value::Array(ids)) => Value::from(
                     ids.iter()
@@ -568,6 +601,7 @@ impl TodoClient {
     }
 
     fn set_completed(&mut self, id: &str, completed: bool) -> Result<Completion> {
+        self.session.require_write()?;
         let task = self.raw_task(id)?;
         if task.locked {
             return Err(locked_error(id));
@@ -600,6 +634,7 @@ impl TodoClient {
 
     /// Move a task to the trash, as the app's delete does.
     pub fn delete_task(&mut self, id: &str) -> Result<()> {
+        self.session.require_write()?;
         let task = self.raw_task(id)?;
         if task.deleted_at.is_some() {
             return Ok(());
@@ -638,6 +673,14 @@ impl TodoClient {
                 break;
             }
             cursor = page.cursor;
+        }
+        // Another device may have pushed between `sync_now()` and the pull loop above, advancing
+        // `cursor` past `until` with ops not yet in `self.session.store`. Sync them in so every
+        // touched task is read from the store rather than falsely reported as `Deleted::Purged`.
+        // `out.cursor` stays at `until.max(cursor)`, so anything pushed after the loop is still
+        // returned by the next `changes()` call.
+        if cursor > until {
+            self.session.sync_now()?;
         }
         let mut out = Changes {
             cursor: until.max(cursor),

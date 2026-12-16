@@ -46,7 +46,8 @@ Commands (all print JSON; each also works with its app first, e.g. `atlas-todo t
 
 DATE is YYYY-MM-DD, YYYY-MM-DDTHH:MM (in ATLAS_TZ), ISO 8601 with an offset, unix ms, today,
 tomorrow, or none. P and L are names or ids. --json takes the fields as one JSON object
-(title, notes, due, priority, project, labels, recurrence), handy when templating from n8n.
+(title, notes, due, priority, project, labels, recurrence) or - to read it from stdin, handy
+when templating from n8n.
 
 Errors go to stderr as {{\"error\": ..., \"code\": ...}} with exit code 1 (2 for usage errors)."
     )
@@ -565,32 +566,25 @@ fn task_fields(values: &Values, tz: Option<&str>, now: i64) -> Result<TaskFields
             None => json.get(key).cloned(),
         }
     };
-    // `a ?? b`: `b` when `a` is absent or null.
-    let or_else = |a: Option<Value>, key: &str| match a {
-        Some(v) if !v.is_null() => Some(v),
-        _ => json.get(key).cloned(),
-    };
+    // Fall back to the alias key only when the primary key/flag is absent (explicit null clears).
+    let or_else = |a: Option<Value>, key: &str| a.or_else(|| json.get(key).cloned());
     let mut f = TaskFields {
         title: pick("title", "title").map(|v| js_string(&v)),
         notes: pick("notes", "notes").map(|v| js_string(&v)),
         ..TaskFields::default()
     };
     if let Some(due) = or_else(pick("due", "due"), "due_at") {
-        let due = match due {
-            Value::Bool(_) | Value::Array(_) | Value::Object(_) => {
-                return Err(Error::Protocol("value.trim is not a function".into()).into());
-            }
-            other => other,
-        };
         f.due_at = Some(parse_due(&due, &resolve_time_zone(tz), now)?);
     }
     f.priority = pick("priority", "priority").map(|v| js_number(&v));
     if let Some(project) = or_else(pick("project", "project"), "project_id") {
-        f.project = Some(if project.is_null() {
+        let project = if project.is_null() {
             None
         } else {
-            Some(js_string(&project))
-        });
+            let s = js_string(&project);
+            (!s.is_empty()).then_some(s)
+        };
+        f.project = Some(project);
     }
     if let Some(r) = pick("recurrence", "recurrence") {
         f.recurrence = Some(truthy(&r).then(|| js_string(&r)));

@@ -6,13 +6,15 @@ use atlas_core::EntityKind;
 use jiff::tz::TimeZone;
 use serde::Serialize;
 use serde_json::{Map, Number, Value};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 use super::recurrence::{advance_series, anchor_month_day};
 use atlas_client::crypto::is_encrypted_envelope;
 use atlas_client::store::Store;
 use atlas_client::zoned::{day_offset, make_instant, zoned_parts, MAX_DATE_MS};
 
-/// A task as the app maps it, field for field in the TypeScript order.
+/// A task as the app maps it, field for field in the order the TypeScript rules (up to 0.1) used.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Task {
     pub id: String,
@@ -225,6 +227,17 @@ pub fn create_task(
     now: i64,
 ) -> String {
     let id = store.new_entity_id();
+    create_task_as(store, id, input, actor_id, tz, now)
+}
+
+fn create_task_as(
+    store: &mut Store,
+    id: String,
+    input: &CreateTaskInput,
+    actor_id: Option<&str>,
+    tz: &TimeZone,
+    now: i64,
+) -> String {
     let mut input = input.clone();
     if let (Some(rule), Some(due)) = (&input.recurrence, &input.due_at) {
         input.recurrence = Some(anchor_month_day(rule, ms(due), tz));
@@ -408,8 +421,30 @@ fn shift_with_due(ms_value: i64, from_due: i64, to_due: i64, tz: &TimeZone) -> i
     ) + ms_value.rem_euclid(1000)
 }
 
-/// Complete or reopen (`toggleTask`). Completing a recurring task with a due date spawns its next
-/// occurrence, moving its start and reminders by the same days. Returns the spawned id.
+/// A version 8 uuid derived from `namespace` and `key` (the app's `derivedUuid`), so devices that
+/// create the same thing independently create the same entity.
+fn derived_uuid(namespace: &str, key: &str) -> String {
+    let hash = Sha256::digest(format!("{namespace}\0{key}"));
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&hash[..16]);
+    b[6] = (b[6] & 0x0f) | 0x80;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(b).to_string()
+}
+
+/// T-R-4: the id of the occurrence that completing `task_id` makes.
+pub fn next_occurrence_id(task_id: &str) -> String {
+    derived_uuid("next_occurrence", task_id)
+}
+
+/// T-R-4: the id of `next_id`'s copy of a reminder.
+pub fn next_reminder_id(next_id: &str, reminder_id: &str) -> String {
+    derived_uuid("next_reminder", &format!("{next_id}\0{reminder_id}"))
+}
+
+/// Complete or reopen (`toggleTask`). Completing a recurring task with a due date makes its next
+/// occurrence, moving its start and reminders by the same days, under an id derived from the
+/// task's (T-R-4): one that is still there is left as it is. Returns the next occurrence's id.
 pub fn toggle_task(
     store: &mut Store,
     task: &Task,
@@ -423,10 +458,21 @@ pub fn toggle_task(
     let now_completed = !task.is_completed;
     let mut spawned = None;
     if let (true, Some(rule), Some(due)) = (now_completed, &task.recurrence, task.due_ms()) {
-        if let Some((next, rule)) = advance_series(rule, due, now, tz) {
+        let id = next_occurrence_id(&task.id);
+        let existing = store
+            .get(EntityKind::Task, &id)
+            .map(|fields| to_task(&id, &fields));
+        if existing.as_ref().is_some_and(|t| t.deleted_at.is_none()) {
+            spawned = Some(id);
+        } else if let Some((next, rule)) = advance_series(rule, due, now, tz) {
+            if existing.is_some() {
+                // Deleted since: made anew.
+                store.remove(EntityKind::Task, &id);
+            }
             let shift = |v: i64| shift_with_due(v, due, next, tz);
-            let id = create_task(
+            let id = create_task_as(
                 store,
+                id,
                 &CreateTaskInput {
                     title: task.title.clone(),
                     notes: Some(task.notes.clone()),
@@ -450,7 +496,10 @@ pub fn toggle_task(
                 if e.fields.get("task_id").and_then(Value::as_str) != Some(task.id.as_str()) {
                     continue;
                 }
-                let reminder = store.new_entity_id();
+                if e.fields.get("deleted_at").is_some_and(|v| !v.is_null()) {
+                    continue;
+                }
+                let reminder = next_reminder_id(&id, &e.id);
                 store.set(
                     EntityKind::Reminder,
                     &reminder,

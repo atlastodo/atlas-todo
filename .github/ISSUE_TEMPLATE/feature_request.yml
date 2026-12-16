@@ -27,9 +27,9 @@ body:
       multiple: true
       options:
         - Android app
-        - iOS app
         - Web app (browser)
-        - Desktop app (Electron)
+        - Linux desktop app
+        - Command line (atlas-todo CLI)
         - Needs a server change too
         - Not sure
   - type: textarea

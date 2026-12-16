@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in the Atlas Todo app (Android, iOS, web or desktop) doesn't work as it should.
+description: Something in the Atlas Todo app (Android, web or Linux desktop) doesn't work as it should.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug. For a security vulnerability, don't open an issue: follow [SECURITY.md](https://github.com/atlastodo/atlas-todo/blob/main/SECURITY.md) instead. A problem with the server or self-hosting (Docker, the NixOS module, the `atlas` CLI) goes to the [core repository](https://github.com/atlastodo/atlas/issues/new/choose).
+        Thanks for taking the time to report a bug. For a security vulnerability, don't open an issue: follow [SECURITY.md](https://github.com/atlastodo/atlas-todo/blob/main/SECURITY.md) instead. A problem with the server or self-hosting (Docker, the NixOS module) goes to the [core repository](https://github.com/atlastodo/atlas/issues/new/choose).
   - type: textarea
     id: what-happened
     attributes:
@@ -36,9 +36,9 @@ body:
       multiple: true
       options:
         - Android app
-        - iOS app
         - Web app (browser)
-        - Desktop app (Electron)
+        - Linux desktop app
+        - Command line (atlas-todo CLI)
     validations:
       required: true
   - type: input
@@ -46,7 +46,7 @@ body:
     attributes:
       label: Version
       description: The app version and, if you know it, the server version.
-      placeholder: e.g. 0.1.0
+      placeholder: e.g. 0.2.0
     validations:
       required: true
   - type: input

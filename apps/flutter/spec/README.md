@@ -1,0 +1,48 @@
+# Atlas Todo: specs
+
+Atlas Todo (`apps/flutter`, AGPL-3.0-only) is built spec-first:
+
+1. **Spec.** Each area has a file here that is the source of truth for what the app does. Rules
+   are numbered (e.g. `T-SW-3`) so code and tests can point at them.
+2. **Core + tests.** Pure rules live in `lib/core/` with unit tests in `test/*_test.dart`. Golden
+   vectors shared with the `atlas-todo-rules` Rust crate run in `test/vectors_test.dart`.
+3. **UI.** The Flutter screens follow the spec in Flutter's own idiom: widgets, `ChangeNotifier`
+   state, and `package:material_ui/material_ui.dart`.
+
+The app is **local-first** (works offline on one device, with optional end-to-end encrypted account
+sync and sharing). Data is stored in app files / IndexedDB (`SY-S-12`).
+
+## Status
+
+| Area | Spec | Core (lib/core) | Core tests | UI |
+|---|---|---|---|---|
+| Time zones, day boundaries | [time.md](time.md) | ✅ `zoned_time.dart` | ✅ vectors | n/a |
+| Recurrence | [tasks.md](tasks.md#recurrence) | ✅ `recurrence.dart` | ✅ vectors | ✅ |
+| Quick add | [quick-add.md](quick-add.md) | ✅ `quick_add.dart` | ✅ vectors | ✅ |
+| Task rows, swipe, menu, detail | [tasks.md](tasks.md) | ✅ `swipe.dart`, `quick_schedule.dart` | ✅ `swipe_test`, `quick_schedule_test` | ✅ `smoke_test`, `shortcuts_test` |
+| Subtasks, indent, ranks | [tasks.md](tasks.md#subtasks) | ✅ `task_tree.dart`, `rank.dart` | ✅ `task_tree_test` | ✅ |
+| Smart lists, plan day, select | [lists.md](lists.md) | ✅ `smart_lists.dart`, `plan_day.dart`, `grouping.dart` | ✅ `smart_lists_test`, `plan_day_test` | ✅ `smoke_test` |
+| Projects, sections, board | [projects.md](projects.md) | ✅ `duplicate.dart` | ✅ `duplicate_test` | ✅ `projects_test` |
+| Filters | [filters.md](filters.md) | ✅ `filter_query.dart` | ✅ vectors | ✅ `filters_screen_test` |
+| Calendar | [calendar.md](calendar.md) | ✅ `calendar.dart` | ✅ `calendar_test` | ✅ `calendar_screen_test` |
+| Habits | [habits.md](habits.md) | ✅ `habits.dart`, `habit_groups.dart` | ✅ `habits_test`, `habit_groups_test` | ✅ `habits_screen_test` |
+| Stats | [stats.md](stats.md) | ✅ `stats.dart` | ✅ `stats_test` | ✅ `stats_screen_test` |
+| Navigation, shell, shortcuts | [navigation.md](navigation.md) | n/a | n/a | ✅ `shortcuts_test`, `smoke_test` |
+| Settings | [settings.md](settings.md) | n/a | n/a | ✅ `settings_screen_test` |
+| Undo / redo history | [history.md](history.md) | ✅ `store.dart` | n/a | ✅ `history_test` |
+| Performance with a lot of data | [performance.md](performance.md) | ✅ `store.dart` | n/a | ✅ `performance_test` |
+| Account and sync | [sync.md](sync.md) | ✅ `lib/sync/` | ✅ `app_definition_test`, `sync_engine_test`, `sync_server_test`, `sharing_test` (a live server; crypto and wire are core's own tests) | ✅ `account_ui_test` |
+
+Each spec ends with its own checklist (✅ done · 🟡 partial · ⬜ to do · ➖ out of scope).
+
+## What is left
+
+All planned local, sync, and sharing features in [MISSING.md](MISSING.md) are implemented; remaining
+work is tracked in the area specs and `0.2` stabilisation checklists.
+
+## Running
+
+    devenv shell -- flutter:web      # the app on :8082 against ATLAS_SERVER (default :8080)
+    devenv shell -- flutter:test     # unit, widget, and vector tests
+    # A local sync server is core's (`devenv up` + `dev` there, :8080). The tests that sync
+    # against one use ATLAS_TEST_SERVER (default http://127.0.0.1:8787) and skip when none answers.

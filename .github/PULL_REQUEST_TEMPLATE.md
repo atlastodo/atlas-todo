@@ -13,7 +13,7 @@ when the commit reaches `main` with the next stable release. -->
 ## Checklist
 
 - [ ] The PR targets `dev`.
-- [ ] The PR title follows Conventional Commits (`feat:`, `fix(mobile):`, …).
+- [ ] The PR title follows Conventional Commits (`feat:`, `fix(sync):`, …).
 - [ ] A commit that fixes an issue says `Fixes #N` in its message body.
 - [ ] `lint` and `test:all` pass in `devenv shell` (or the matching per-package commands).
 - [ ] New behaviour is covered by tests, or I explained above why not.

@@ -17,7 +17,7 @@ in
     checkUpdates = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Whether to allow Atlas Todo to check for updates online. Disabled by default on NixOS.";
+      description = "No effect since 0.2: the Flutter app never checks for updates (0.1's Electron app did). Kept so existing configurations still evaluate.";
     };
   };
 
