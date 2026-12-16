@@ -863,9 +863,11 @@ class _HabitCardState extends State<_HabitCard> {
                   color: Color(0xFFF97316),
                 ),
                 const SizedBox(width: 3),
-                Text(
-                  streakLabel(h, streak),
-                  style: TextStyle(fontSize: 12.5, color: c.muted),
+                Flexible(
+                  child: Text(
+                    streakLabel(h, streak),
+                    style: TextStyle(fontSize: 12.5, color: c.muted),
+                  ),
                 ),
               ],
             ),
@@ -1209,7 +1211,9 @@ class _Legend extends StatelessWidget {
       children: [
         dot,
         const SizedBox(width: 6),
-        Text(label, style: TextStyle(fontSize: 12.5, color: c.muted)),
+        Flexible(
+          child: Text(label, style: TextStyle(fontSize: 12.5, color: c.muted)),
+        ),
       ],
     );
     Widget circle({Color? fill, Border? border}) => Container(

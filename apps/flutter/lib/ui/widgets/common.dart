@@ -181,6 +181,9 @@ class _FocusableState extends State<_Focusable> {
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        // N-22: [TapTarget] offers the tap; a second one here would split it into two nodes, the
+        // button without its name.
+        excludeFromSemantics: true,
         onTap: onTap,
         child: widget.builder(_focused && onTap != null),
       ),
@@ -306,9 +309,13 @@ class Segmented<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.expand = false,
+    this.names = const {},
   });
   final T value;
   final List<(T, String)> options;
+
+  /// N-22: what a screen reader calls the options shown as symbols.
+  final Map<T, String> names;
   final ValueChanged<T> onChanged;
   final bool expand;
 
@@ -342,7 +349,16 @@ class Segmented<T> extends StatelessWidget {
           ),
         ),
       );
-      return expand ? Expanded(child: child) : child;
+      final button = Semantics(
+        container: true,
+        button: true,
+        selected: sel,
+        label: names[o.$1] ?? o.$2,
+        onTap: () => onChanged(o.$1),
+        excludeSemantics: true,
+        child: child,
+      );
+      return expand ? Expanded(child: button) : button;
     }
 
     return Container(

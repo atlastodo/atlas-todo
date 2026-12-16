@@ -221,57 +221,76 @@ class _TaskDetailState extends State<TaskDetail> {
               tooltip: tr('Back'),
               onTap: () => Navigator.pop(context),
             ),
-          Pill(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            color: c.selected,
-            onTap: readOnly
-                ? null
-                : () async {
-                    final loc = await pickLocation(context);
-                    if (loc != null) {
-                      store.moveTask(t, projectId: loc.$1, sectionId: loc.$2);
-                    }
-                  },
+          // N-15: long names are cut short on a narrow phone or with large text.
+          Expanded(
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Dot(project != null ? hex(project.color) : c.faint),
-                const SizedBox(width: 8),
-                Text(
-                  project?.name ?? tr('Inbox'),
-                  style: TextStyle(
-                    color: c.text,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                Flexible(
+                  child: Pill(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    color: c.selected,
+                    onTap: readOnly
+                        ? null
+                        : () async {
+                            final loc = await pickLocation(context);
+                            if (loc != null) {
+                              store.moveTask(
+                                t,
+                                projectId: loc.$1,
+                                sectionId: loc.$2,
+                              );
+                            }
+                          },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Dot(project != null ? hex(project.color) : c.faint),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            project?.name ?? tr('Inbox'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.text,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        if (!readOnly) ...[
+                          const SizedBox(width: 4),
+                          Icon(Icons.expand_more, size: 18, color: c.muted),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
-                if (!readOnly) ...[
-                  const SizedBox(width: 4),
-                  Icon(Icons.expand_more, size: 18, color: c.muted),
+                if (t.parentId != null && store.task(t.parentId!) != null) ...[
+                  Icon(Icons.chevron_right, size: 18, color: c.faint),
+                  Flexible(
+                    child: Pill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Nav.of(context).openTask(store.task(t.parentId!)!);
+                      },
+                      child: Text(
+                        store.task(t.parentId!)!.title,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
                 ],
               ],
             ),
           ),
-          if (t.parentId != null && store.task(t.parentId!) != null) ...[
-            Icon(Icons.chevron_right, size: 18, color: c.faint),
-            Flexible(
-              child: Pill(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  Nav.of(context).openTask(store.task(t.parentId!)!);
-                },
-                child: Text(
-                  store.task(t.parentId!)!.title,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
-          const Spacer(),
           Builder(
             builder: (ctx) => IconBtn(
               icon: Icons.more_horiz,

@@ -1171,11 +1171,13 @@ class _InlineAddTaskState extends State<InlineAddTask> {
             children: [
               Icon(Icons.add, size: 20, color: h ? c.accent : c.faint),
               const SizedBox(width: 12),
-              Text(
-                widget.label ?? tr('Add task'),
-                style: TextStyle(
-                  color: h ? c.accentText : c.faint,
-                  fontSize: 15,
+              Flexible(
+                child: Text(
+                  widget.label ?? tr('Add task'),
+                  style: TextStyle(
+                    color: h ? c.accentText : c.faint,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ],

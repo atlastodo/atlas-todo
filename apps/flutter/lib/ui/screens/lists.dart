@@ -1046,6 +1046,23 @@ class TrashScreen extends StatelessWidget {
     // L-6: the top of each deletion; what went with it comes back with it.
     final trash = store.trashItems;
     final mine = trash.where((i) => store.canEditTrashed(i.kind, i.id)).toSet();
+    // N-15: with large text on a phone the buttons go under the name.
+    final actionsBelow =
+        isPhone(context) && MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    List<Widget> actions(TrashItem item) => [
+      if (mine.contains(item)) ...[
+        TextButton(
+          onPressed: () => store.restoreItem(item.kind, item.id),
+          child: Text(tr('Restore')),
+        ),
+        IconBtn(
+          icon: Icons.delete_forever_outlined,
+          tooltip: tr('Delete permanently'),
+          color: c.danger,
+          onTap: () => store.purgeItem(item.kind, item.id),
+        ),
+      ],
+    ];
     return ListPage(
       title: tr('Recently deleted'),
       actions: [
@@ -1124,22 +1141,11 @@ class TrashScreen extends StatelessWidget {
                                   color: c.faint,
                                 ),
                               ),
+                              if (actionsBelow) Wrap(children: actions(item)),
                             ],
                           ),
                         ),
-                        if (mine.contains(item)) ...[
-                          TextButton(
-                            onPressed: () =>
-                                store.restoreItem(item.kind, item.id),
-                            child: Text(tr('Restore')),
-                          ),
-                          IconBtn(
-                            icon: Icons.delete_forever_outlined,
-                            tooltip: tr('Delete permanently'),
-                            color: c.danger,
-                            onTap: () => store.purgeItem(item.kind, item.id),
-                          ),
-                        ],
+                        if (!actionsBelow) ...actions(item),
                       ],
                     ),
                   ),

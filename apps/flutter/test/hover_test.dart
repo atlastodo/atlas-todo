@@ -1,6 +1,7 @@
 // HV-1: what a hover or press lights up is the thing itself; menus open from it.
 
-import 'package:atlas/ui/widgets/common.dart' show TapTarget;
+import 'package:atlas/ui/nav.dart';
+import 'package:atlas/ui/widgets/common.dart' show PageHeader, TapTarget;
 import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -158,6 +159,40 @@ void main() {
         check.evaluate().first,
         isSemantics(isButton: true, hasCheckedState: true, isChecked: false),
       );
+      handle.dispose();
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'N-22: a control is one named stop for a screen reader: the Add buttons, calendar days, List / Board',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final store = await pumpApp(tester, size: const Size(1280, 800));
+      Future<void> go(DestKind kind, [String? id]) async {
+        Nav.of(tester.element(find.byType(PageHeader).first))
+            .go(Destination(kind, id));
+        await settle(tester);
+      }
+
+      await go(DestKind.habits);
+      expect(
+        find.semantics.byLabel('New group'),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await go(DestKind.calendar);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      tester.view.physicalSize = const Size(390, 844);
+      await settle(tester);
+      await go(DestKind.project, store.activeProjects.first.id);
+      for (final (name, shown) in [('List', true), ('Board', false)]) {
+        expect(
+          find.semantics.byLabel(name),
+          isSemantics(isButton: true, isSelected: shown, hasTapAction: true),
+        );
+      }
       handle.dispose();
       await tester.pump(const Duration(seconds: 15));
     },

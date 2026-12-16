@@ -10,7 +10,9 @@ import 'package:atlas/core/swipe.dart';
 import 'package:atlas/data/seed.dart';
 import 'package:atlas/data/store.dart';
 import 'package:atlas/main.dart';
+import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/shell.dart';
+import 'package:atlas/ui/widgets/common.dart' show PageHeader;
 import 'package:material_ui/material_ui.dart';
 import 'package:atlas/ui/theme.dart';
 import 'package:flutter/services.dart';
@@ -168,6 +170,51 @@ void main() {
       await goTo(tester, tr('Today'), phone);
       await tester.pump(const Duration(seconds: 15));
     });
+  }
+
+  // N-15: the narrowest phone, the largest text, the longest words.
+  for (final lang in ['de', 'pl']) {
+    testWidgets(
+      'N-15: the lists, a project, its tasks and Trash fit 320 points at 200% ($lang)',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        Future<String> read(String path) => File(path).readAsString();
+        await tester.runAsync(() => Strings.load(lang, read));
+        addTearDown(() => tester.runAsync(() => Strings.load('en', read)));
+        // The app's own font (N-21): the test one is much wider.
+        await tester.runAsync(() {
+          final inter = FontLoader('Inter');
+          for (final f in Directory('assets/fonts/inter').listSync()) {
+            if (f is File && f.path.endsWith('.ttf')) {
+              inter.addFont(
+                Future.value(ByteData.sublistView(f.readAsBytesSync())),
+              );
+            }
+          }
+          return inter.load();
+        });
+        final store = await pumpApp(tester, const Size(320, 640));
+        store.deleteTask(store.openTasks.first);
+        Future<void> go(DestKind kind, [String? id]) async {
+          Nav.of(tester.element(find.byType(PageHeader).first))
+              .go(Destination(kind, id));
+          await settle(tester);
+        }
+
+        for (final k in [DestKind.today, DestKind.trash, DestKind.habits]) {
+          await go(k);
+        }
+        final p = store.activeProjects.first;
+        await go(DestKind.project, p.id);
+        final t = store.openTasks.firstWhere((t) => t.projectId == p.id);
+        Nav.of(tester.element(find.byType(PageHeader).first)).openTask(t);
+        await settle(tester);
+        expect(find.text(p.name), findsWidgets);
+        expect(find.byTooltip(tr('More')), findsOneWidget);
+        await tester.pump(const Duration(seconds: 15));
+      },
+    );
   }
 
   testWidgets('swiping a row left opens the quick reschedule sheet (T-SW-7)', (

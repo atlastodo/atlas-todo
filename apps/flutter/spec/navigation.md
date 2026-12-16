@@ -177,7 +177,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   shown), the app's home button, the task detail's property boxes, the date dialog's and Move to's
   rows, calendar days, the dashed Add buttons, each colour of a colour choice (named by its
   colour, saying which is chosen), and a label's ✕ ("Remove label X"). A task's checkbox and a
-  habit's check say whether it is done. Test: `hover_test`.
+  habit's check say whether it is done. A control is one stop for a screen reader, named by its
+  text or label, and a choice between views (List / Board, Month / Week) names each option in words,
+  also where it shows a symbol, and says which is chosen. Test: `hover_test`.
 - **N-14b** While the web app loads, the page has the background of the app's Theme setting
   (white, or the dark theme's `#0a0a0a`), not a white flash. System, and a first visit, follow the
   device. The app keeps its Theme choice in its own small key (`atlas.loadTheme`, beside the data;
@@ -194,7 +196,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 - **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
   rotates freely, and so does the web app, installed or not (its manifest names no orientation).
   Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024, 1024×768) with
-  nothing overflowing. Tests: `layout_width_test` (the lock), `brand_test` (the manifest),
+  nothing overflowing. On a phone down to 320 points wide, with text up to twice its size and in any
+  language, the task detail, the lists, the board, Trash and Habits fit too: long names are cut
+  short or wrap. Tests: `layout_width_test` (the lock), `brand_test` (the manifest),
   `smoke_test` (every screen at those sizes).
 - **N-16** Esc closes one layer at a time, the topmost first: an open menu or picker, then a dialog
   or sheet, then the task detail, then an open inline quick add, then search, then select mode

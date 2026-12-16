@@ -217,6 +217,10 @@ class _ProjectScreenState extends State<ProjectScreen> {
                     (ProjectView.list, tr('List')),
                     (ProjectView.board, tr('Board')),
                   ],
+            names: {
+              ProjectView.list: tr('List'),
+              ProjectView.board: tr('Board'),
+            },
             onChanged: setView,
           ),
         if (compact)
