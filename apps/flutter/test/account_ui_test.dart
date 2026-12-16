@@ -560,6 +560,43 @@ void main() {
     },
   );
 
+  for (final (name, size) in [
+    ('phone', phone),
+    ('desktop', const Size(1440, 900)),
+  ]) {
+    testWidgets(
+      'SY-A-4b: signed in again, only Sign in again closes, however often the account changes ($name)',
+      (tester) async {
+        await pumpApp(tester, size: size);
+        final account = AccountScope.maybeOf(
+          tester.element(find.byType(PageHeader).first),
+        )!;
+        account
+          ..signedOutByServer = true
+          ..offerSignIn = true
+          ..signedOutEmail = 'me@example.test';
+        await tester.runAsync(() => account.setServer(account.server));
+        await settle(tester);
+        await settle(tester);
+        final form = find.byKey(const ValueKey('sign-in-again'));
+        expect(form, findsOneWidget);
+
+        account
+          ..signedOutByServer = false
+          ..session = fakeSession();
+        // The sign-in, then the first sync round, while the form is still closing.
+        for (var i = 0; i < 4; i++) {
+          account.confirmRecoveryPhrase();
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await settle(tester);
+        expect(form, findsNothing);
+        expect(find.byType(PageHeader), findsOneWidget);
+        await tester.pump(const Duration(seconds: 15));
+      },
+    );
+  }
+
   testWidgets(
     'SY-A-10: Sign out other devices button reads “Sign out others”',
     (tester) async {

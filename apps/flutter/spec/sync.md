@@ -119,7 +119,7 @@ Checklist: ✅ SY-W-1…4 (`sync_server_test`, `sync_engine_test`)
     dialog on wider screens, showing the sign-in form embedded directly (no nested card border or
     duplicate "Sign in" heading/subtitle) with the account's email and server filled in (the email
     is remembered with the kept state). Signing in there goes on from the kept state (no merge
-    question) and closes it; closing it leaves the banner. Test: `account_security_test`,
+    question) and closes it, and only it: the view under it stays; closing it leaves the banner. Test: `account_security_test`,
     `account_ui_test`.
 - **SY-A-5** The server is configurable (Settings → Account): a self-hosted server's URL.
 - **SY-A-6** Forgot password: the recovery phrase opens the account's recovery-wrapped keys, answers

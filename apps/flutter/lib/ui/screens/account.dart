@@ -1134,9 +1134,17 @@ class _SignInAgain extends StatefulWidget {
 
 class _SignInAgainState extends State<_SignInAgain> {
   AccountController? _account;
+  bool _closed = false;
 
   void _changed() {
-    if (_account?.signedIn == true && mounted) Navigator.of(context).pop();
+    if (_closed || _account?.signedIn != true || !mounted) return;
+    // Once: the account changes again while this closes, and another pop would take the app's own
+    // page away and leave the screen black.
+    _closed = true;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    final nav = Navigator.of(context);
+    route.isCurrent ? nav.pop() : nav.removeRoute(route);
   }
 
   @override
