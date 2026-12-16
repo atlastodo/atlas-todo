@@ -16,6 +16,7 @@ import 'lists.dart';
 import 'sharing.dart' show showShareDialog;
 import '../icons.dart';
 import '../widgets/selection_toolbar.dart' show showBulkMenu;
+import '../widgets/hold_drag.dart';
 import '../widgets/sheet.dart';
 import '../../core/project_tree.dart';
 import '../../core/strings.dart';
@@ -224,14 +225,34 @@ class _ProjectScreenState extends State<ProjectScreen> {
             icon: Icons.more_horiz,
             tooltip: tr('Project actions'),
             onTap: () async {
+              final groups = <SheetActionGroup<String>>[];
+              var cur = <SheetAction<String>>[];
+              for (final (v, icon, label, color) in menu) {
+                if (v == '-') {
+                  if (cur.isNotEmpty) {
+                    groups.add(SheetActionGroup(actions: cur));
+                    cur = <SheetAction<String>>[];
+                  }
+                } else {
+                  cur.add(
+                    SheetAction(
+                      v,
+                      icon,
+                      label,
+                      color: color,
+                      danger: color == c.danger,
+                    ),
+                  );
+                }
+              }
+              if (cur.isNotEmpty) {
+                groups.add(SheetActionGroup(actions: cur));
+              }
               final v = await showActionSheet<String>(
                 context,
                 key: const ValueKey('project-action-sheet'),
                 title: p.name,
-                actions: [
-                  for (final (v, icon, label, color) in menu)
-                    if (v != '-') SheetAction(v, icon, label, color: color),
-                ],
+                groups: groups,
               );
               if (v != null && context.mounted) await act(v);
             },
@@ -491,6 +512,87 @@ class _DropLine extends StatelessWidget {
 
 List<Widget> _sectionActions(BuildContext context, Section s) {
   final store = context.readStore;
+  Future<void> runSectionAction(String v) async {
+    switch (v) {
+      // L-S-8: select mode with this section and its open tasks selected.
+      case 'select':
+        final sel = SelectionScope.of(context);
+        if (sel != null && !sel.containsSection(s.id)) {
+          final ids = <String>[];
+          void walk(Task t) {
+            ids.add(t.id);
+            store.subtasks(t.id).where((x) => !x.isCompleted).forEach(walk);
+          }
+
+          store.liveTasks
+              .where(
+                (t) =>
+                    t.sectionId == s.id && t.parentId == null && !t.isCompleted,
+              )
+              .forEach(walk);
+          sel.toggleSection(s.id, ids);
+        }
+      case 'up':
+        store.shiftSection(s, -1);
+      case 'down':
+        store.shiftSection(s, 1);
+      case 'duplicate':
+        store.duplicateSection(s);
+      case 'move':
+        final target = await showDialog<String>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text(tr('Move “{{name}}” to', {'name': s.name})),
+            children: [
+              for (final p in store.activeProjects.where(
+                (p) => p.id != s.projectId,
+              ))
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, p.id),
+                  child: Row(
+                    children: [
+                      Icon(iconFor(p.icon), color: hex(p.color), size: 18),
+                      const SizedBox(width: 10),
+                      Text(p.name),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+        if (target != null && context.mounted) {
+          store.moveSection(s, target);
+          toast(
+            context,
+            tr('Moved “{{name}}” to {{project}}', {
+              'name': s.name,
+              'project': store.project(target)?.name ?? '',
+            }),
+          );
+        }
+      case 'archive':
+        store.setSectionArchived(s, true);
+        if (context.mounted) {
+          toast(
+            context,
+            tr('Archived “{{name}}”', {'name': s.name}),
+            action: tr('Undo'),
+            onAction: () => store.setSectionArchived(s, false),
+          );
+        }
+      case 'delete':
+        if (await confirm(
+          context,
+          title: tr('Delete section?'),
+          message: tr('“{{name}}” and its tasks will be deleted.', {
+            'name': s.name,
+          }),
+        )) {
+          store.deleteSection(s);
+        }
+    }
+  }
+
   return [
     IconBtn(
       icon: Icons.edit_outlined,
@@ -505,114 +607,88 @@ List<Widget> _sectionActions(BuildContext context, Section s) {
         if (name != null && name.isNotEmpty) store.renameSection(s, name);
       },
     ),
-    MenuBtn<String>(
-      tooltip: tr('Section actions'),
-      icon: Icons.more_vert,
-      size: 18,
-      onSelected: (v) async {
-        switch (v) {
-          // L-S-8: select mode with this section and its open tasks selected.
-          case 'select':
-            final sel = SelectionScope.of(context);
-            if (sel != null && !sel.containsSection(s.id)) {
-              final ids = <String>[];
-              void walk(Task t) {
-                ids.add(t.id);
-                store.subtasks(t.id).where((x) => !x.isCompleted).forEach(walk);
-              }
-
-              store.liveTasks
-                  .where(
-                    (t) =>
-                        t.sectionId == s.id &&
-                        t.parentId == null &&
-                        !t.isCompleted,
-                  )
-                  .forEach(walk);
-              sel.toggleSection(s.id, ids);
-            }
-          case 'up':
-            store.shiftSection(s, -1);
-          case 'down':
-            store.shiftSection(s, 1);
-          case 'duplicate':
-            store.duplicateSection(s);
-          case 'move':
-            final target = await showDialog<String>(
-              context: context,
-              builder: (ctx) => SimpleDialog(
-                title: Text(tr('Move “{{name}}” to', {'name': s.name})),
-                children: [
-                  for (final p in store.activeProjects.where(
-                    (p) => p.id != s.projectId,
-                  ))
-                    SimpleDialogOption(
-                      onPressed: () => Navigator.pop(ctx, p.id),
-                      child: Row(
-                        children: [
-                          Icon(iconFor(p.icon), color: hex(p.color), size: 18),
-                          const SizedBox(width: 10),
-                          Text(p.name),
-                        ],
-                      ),
-                    ),
+    if (isPhone(context))
+      IconBtn(
+        icon: Icons.more_vert,
+        size: 18,
+        tooltip: tr('Section actions'),
+        onTap: () async {
+          final list = store.sectionsOf(s.projectId);
+          final v = await showActionSheet<String>(
+            context,
+            key: const ValueKey('section-action-sheet'),
+            title: s.name,
+            groups: [
+              SheetActionGroup(
+                actions: [SheetAction('select', Icons.checklist, tr('Select'))],
+              ),
+              SheetActionGroup(
+                title: tr('Organize'),
+                actions: [
+                  if (list.first != s)
+                    SheetAction('up', Icons.arrow_upward, tr('Move up')),
+                  if (list.last != s)
+                    SheetAction('down', Icons.arrow_downward, tr('Move down')),
+                  SheetAction(
+                    'move',
+                    Icons.drive_file_move_outline,
+                    tr('Move to project…'),
+                  ),
+                  SheetAction(
+                    'duplicate',
+                    Icons.copy_all_outlined,
+                    tr('Duplicate'),
+                  ),
                 ],
               ),
-            );
-            if (target != null && context.mounted) {
-              store.moveSection(s, target);
-              toast(
-                context,
-                tr('Moved “{{name}}” to {{project}}', {
-                  'name': s.name,
-                  'project': store.project(target)?.name ?? '',
-                }),
-              );
-            }
-          case 'archive':
-            store.setSectionArchived(s, true);
-            if (context.mounted) {
-              toast(
-                context,
-                tr('Archived “{{name}}”', {'name': s.name}),
-                action: tr('Undo'),
-                onAction: () => store.setSectionArchived(s, false),
-              );
-            }
-          case 'delete':
-            if (await confirm(
-              context,
-              title: tr('Delete section?'),
-              message: tr('“{{name}}” and its tasks will be deleted.', {
-                'name': s.name,
-              }),
-            )) {
-              store.deleteSection(s);
-            }
-        }
-      },
-      itemBuilder: (_) {
-        final list = store.sectionsOf(s.projectId);
-        return [
-          PopupMenuItem(value: 'select', child: Text(tr('Select'))),
-          if (list.first != s)
-            PopupMenuItem(value: 'up', child: Text(tr('Move up'))),
-          if (list.last != s)
-            PopupMenuItem(value: 'down', child: Text(tr('Move down'))),
-          PopupMenuItem(value: 'move', child: Text(tr('Move to project…'))),
-          PopupMenuItem(value: 'duplicate', child: Text(tr('Duplicate'))),
-          PopupMenuItem(value: 'archive', child: Text(tr('Archive section'))),
-          const PopupMenuDivider(),
-          PopupMenuItem(
-            value: 'delete',
-            child: Text(
-              tr('Delete section'),
-              style: TextStyle(color: context.c.danger),
+              SheetActionGroup(
+                actions: [
+                  SheetAction(
+                    'archive',
+                    Icons.archive_outlined,
+                    tr('Archive section'),
+                  ),
+                  SheetAction(
+                    'delete',
+                    Icons.delete_outline,
+                    tr('Delete section'),
+                    danger: true,
+                  ),
+                ],
+              ),
+            ],
+          );
+          if (v != null && context.mounted) await runSectionAction(v);
+        },
+      )
+    else
+      MenuBtn<String>(
+        tooltip: tr('Section actions'),
+        icon: Icons.more_vert,
+        size: 18,
+        onSelected: runSectionAction,
+        itemBuilder: (_) {
+          final list = store.sectionsOf(s.projectId);
+          return [
+            PopupMenuItem(value: 'select', child: Text(tr('Select'))),
+            if (list.first != s)
+              PopupMenuItem(value: 'up', child: Text(tr('Move up'))),
+            if (list.last != s)
+              PopupMenuItem(value: 'down', child: Text(tr('Move down'))),
+            PopupMenuItem(value: 'move', child: Text(tr('Move to project…'))),
+            PopupMenuItem(value: 'duplicate', child: Text(tr('Duplicate'))),
+            PopupMenuItem(value: 'archive', child: Text(tr('Archive section'))),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'delete',
+              child: Text(
+                tr('Delete section'),
+                style: TextStyle(color: context.c.danger),
+              ),
             ),
-          ),
-        ];
-      },
-    ),
+          ];
+        },
+      ),
   ];
 }
 
@@ -886,35 +962,58 @@ class _DraggableCard extends StatelessWidget {
   final Task task;
   @override
   Widget build(BuildContext context) {
-    final card = BoardCard(task: task);
-    if (!context.store.canEdit(task.projectId)) {
+    final selecting = SelectionScope.of(context)?.active ?? false;
+    final editable = context.store.canEdit(task.projectId);
+    final phone = isPhone(context);
+    final card = BoardCard(
+      task: task,
+      handledByTwoStageDrag: phone && editable && !selecting,
+    );
+    if (!editable || selecting) {
       return Padding(padding: const EdgeInsets.only(bottom: 12), child: card);
     }
+    final feedback = Material(
+      color: Colors.transparent,
+      child: SizedBox(
+        width: 300,
+        child: Transform.rotate(
+          angle: 0.02,
+          child: BoardCard(task: task, elevated: true),
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Draggable<Task>(
-        data: task,
-        feedback: Material(
-          color: Colors.transparent,
-          child: SizedBox(
-            width: 300,
-            child: Transform.rotate(
-              angle: 0.02,
-              child: BoardCard(task: task, elevated: true),
+      child: phone
+          // N-8c, P-4: on phones, two-stage hold arms softly; move drags, hold still opens menu.
+          ? HoldToDragOrMenu<Task>(
+              data: task,
+              borderRadius: BorderRadius.circular(14),
+              onHoldMenu: (at) => showTaskMenu(context, task, at),
+              feedback: feedback,
+              childWhenDragging: Opacity(opacity: 0.35, child: card),
+              child: card,
+            )
+          : Draggable<Task>(
+              data: task,
+              feedback: feedback,
+              childWhenDragging: Opacity(opacity: 0.35, child: card),
+              child: card,
             ),
-          ),
-        ),
-        childWhenDragging: Opacity(opacity: 0.35, child: card),
-        child: card,
-      ),
     );
   }
 }
 
 class BoardCard extends StatefulWidget {
-  const BoardCard({super.key, required this.task, this.elevated = false});
+  const BoardCard({
+    super.key,
+    required this.task,
+    this.elevated = false,
+    this.handledByTwoStageDrag = false,
+  });
   final Task task;
   final bool elevated;
+  final bool handledByTwoStageDrag;
   @override
   State<BoardCard> createState() => _BoardCardState();
 }
@@ -949,6 +1048,12 @@ class _BoardCardState extends State<BoardCard> {
         onSecondaryTapDown: (d) => selecting
             ? showBulkMenu(context, sel!, t, d.globalPosition)
             : showTaskMenu(context, t, d.globalPosition),
+        // N-8c: non-draggable cards (and select mode) open their menu immediately while held.
+        onLongPressStart: selecting
+            ? (d) => showBulkMenu(context, sel!, t, d.globalPosition)
+            : widget.handledByTwoStageDrag
+            ? null
+            : (d) => showTaskMenu(context, t, d.globalPosition),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           decoration: BoxDecoration(
@@ -1220,35 +1325,70 @@ class ProjectsScreen extends StatelessWidget {
                   open ? Icons.expand_less : Icons.expand_more,
                   color: c.faint,
                 ),
-                MenuBtn<int>(
-                  key: ValueKey('folder-menu-${f.id}'),
-                  tooltip: tr('Folder actions'),
-                  icon: Icons.more_horiz,
-                  itemBuilder: (ctx) => [
-                    for (final (i, (icon, label, _, danger)) in folderActions(
-                      context,
-                      f,
-                    ).indexed)
-                      PopupMenuItem(
-                        value: i,
-                        child: Row(
-                          children: [
-                            Icon(
-                              icon,
-                              size: 18,
-                              color: danger ? c.danger : c.muted,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              label,
-                              style: TextStyle(color: danger ? c.danger : null),
-                            ),
-                          ],
+                if (isPhone(context))
+                  IconBtn(
+                    key: ValueKey('folder-menu-${f.id}'),
+                    tooltip: tr('Folder actions'),
+                    icon: Icons.more_horiz,
+                    onTap: () async {
+                      final items = folderActions(context, f);
+                      final i = await showActionSheet<int>(
+                        context,
+                        key: const ValueKey('folder-action-sheet'),
+                        title: f.name,
+                        groups: [
+                          SheetActionGroup(
+                            actions: [
+                              for (final (idx, (icon, label, _, _))
+                                  in items.indexed)
+                                if (idx < 4) SheetAction(idx, icon, label),
+                            ],
+                          ),
+                          SheetActionGroup(
+                            actions: [
+                              for (final (idx, (icon, label, _, danger))
+                                  in items.indexed)
+                                if (idx >= 4)
+                                  SheetAction(idx, icon, label, danger: danger),
+                            ],
+                          ),
+                        ],
+                      );
+                      if (i != null) items[i].$3();
+                    },
+                  )
+                else
+                  MenuBtn<int>(
+                    key: ValueKey('folder-menu-${f.id}'),
+                    tooltip: tr('Folder actions'),
+                    icon: Icons.more_horiz,
+                    itemBuilder: (ctx) => [
+                      for (final (i, (icon, label, _, danger)) in folderActions(
+                        context,
+                        f,
+                      ).indexed)
+                        PopupMenuItem(
+                          value: i,
+                          child: Row(
+                            children: [
+                              Icon(
+                                icon,
+                                size: 18,
+                                color: danger ? c.danger : c.muted,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: danger ? c.danger : null,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
-                  onSelected: (i) => folderActions(context, f)[i].$3(),
-                ),
+                    ],
+                    onSelected: (i) => folderActions(context, f)[i].$3(),
+                  ),
               ],
             ),
           ),

@@ -601,5 +601,6 @@
  "This device’s clock is {{minutes}} min slow": "L’orologio di questo dispositivo è indietro di {{minutes}} min",
  "Habit check-in": "Registrazione abitudine",
  "invalid": "non valido",
- "Sign out others": "Esci dagli altri"
+ "Sign out others": "Esci dagli altri",
+ "Organize": "Organizza"
 }

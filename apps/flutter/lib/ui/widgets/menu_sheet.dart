@@ -315,42 +315,30 @@ Future<void> _actions(
   BuildContext context,
   String title,
   List<(IconData, String, VoidCallback, bool)> items,
-) {
-  final c = context.c;
-  return showSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: Column(
-        key: const ValueKey('menu-item-actions'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(
-              title,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-            ),
-          ),
-          for (final (icon, label, run, danger) in items)
-            ListTile(
-              minTileHeight: 54,
-              leading: Icon(icon, color: danger ? c.danger : c.muted),
-              title: Text(
-                label,
-                style: TextStyle(fontSize: 16, color: danger ? c.danger : null),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                run();
-              },
-            ),
-          const SizedBox(height: 8),
-        ],
-      ),
-    ),
+) async {
+  // N-8b: split regular actions and destructive / put-away actions (Archive, Delete) into
+  // separate rounded groups.
+  final main = <SheetAction<int>>[];
+  final bottom = <SheetAction<int>>[];
+  for (var i = 0; i < items.length; i++) {
+    final (icon, label, _, danger) = items[i];
+    final action = SheetAction(i, icon, label, danger: danger);
+    if (danger || icon == Icons.archive_outlined) {
+      bottom.add(action);
+    } else {
+      main.add(action);
+    }
+  }
+  final picked = await showActionSheet<int>(
+    context,
+    key: const ValueKey('menu-item-actions'),
+    title: title,
+    groups: [
+      SheetActionGroup(actions: main),
+      SheetActionGroup(actions: bottom),
+    ],
   );
+  if (picked != null) items[picked].$3();
 }
 
 void _projectActions(BuildContext context, Project p) {

@@ -10,6 +10,8 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+
 /// How far a pull must drag the sheet, or how fast it must end, to close it (atlas-todo's values).
 const sheetCloseDistance = 80.0;
 const sheetCloseVelocity = 400.0;
@@ -238,7 +240,7 @@ bool isPhone(BuildContext context) =>
 bool isCompactSidebar(BuildContext context) =>
     !isPhone(context) && MediaQuery.sizeOf(context).width < 600;
 
-/// One row of [showActionSheet].
+/// One row of [showActionSheet] (N-8b).
 class SheetAction<T> {
   const SheetAction(
     this.value,
@@ -246,6 +248,8 @@ class SheetAction<T> {
     this.label, {
     this.color,
     this.checked = false,
+    this.trailing,
+    this.danger = false,
   });
   final T value;
   final IconData icon;
@@ -254,69 +258,210 @@ class SheetAction<T> {
 
   /// Shows a tick: the current choice.
   final bool checked;
+
+  /// Optional right-aligned context text (e.g. current section or count).
+  final String? trailing;
+
+  /// Styles the row in the theme's danger colour.
+  final bool danger;
 }
 
-/// A bottom action sheet of large rows under an optional [title]; resolves to the picked row's
-/// value, or null when it is closed.
-Future<T?> showActionSheet<T>(
-  BuildContext context, {
-  String? title,
-  required List<SheetAction<T>> actions,
-  Key? key,
-}) => showSheet<T>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  builder: (ctx) {
-    final scheme = Theme.of(ctx).colorScheme;
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            key: key,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (title != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              for (final a in actions)
-                ListTile(
-                  minTileHeight: 50,
-                  leading: Icon(
-                    a.icon,
-                    color: a.color ?? scheme.onSurfaceVariant,
-                  ),
-                  title: Text(
-                    a.label,
-                    style: TextStyle(fontSize: 16, color: a.color),
-                  ),
-                  trailing: a.checked
-                      ? Icon(Icons.check, color: scheme.primary)
-                      : null,
-                  onTap: () => Navigator.pop(ctx, a.value),
-                ),
-              const SizedBox(height: 8),
-            ],
-          ),
+/// A rounded group of rows inside [showActionSheet] (N-8b), with an optional uppercase heading.
+class SheetActionGroup<T> {
+  const SheetActionGroup({this.title, required this.actions});
+  final String? title;
+  final List<SheetAction<T>> actions;
+}
+
+/// Uppercase section heading shared by grouped phone action sheets (N-8b).
+class SheetSectionHeading extends StatelessWidget {
+  const SheetSectionHeading(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
+      child: Text(
+        text.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: c.faint,
         ),
       ),
     );
-  },
-);
+  }
+}
+
+/// N-8b: a grouped bottom action sheet with optional [title], [subtitle], custom labeled
+/// [headerBuilder] controls, and rounded [groups] of actions. Resolves to the picked value, or
+/// null when closed. Pass either [groups] or a flat [actions] list.
+Future<T?> showActionSheet<T>(
+  BuildContext context, {
+  String? title,
+  String? subtitle,
+  Widget Function(BuildContext ctx)? headerBuilder,
+  List<SheetActionGroup<T>>? groups,
+  List<SheetAction<T>>? actions,
+  Key? key,
+}) {
+  final effectiveGroups = <SheetActionGroup<T>>[
+    if (groups != null)
+      for (final g in groups)
+        if (g.actions.isNotEmpty) g,
+    if (groups == null && actions != null && actions.isNotEmpty)
+      SheetActionGroup<T>(actions: actions),
+  ];
+  return showSheet<T>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final c = ctx.c;
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.86,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              key: key,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (title != null || subtitle != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (title != null)
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: c.text,
+                            ),
+                          ),
+                        if (subtitle != null && subtitle.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12.5, color: c.faint),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (headerBuilder != null) headerBuilder(ctx),
+                for (final g in effectiveGroups) ...[
+                  if (g.title != null) SheetSectionHeading(g.title!),
+                  Container(
+                    margin: EdgeInsets.fromLTRB(
+                      14,
+                      g.title == null ? 8 : 0,
+                      14,
+                      4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.raised,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.divider),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < g.actions.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 1,
+                              thickness: 1,
+                              indent: 48,
+                              color: c.divider,
+                            ),
+                          _SheetActionRow<T>(
+                            action: g.actions[i],
+                            onTap: () => Navigator.pop(ctx, g.actions[i].value),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _SheetActionRow<T> extends StatelessWidget {
+  const _SheetActionRow({required this.action, required this.onTap});
+  final SheetAction<T> action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final fg = action.danger ? c.danger : action.color;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+        child: Row(
+          children: [
+            Icon(action.icon, size: 20, color: fg ?? c.muted),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Text(
+                action.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: fg ?? c.text,
+                ),
+              ),
+            ),
+            if (action.trailing != null && action.trailing!.isNotEmpty)
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    action.trailing!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 12.5, color: c.faint),
+                  ),
+                ),
+              ),
+            if (action.checked)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(Icons.check, size: 19, color: c.accentText),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// What each app (its root navigator) has open, by id.
 final _opened = Expando<Set<String>>();

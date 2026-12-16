@@ -24,7 +24,9 @@ core `habits.ts`. Flutter: `lib/core/habits.dart` (tests `test/habits_test.dart`
 - **H-4** Week strip: the last 7 days ending on the shown day, weekday initials above, numbered circles:
   done = filled habit colour, missed = grey fill, skipped = dashed ring, open = empty ring, shown day = accent ring.
 - **H-5** Tapping the check or a circle cycles that day: clear → done → skip → clear, with an Undo toast.
-- **H-6** Card menu (⋮): Edit, Archive, Delete; reorder by drag in "All".
+- **H-6** Card menu (⋮): Edit, Archive, Delete; reorder by drag in "All". On phones the menu opens
+  as a grouped bottom action sheet (N-8b), and holding a card uses the two-stage hold of N-8c (move
+  after arming to reorder in "All", or hold still to open its actions while held).
 - **H-7** Legend under the list: Done, Missed, Skipped, Not done yet, Today.
 - **H-8** Add/Edit sheet: name, colour, goal (daily weekdays / N per week / every N days), notes.
 - **H-9** Opening a habit shows a detail page: current and best streak, completion rate, total, a month calendar,

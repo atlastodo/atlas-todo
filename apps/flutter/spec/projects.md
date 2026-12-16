@@ -15,7 +15,8 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
     original's "nest here" ring); its subtasks come along.
   - **T-DD-3** A drop that would put a task inside its own subtree is refused with a toast (`wouldCycle`).
 - **P-4** Board view: one column per section (plus "No section" when used), cards draggable between and within
-  columns; "Add section" at the end; each column ends in an add field.
+  columns (on phones via the two-stage hold of N-8c so holding still opens the card's menu while
+  held and moving drags the card); "Add section" at the end; each column ends in an add field.
 - **P-5** Header menu: Add section, Edit, Duplicate, Show completed, Archive, Delete.
 - **P-6** Projects screen lists active projects, then Archived (restore/delete) and Labels.
 - **P-7** Favourite projects show in the sidebar. A favourite is the user's own, not the
@@ -25,8 +26,8 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
   longer writes that flag. Test `favorites_test`.
 
 - **P-H-1** Below 640 px the project header keeps only the List/Board switch (icons ☰/▥ below
-  400 px); favourite, Select and Group & sort move to the top of the ⋯ menu. There the ⋯ menu
-  opens as a bottom action sheet.
+  400 px); favourite, Select and Group & sort move to the top of the ⋯ menu. On phones the project
+  ⋯, section ⋯ and folder ⋯ menus open as grouped bottom action sheets (N-8b).
 
 - **IC-1** Projects, filters, habits and routines can wear an icon from one set of 18 (todo-core's
   `PROJECT_ICON_NAMES`: hash, folder, briefcase, home, heart, star, book, code, music, cart, plane,

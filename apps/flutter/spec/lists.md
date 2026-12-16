@@ -61,8 +61,10 @@ Core `planDay.ts` → `lib/core/plan_day.dart` (tests `test/plan_day_test.dart`)
 
 ## Touch
 
-- **L-T-1** On touch, holding a row and letting go without dragging opens the task menu (as a
-  right-click does). Where rows can be dragged, a hold that moves drags instead.
+- **L-T-1** On touch, holding a row opens the task menu while the finger is still down (N-8c).
+  Where rows can be dragged, a short hold (~220 ms) arms the row softly in place without entering
+  the drag animation: moving (> 10 px) enters drag-to-reorder/nest, while holding still (~460 ms)
+  opens the task menu immediately while held (`batch1_lists_test`).
 
 ## Grouping and sorting
 
@@ -131,8 +133,9 @@ Phones (`isPhone`, native phone apps < 900 px, N-3a):
 
 - **L-S-6** The + button hides while selecting; the selection toolbar has the bottom to itself.
 - **L-S-7** The toolbar's Priority, Move to… and Labels… open bottom sheets, and in select mode a
-  long press on a row opens the bulk actions of L-S-5 as a bottom action sheet (the held row joins
-  the selection first). The toolbar's Cancel has no "(Esc)".
+  long press on a row opens the bulk actions of L-S-5 as a grouped bottom action sheet (N-8b) while
+  the finger is still down (N-8c; the held row joins the selection first). The toolbar's Cancel has
+  no "(Esc)".
 - **L-S-9** Paint selection on phones (L-S-4) starts only on a row's selection mark; dragging
   elsewhere still reorders. To show it, the marks are larger in select mode, and the first time
   select mode opens a hint under the toolbar says "Drag along the circles to select more" until

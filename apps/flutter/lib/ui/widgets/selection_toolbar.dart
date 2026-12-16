@@ -431,44 +431,70 @@ Future<void> showBulkMenu(
 ) => openOnce(context, 'bulk', () async {
   if (!sel.ids.contains(clicked.id)) sel.toggle(clicked.id);
   final store = context.readStore;
-  final c = context.c;
   final tasks = [for (final id in sel.ids) ?store.task(id)];
   if (tasks.isEmpty) return;
   final b = BulkActions(context, tasks, sel);
   final canEdit = b.editable.isNotEmpty;
   final String? v;
   if (isPhone(context)) {
-    // L-S-7: a bottom action sheet on phones, from a long press.
+    // L-S-7, N-8b: a grouped bottom action sheet on phones, from a long press.
     v = await showActionSheet<String>(
       context,
       key: const ValueKey('bulk-sheet'),
       title: tr('{{count}} selected', {'count': tasks.length}),
-      actions: [
-        if (canEdit) ...[
-          SheetAction(
-            'toggle',
-            b.allDone ? Icons.undo : Icons.check_circle_outline,
-            b.allDone ? tr('Reopen') : tr('Complete'),
+      groups: [
+        if (canEdit)
+          SheetActionGroup(
+            title: tr('Task'),
+            actions: [
+              SheetAction(
+                'toggle',
+                b.allDone ? Icons.undo : Icons.check_circle_outline,
+                b.allDone ? tr('Reopen') : tr('Complete'),
+              ),
+              SheetAction(
+                'schedule',
+                Icons.edit_calendar_outlined,
+                tr('Schedule…'),
+              ),
+              SheetAction('priority', Icons.flag_outlined, tr('Priority…')),
+            ],
           ),
-          SheetAction(
-            'schedule',
-            Icons.edit_calendar_outlined,
-            tr('Schedule…'),
+        if (canEdit)
+          SheetActionGroup(
+            title: tr('Organize'),
+            actions: [
+              SheetAction(
+                'move',
+                Icons.drive_file_move_outline,
+                tr('Move to…'),
+              ),
+              SheetAction('labels', Icons.label_outline, tr('Labels…')),
+            ],
           ),
-          SheetAction('priority', Icons.flag_outlined, tr('Priority…')),
-          SheetAction('move', Icons.drive_file_move_outline, tr('Move to…')),
-          SheetAction('labels', Icons.label_outline, tr('Labels…')),
-        ],
-        SheetAction('copy', Icons.content_copy_outlined, tr('Copy')),
-        if (canEdit) ...[
-          SheetAction('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
-          SheetAction(
-            'delete',
-            Icons.delete_outline,
-            tr('Delete'),
-            color: c.danger,
+        SheetActionGroup(
+          title: tr('Edit'),
+          actions: [
+            SheetAction('copy', Icons.content_copy_outlined, tr('Copy')),
+            if (canEdit)
+              SheetAction(
+                'duplicate',
+                Icons.copy_all_outlined,
+                tr('Duplicate'),
+              ),
+          ],
+        ),
+        if (canEdit)
+          SheetActionGroup(
+            actions: [
+              SheetAction(
+                'delete',
+                Icons.delete_outline,
+                tr('Delete'),
+                danger: true,
+              ),
+            ],
           ),
-        ],
       ],
     );
   } else {

@@ -653,5 +653,6 @@
  "This device’s clock is {{minutes}} min slow": "Zegar tego urządzenia spóźnia się o {{minutes}} min",
  "Habit check-in": "Odhaczenie nawyku",
  "invalid": "nieprawidłowy",
- "Sign out others": "Wyloguj pozostałe"
+ "Sign out others": "Wyloguj pozostałe",
+ "Organize": "Organizuj"
 }

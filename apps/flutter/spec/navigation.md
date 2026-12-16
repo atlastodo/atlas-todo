@@ -83,6 +83,33 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
     a stray pull.
   Flutter: `lib/ui/widgets/sheet.dart` (`showSheet`). Test: `sheet_pull_test`.
 
+- **N-8b** Phone action sheets (general rule): on phones (`isPhone`), every action menu (a task's
+  menu, the select-mode bulk menu, a project's, folder's, section's, filter's, habit's or
+  routine's actions, the priority picker) opens as a grouped bottom action sheet with a consistent
+  structure:
+  - Header with the item's title and an optional context subtitle (e.g. project/section and due date,
+    or selection count).
+  - Optional labeled quick-control sections above the rows (never bare unlabeled icons — every quick
+    action shows a readable text label, and each quick-control section has a clear heading).
+  - Actions organized into rounded surface groups with inset dividers between rows, optional
+    uppercase group headings, and destructive / put-away actions (`Archive`, `Delete`) separated in
+    their own bottom group.
+  Flutter: `showActionSheet` / `SheetActionGroup` in `lib/ui/widgets/sheet.dart`.
+
+- **N-8c** Phone long-press & drag disambiguation (general rule): on touch, a long press opens the
+  item's action menu **as soon as the hold threshold is reached while the finger is still down**,
+  with haptic feedback — never waiting for the finger to lift. Where items can also be dragged to
+  reorder or move (project lists, manual-sorted smart lists, board cards, habits in All), holding
+  uses a two-stage gesture:
+  - Moving before the arm delay (~220 ms) scrolls or swipes normally.
+  - At the arm delay (~220 ms) without moving, the row gives subtle in-place press feedback and a
+    light haptic **without** entering the drag/move animation.
+  - Once armed, moving the finger (> 10 px) immediately enters the drag/move animation; holding
+    still until the menu threshold (~460 ms) opens the action sheet immediately while still holding.
+  - On non-draggable rows (or in select mode), holding still opens the action sheet directly while
+    held.
+  Flutter: `TwoStageDraggable` / `TwoStageHoldDragRecognizer` in `lib/ui/widgets/hold_drag.dart`.
+
 - **N-9** On phones Search (the menu's row, the palette's command) opens a search sheet with the
   field focused and the keyboard up; results open the task. Wide screens keep the Search view.
 - **N-10** Phones show no keyboard hints: no "(Ctrl+K)" in search, no "(Esc)" in tooltips, no
@@ -241,4 +268,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test.
+Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).

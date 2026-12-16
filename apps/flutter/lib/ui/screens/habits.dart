@@ -18,6 +18,7 @@ import '../widgets/common.dart';
 import '../../core/haptics.dart';
 import '../icons.dart';
 import '../../core/strings.dart';
+import '../widgets/hold_drag.dart';
 import '../widgets/sheet.dart';
 
 List<String> get _monthNames => monthsHeading;
@@ -261,7 +262,16 @@ class _HabitsScreenState extends State<HabitsScreen> {
                         ],
                       )
                     else if (_dueOnly)
-                      for (final r in rows) row(r)
+                      for (final r in rows)
+                        isPhone(context)
+                            ? GestureDetector(
+                                onLongPressStart: (_) {
+                                  Haptics.impact();
+                                  _showHabitRowActionSheet(context, r);
+                                },
+                                child: row(r),
+                              )
+                            : row(r)
                     else
                       // H-6: reorder by long-press drag in "All", among siblings (a member within its routine).
                       ReorderableListView(
@@ -326,11 +336,23 @@ class _HabitsScreenState extends State<HabitsScreen> {
                         },
                         children: [
                           for (var i = 0; i < rows.length; i++)
-                            ReorderableDelayedDragStartListener(
-                              key: ValueKey(rows[i].key),
-                              index: i,
-                              child: row(rows[i]),
-                            ),
+                            if (isPhone(context))
+                              TwoStageReorderableDragListener(
+                                key: ValueKey(rows[i].key),
+                                index: i,
+                                borderRadius: BorderRadius.circular(14),
+                                onHoldMenu: (_) {
+                                  Haptics.impact();
+                                  _showHabitRowActionSheet(context, rows[i]);
+                                },
+                                child: row(rows[i]),
+                              )
+                            else
+                              ReorderableDelayedDragStartListener(
+                                key: ValueKey(rows[i].key),
+                                index: i,
+                                child: row(rows[i]),
+                              ),
                         ],
                       ),
                     if (_dueOnly && offToday > 0 && rows.isNotEmpty)
@@ -497,86 +519,240 @@ class _GroupCard extends StatelessWidget {
                 ),
               ),
             ),
-            MenuBtn<String>(
-              tooltip: tr('Actions for {{name}}', {'name': g.name}),
-              icon: Icons.more_vert,
-              color: c.faint,
-              onSelected: (v) async {
-                switch (v) {
-                  case 'add':
-                    showHabitEditor(context, groupId: g.id);
-                  case 'rename':
-                    final name = await promptText(
-                      context,
-                      title: tr('Rename group'),
-                      initial: g.name,
-                    );
-                    if (name != null && name.trim().isNotEmpty) {
-                      store.updateHabit(g, (x) => x.name = name.trim());
-                    }
-                  case 'archive':
-                    store.archiveHabit(g, true);
-                    if (context.mounted) {
-                      toast(
-                        context,
-                        tr('Archived {{name}}', {'name': g.name}),
-                        action: tr('Undo'),
-                        onAction: () => store.archiveHabit(g, false),
-                      );
-                    }
-                  case 'delete':
-                    store.deleteHabit(g);
-                    if (context.mounted) {
-                      toast(
-                        context,
-                        tr('Deleted {{name}}', {'name': g.name}),
-                        action: tr('Undo'),
-                        onAction: () =>
-                            store.restoreItem(TrashKind.habit, g.id),
-                      );
-                    }
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'add',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.add),
-                    title: Text(tr('Add habit to group')),
+            if (isPhone(context))
+              IconBtn(
+                tooltip: tr('Actions for {{name}}', {'name': g.name}),
+                icon: Icons.more_vert,
+                color: c.faint,
+                onTap: () => _showGroupActionSheet(context, g),
+              )
+            else
+              MenuBtn<String>(
+                tooltip: tr('Actions for {{name}}', {'name': g.name}),
+                icon: Icons.more_vert,
+                color: c.faint,
+                onSelected: (v) => _runGroupAction(context, g, v),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'add',
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.add),
+                      title: Text(tr('Add habit to group')),
+                    ),
                   ),
-                ),
-                PopupMenuItem(
-                  value: 'rename',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.edit_outlined),
-                    title: Text(tr('Rename')),
+                  PopupMenuItem(
+                    value: 'rename',
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.edit_outlined),
+                      title: Text(tr('Rename')),
+                    ),
                   ),
-                ),
-                PopupMenuItem(
-                  value: 'archive',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.archive_outlined),
-                    title: Text(tr('Archive')),
+                  PopupMenuItem(
+                    value: 'archive',
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.archive_outlined),
+                      title: Text(tr('Archive')),
+                    ),
                   ),
-                ),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.delete_outline),
-                    title: Text(tr('Delete')),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(Icons.delete_outline),
+                      title: Text(tr('Delete')),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),
     );
   }
+}
+
+Future<void> _showHabitRowActionSheet(BuildContext context, HabitListRow r) =>
+    switch (r) {
+      GroupRow(:final group) => _showGroupActionSheet(context, group),
+      HabitRow(:final habit) => _showHabitActionSheet(context, habit),
+    };
+
+Future<void> _showGroupActionSheet(BuildContext context, Habit g) async {
+  final v = await showActionSheet<String>(
+    context,
+    key: const ValueKey('habit-action-sheet'),
+    title: g.name,
+    groups: [
+      SheetActionGroup(
+        actions: [
+          SheetAction('add', Icons.add, tr('Add habit to group')),
+          SheetAction('rename', Icons.edit_outlined, tr('Rename')),
+        ],
+      ),
+      SheetActionGroup(
+        actions: [
+          SheetAction('archive', Icons.archive_outlined, tr('Archive')),
+          SheetAction(
+            'delete',
+            Icons.delete_outline,
+            tr('Delete'),
+            danger: true,
+          ),
+        ],
+      ),
+    ],
+  );
+  if (v != null && context.mounted) await _runGroupAction(context, g, v);
+}
+
+Future<void> _runGroupAction(BuildContext context, Habit g, String v) async {
+  final store = context.readStore;
+  switch (v) {
+    case 'add':
+      showHabitEditor(context, groupId: g.id);
+    case 'rename':
+      final name = await promptText(
+        context,
+        title: tr('Rename group'),
+        initial: g.name,
+      );
+      if (name != null && name.trim().isNotEmpty) {
+        store.updateHabit(g, (x) => x.name = name.trim());
+      }
+    case 'archive':
+      store.archiveHabit(g, true);
+      if (context.mounted) {
+        toast(
+          context,
+          tr('Archived {{name}}', {'name': g.name}),
+          action: tr('Undo'),
+          onAction: () => store.archiveHabit(g, false),
+        );
+      }
+    case 'delete':
+      store.deleteHabit(g);
+      if (context.mounted) {
+        toast(
+          context,
+          tr('Deleted {{name}}', {'name': g.name}),
+          action: tr('Undo'),
+          onAction: () => store.restoreItem(TrashKind.habit, g.id),
+        );
+      }
+  }
+}
+
+Future<void> _showHabitActionSheet(BuildContext context, Habit h) async {
+  final store = context.readStore;
+  final inGroup =
+      h.parentId != null &&
+      store.habits.any((g) => g.id == h.parentId && g.isGroup);
+  final v = await showActionSheet<String>(
+    context,
+    key: const ValueKey('habit-action-sheet'),
+    title: h.name,
+    groups: [
+      SheetActionGroup(
+        actions: [
+          SheetAction('edit', Icons.edit_outlined, tr('Edit')),
+          if (inGroup)
+            SheetAction(
+              'ungroup',
+              Icons.drive_file_move_rtl_outlined,
+              tr('Remove from group'),
+            )
+          else
+            SheetAction(
+              'group',
+              Icons.drive_file_move_outlined,
+              tr('Move to group'),
+            ),
+        ],
+      ),
+      SheetActionGroup(
+        actions: [
+          SheetAction('archive', Icons.archive_outlined, tr('Archive')),
+          SheetAction(
+            'delete',
+            Icons.delete_outline,
+            tr('Delete'),
+            danger: true,
+          ),
+        ],
+      ),
+    ],
+  );
+  if (v != null && context.mounted) await _runHabitAction(context, h, v);
+}
+
+Future<void> _runHabitAction(BuildContext context, Habit h, String v) async {
+  final store = context.readStore;
+  switch (v) {
+    case 'edit':
+      showHabitEditor(context, habit: h);
+    case 'group':
+      await _moveHabitToGroup(context, h);
+    case 'ungroup':
+      store.moveHabit(h, null);
+    case 'archive':
+      store.archiveHabit(h, true);
+      toast(
+        context,
+        tr('Archived {{name}}', {'name': h.name}),
+        action: tr('Undo'),
+        onAction: () => store.archiveHabit(h, false),
+      );
+    case 'delete':
+      if (await confirm(
+        context,
+        title: tr('Delete “{{name}}”?', {'name': h.name}),
+        message: tr('Its check-ins and streaks are deleted too.'),
+      )) {
+        store.deleteHabit(h);
+      }
+  }
+}
+
+Future<void> _moveHabitToGroup(BuildContext context, Habit habit) async {
+  final store = context.readStore;
+  final groups = store.activeHabits.where((g) => g.isGroup).toList();
+  final target = isPhone(context) && groups.isNotEmpty
+      ? await showActionSheet<String>(
+          context,
+          title: tr('Move “{{name}}” to', {'name': habit.name}),
+          actions: [
+            for (final g in groups)
+              SheetAction(g.id, iconFor(g.icon), g.name, color: hex(g.color)),
+          ],
+        )
+      : await showDialog<String>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text(tr('Move “{{name}}” to', {'name': habit.name})),
+            children: [
+              if (groups.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(tr('No groups yet. Make one with New group.')),
+                ),
+              for (final g in groups)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, g.id),
+                  child: Row(
+                    children: [
+                      Icon(iconFor(g.icon), color: hex(g.color), size: 18),
+                      const SizedBox(width: 10),
+                      Text(g.name),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+  if (target != null) store.moveHabit(habit, target);
 }
 
 class _HabitCard extends StatefulWidget {
@@ -602,36 +778,6 @@ class _HabitCardState extends State<_HabitCard> {
   String get shown => widget.shown;
   String get today => widget.today;
   bool get yesterday => widget.yesterday;
-
-  Future<void> _moveToGroup(BuildContext context) async {
-    final store = context.readStore;
-    final groups = store.activeHabits.where((g) => g.isGroup).toList();
-    final target = await showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(tr('Move “{{name}}” to', {'name': habit.name})),
-        children: [
-          if (groups.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(tr('No groups yet. Make one with New group.')),
-            ),
-          for (final g in groups)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, g.id),
-              child: Row(
-                children: [
-                  Icon(iconFor(g.icon), color: hex(g.color), size: 18),
-                  const SizedBox(width: 10),
-                  Text(g.name),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-    if (target != null) store.moveHabit(habit, target);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -732,82 +878,64 @@ class _HabitCardState extends State<_HabitCard> {
       ],
     );
 
-    final menu = MenuBtn<String>(
-      tooltip: tr('Actions for {{name}}', {'name': h.name}),
-      icon: Icons.more_vert,
-      color: c.faint,
-      onSelected: (v) async {
-        switch (v) {
-          case 'edit':
-            showHabitEditor(context, habit: h);
-          case 'group':
-            await _moveToGroup(context);
-          case 'ungroup':
-            store.moveHabit(h, null);
-          case 'archive':
-            store.archiveHabit(h, true);
-            toast(
-              context,
-              tr('Archived {{name}}', {'name': h.name}),
-              action: tr('Undo'),
-              onAction: () => store.archiveHabit(h, false),
-            );
-          case 'delete':
-            if (await confirm(
-              context,
-              title: tr('Delete “{{name}}”?', {'name': h.name}),
-              message: tr('Its check-ins and streaks are deleted too.'),
-            )) {
-              store.deleteHabit(h);
-            }
-        }
-      },
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          value: 'edit',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.edit_outlined),
-            title: Text(tr('Edit')),
-          ),
-        ),
-        if (h.parentId != null &&
-            store.habits.any((g) => g.id == h.parentId && g.isGroup))
-          PopupMenuItem(
-            value: 'ungroup',
-            child: ListTile(
-              dense: true,
-              leading: Icon(Icons.drive_file_move_rtl_outlined),
-              title: Text(tr('Remove from group')),
-            ),
+    final menu = isPhone(context)
+        ? IconBtn(
+            tooltip: tr('Actions for {{name}}', {'name': h.name}),
+            icon: Icons.more_vert,
+            color: c.faint,
+            onTap: () => _showHabitActionSheet(context, h),
           )
-        else
-          PopupMenuItem(
-            value: 'group',
-            child: ListTile(
-              dense: true,
-              leading: Icon(Icons.drive_file_move_outlined),
-              title: Text(tr('Move to group')),
-            ),
-          ),
-        PopupMenuItem(
-          value: 'archive',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.archive_outlined),
-            title: Text(tr('Archive')),
-          ),
-        ),
-        PopupMenuItem(
-          value: 'delete',
-          child: ListTile(
-            dense: true,
-            leading: Icon(Icons.delete_outline),
-            title: Text(tr('Delete')),
-          ),
-        ),
-      ],
-    );
+        : MenuBtn<String>(
+            tooltip: tr('Actions for {{name}}', {'name': h.name}),
+            icon: Icons.more_vert,
+            color: c.faint,
+            onSelected: (v) => _runHabitAction(context, h, v),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'edit',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text(tr('Edit')),
+                ),
+              ),
+              if (h.parentId != null &&
+                  store.habits.any((g) => g.id == h.parentId && g.isGroup))
+                PopupMenuItem(
+                  value: 'ungroup',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.drive_file_move_rtl_outlined),
+                    title: Text(tr('Remove from group')),
+                  ),
+                )
+              else
+                PopupMenuItem(
+                  value: 'group',
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.drive_file_move_outlined),
+                    title: Text(tr('Move to group')),
+                  ),
+                ),
+              PopupMenuItem(
+                value: 'archive',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.archive_outlined),
+                  title: Text(tr('Archive')),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.delete_outline),
+                  title: Text(tr('Delete')),
+                ),
+              ),
+            ],
+          );
 
     final stepsToggle = h.steps.isEmpty
         ? null

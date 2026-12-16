@@ -25,6 +25,7 @@ import '../../core/haptics.dart';
 import '../screens/focus.dart' show focusOn;
 import 'selection_toolbar.dart' show showBulkMenu;
 import '../../core/strings.dart';
+import 'hold_drag.dart';
 import 'sheet.dart';
 
 // ─── Actions shared by rows, cards and the detail view ─────────────────────
@@ -628,119 +629,277 @@ Future<String?> _taskActionSheet(
   final store = context.readStore;
   final c = context.c;
   final options = quickScheduleOptions(store.now);
-  return showSheet<String>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (ctx) {
-      Widget row(String value, IconData icon, String label, {Color? color}) =>
-          ListTile(
-            minTileHeight: 50,
-            leading: Icon(icon, color: color ?? c.muted),
-            title: Text(label, style: TextStyle(fontSize: 16, color: color)),
-            onTap: () => Navigator.pop(ctx, value),
-          );
-      return SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            key: const ValueKey('task-action-sheet'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-                child: Text(
-                  t.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
+  final crumb = store.breadcrumb(t);
+  final dueLabel = t.dueAt != null
+      ? formatDueRelative(t.dueAt!, store.now)
+      : tr('No date');
+  final subtitle = crumb.isEmpty ? dueLabel : '$crumb · $dueLabel';
+
+  final taskActions = <SheetAction<String>>[
+    if (editable)
+      SheetAction(
+        'toggle',
+        t.isCompleted ? Icons.undo : Icons.check_circle_outline,
+        t.isCompleted ? tr('Reopen') : tr('Complete'),
+      ),
+    if (editable && t.recurrence != null && !t.isCompleted)
+      SheetAction('skip', Icons.skip_next_outlined, tr('Skip occurrence')),
+    if (store.prefs.focusEnabled && !t.isCompleted)
+      SheetAction('focus', Icons.timer_outlined, tr('Start focus')),
+    if (selectable) SheetAction('select', Icons.checklist, tr('Select')),
+  ];
+
+  final organizeActions = <SheetAction<String>>[
+    if (editable) ...[
+      SheetAction(
+        'move',
+        Icons.drive_file_move_outline,
+        tr('Move to…'),
+        trailing: crumb.isEmpty ? tr('Inbox') : crumb,
+      ),
+      if (_onBoard(store, t))
+        SheetAction(
+          'column',
+          Icons.view_column_outlined,
+          tr('Move to column…'),
+        ),
+      SheetAction(
+        'labels',
+        Icons.label_outline,
+        tr('Labels…'),
+        trailing: t.labelIds.isEmpty ? null : '${t.labelIds.length}',
+      ),
+      if (!t.isCompleted && store.canIndent(t))
+        SheetAction('indent', Icons.subdirectory_arrow_right, tr('Indent')),
+      if (!t.isCompleted && store.canOutdent(t))
+        SheetAction('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
+    ],
+  ];
+
+  final editActions = <SheetAction<String>>[
+    if (editable) SheetAction('rename', Icons.edit_outlined, tr('Rename')),
+    if (editable)
+      SheetAction('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
+    SheetAction('copy', Icons.content_copy, tr('Copy')),
+    SheetAction('open', Icons.open_in_new, tr('Open')),
+  ];
+
+  final destructiveActions = <SheetAction<String>>[
+    if (editable) ...[
+      SheetAction('archive', Icons.archive_outlined, tr('Archive')),
+      SheetAction('delete', Icons.delete_outline, tr('Delete'), danger: true),
+    ],
+  ];
+
+  Color scheduleColor(QuickScheduleKey key) => switch (key) {
+    QuickScheduleKey.today => c.success,
+    QuickScheduleKey.tomorrow => const Color(0xFFF59E0B),
+    QuickScheduleKey.weekend => const Color(0xFF3B82F6),
+    QuickScheduleKey.nextWeek => const Color(0xFF8B5CF6),
+  };
+
+  bool isSameDueDay(int dueAt) =>
+      t.dueAt != null &&
+      dayOffset(t.dueAt!, store.now) == dayOffset(dueAt, store.now);
+
+  String shortDayOf(int dueAt) =>
+      capFirst(weekdaysShortSun0[wallClockOf(dueAt).weekday % 7]);
+
+  return showActionSheet<String>(
+    context,
+    key: const ValueKey('task-action-sheet'),
+    title: t.title,
+    subtitle: subtitle,
+    headerBuilder: editable
+        ? (ctx) {
+            Widget dateTile({
+              required IconData icon,
+              required Color iconColor,
+              required String label,
+              String? sub,
+              bool active = false,
+              required String value,
+            }) => Expanded(
+              child: Material(
+                color: active ? c.accentSoft : c.raised,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: active ? c.accent : c.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => Navigator.pop(ctx, value),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 9,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 19, color: iconColor),
+                        const SizedBox(height: 4),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: c.text,
+                          ),
+                        ),
+                        if (sub != null)
+                          Text(
+                            sub,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10.5, color: c.faint),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              if (editable)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
+            );
+
+            Widget prioBtn(int p) {
+              final active = t.priority == p;
+              final flagColor = priorityColors[p] ?? c.faint;
+              final shortLabel = p == 4 ? tr('None') : 'P$p';
+              final tip = p == 4
+                  ? tr('No priority')
+                  : tr('Priority {{n}}', {'n': p});
+              return Expanded(
+                child: Tooltip(
+                  message: tip,
+                  child: Material(
+                    color: active
+                        ? flagColor.withValues(alpha: 0.14)
+                        : c.raised,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(
+                        color: active ? flagColor : c.border,
+                        width: active ? 1.5 : 1,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(ctx, 'p$p'),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 9,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              p == 4 ? Icons.outlined_flag : Icons.flag,
+                              size: 16,
+                              color: flagColor,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                shortLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.text,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Wrap(
-                    spacing: 4,
+                ),
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SheetSectionHeading(tr('Schedule')),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(
                     children: [
-                      for (final o in options)
-                        IconBtn(
-                          icon: _scheduleIcons[o.key]!,
-                          tooltip: quickScheduleLabels[o.key]!,
-                          onTap: () => Navigator.pop(ctx, 'due:${o.dueAt}'),
-                        ),
-                      IconBtn(
-                        icon: Icons.calendar_month_outlined,
-                        tooltip: tr('Pick a date…'),
-                        onTap: () => Navigator.pop(ctx, 'date'),
+                      Row(
+                        children: [
+                          for (var i = 0; i < 3; i++) ...[
+                            if (i > 0) const SizedBox(width: 7),
+                            dateTile(
+                              icon: _scheduleIcons[options[i].key]!,
+                              iconColor: scheduleColor(options[i].key),
+                              label: quickScheduleLabels[options[i].key]!,
+                              sub: shortDayOf(options[i].dueAt),
+                              active: isSameDueDay(options[i].dueAt),
+                              value: 'due:${options[i].dueAt}',
+                            ),
+                          ],
+                        ],
                       ),
-                      IconBtn(
-                        icon: Icons.event_busy_outlined,
-                        tooltip: tr('No date'),
-                        onTap: () => Navigator.pop(ctx, 'nodate'),
+                      const SizedBox(height: 7),
+                      Row(
+                        children: [
+                          dateTile(
+                            icon: _scheduleIcons[options[3].key]!,
+                            iconColor: scheduleColor(options[3].key),
+                            label: quickScheduleLabels[options[3].key]!,
+                            sub: shortDayOf(options[3].dueAt),
+                            active: isSameDueDay(options[3].dueAt),
+                            value: 'due:${options[3].dueAt}',
+                          ),
+                          const SizedBox(width: 7),
+                          dateTile(
+                            icon: Icons.calendar_month_outlined,
+                            iconColor: c.muted,
+                            label: tr('Pick a date…'),
+                            sub: tr('Calendar'),
+                            value: 'date',
+                          ),
+                          const SizedBox(width: 7),
+                          dateTile(
+                            icon: Icons.event_busy_outlined,
+                            iconColor: c.faint,
+                            label: tr('No date'),
+                            sub: '—',
+                            active: t.dueAt == null,
+                            value: 'nodate',
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      for (final p in [1, 2, 3, 4])
-                        IconBtn(
-                          icon: p == 4 ? Icons.outlined_flag : Icons.flag,
-                          color: priorityColors[p] ?? c.faint,
-                          tooltip: p == 4
-                              ? tr('No priority')
-                              : tr('Priority {{n}}', {'n': p}),
-                          active: t.priority == p,
-                          onTap: () => Navigator.pop(ctx, 'p$p'),
-                        ),
                     ],
                   ),
                 ),
-              const Divider(),
-              if (selectable) row('select', Icons.checklist, tr('Select')),
-              if (editable) ...[
-                row(
-                  'toggle',
-                  t.isCompleted ? Icons.undo : Icons.check_circle_outline,
-                  t.isCompleted ? tr('Reopen') : tr('Complete'),
-                ),
-                if (t.recurrence != null && !t.isCompleted)
-                  row('skip', Icons.skip_next_outlined, tr('Skip occurrence')),
-                if (!t.isCompleted && store.canIndent(t))
-                  row('indent', Icons.subdirectory_arrow_right, tr('Indent')),
-                if (!t.isCompleted && store.canOutdent(t))
-                  row('outdent', Icons.subdirectory_arrow_left, tr('Outdent')),
-                row('move', Icons.drive_file_move_outline, tr('Move to…')),
-                if (_onBoard(store, t))
-                  row(
-                    'column',
-                    Icons.view_column_outlined,
-                    tr('Move to column…'),
+                SheetSectionHeading(tr('Priority')),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+                  child: Row(
+                    children: [
+                      for (final p in [1, 2, 3, 4]) ...[
+                        if (p > 1) const SizedBox(width: 6),
+                        prioBtn(p),
+                      ],
+                    ],
                   ),
-                row('labels', Icons.label_outline, tr('Labels…')),
-              ],
-              if (store.prefs.focusEnabled && !t.isCompleted)
-                row('focus', Icons.timer_outlined, tr('Start focus')),
-              row('open', Icons.open_in_new, tr('Open')),
-              if (editable) row('rename', Icons.edit_outlined, tr('Rename')),
-              row('copy', Icons.content_copy, tr('Copy')),
-              if (editable) ...[
-                row('duplicate', Icons.copy_all_outlined, tr('Duplicate')),
-                row('archive', Icons.archive_outlined, tr('Archive')),
-                row(
-                  'delete',
-                  Icons.delete_outline,
-                  tr('Delete'),
-                  color: c.danger,
                 ),
               ],
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      );
-    },
+            );
+          }
+        : null,
+    groups: [
+      SheetActionGroup(title: tr('Task'), actions: taskActions),
+      SheetActionGroup(title: tr('Organize'), actions: organizeActions),
+      SheetActionGroup(title: tr('Edit'), actions: editActions),
+      SheetActionGroup(actions: destructiveActions),
+    ],
   );
 }
 
@@ -943,9 +1102,6 @@ class _TaskTileState extends State<TaskTile> {
   }
 }
 
-/// How far the current long press on a row has moved (one press at a time).
-double _held = 0;
-
 class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.task,
@@ -1016,25 +1172,14 @@ class _TaskRow extends StatelessWidget {
         onSecondaryTapDown: (d) => selecting
             ? showBulkMenu(context, selection!, t, d.globalPosition)
             : showTaskMenu(context, t, d.globalPosition),
-        // L-T-1: hold and let go (without dragging) opens the menu. Where rows can be dragged the
-        // drag wrapper handles it, as its long press wins first.
-        onLongPressStart: (_) => _held = 0,
-        onLongPressMoveUpdate: (d) =>
-            _held = d.offsetFromOrigin.distance > _held
-            ? d.offsetFromOrigin.distance
-            : _held,
-        onLongPressEnd: selecting
-            // L-S-7: in select mode a hold opens the bulk actions.
-            ? (d) {
-                if (_held < 12) {
-                  showBulkMenu(context, selection!, t, d.globalPosition);
-                }
-              }
+        // L-T-1, N-8c: holding opens the menu immediately while the finger is still down. Where
+        // rows can be dragged, _DragRow's two-stage hold handles both dragging and opening the menu.
+        onLongPressStart: selecting
+            // L-S-7: in select mode a hold opens the bulk actions immediately while held.
+            ? (d) => showBulkMenu(context, selection!, t, d.globalPosition)
             : (TaskDragScope.maybeOf(context) != null && editable)
             ? null
-            : (d) {
-                if (_held < 12) showTaskMenu(context, t, d.globalPosition);
-              },
+            : (d) => showTaskMenu(context, t, d.globalPosition),
         child: _paintGutter(
           context,
           selecting ? selection : null,
@@ -1705,10 +1850,6 @@ class _DragRow extends StatefulWidget {
 
 class _DragRowState extends State<_DragRow> {
   DropZone? _zone;
-  // A touch hold that never moved opens the task menu instead of dragging (L-T-1).
-  Offset? _pressAt;
-  double _moved = 0;
-  bool _touch = false;
 
   DropZone _zoneFor(Offset global) {
     final box = context.findRenderObject() as RenderBox;
@@ -1755,77 +1896,52 @@ class _DragRowState extends State<_DragRow> {
       builder: (context, cand, _) {
         final zone = cand.isEmpty ? null : _zone;
         return LayoutBuilder(
-          builder: (context, box) => Listener(
-            onPointerDown: (e) {
-              _pressAt = e.position;
-              _moved = 0;
-              _touch =
-                  e.kind == PointerDeviceKind.touch ||
-                  e.kind == PointerDeviceKind.stylus;
-            },
-            onPointerMove: (e) {
-              final at = _pressAt;
-              if (at != null) {
-                _moved = (e.position - at).distance > _moved
-                    ? (e.position - at).distance
-                    : _moved;
+          builder: (context, box) => HoldToDragOrMenu<Task>(
+            data: t,
+            onHoldMenu: (at) {
+              if (mounted && !(SelectionScope.of(context)?.active ?? false)) {
+                showTaskMenu(context, t, at);
               }
             },
-            child: LongPressDraggable<Task>(
-              data: t,
-              delay: const Duration(milliseconds: 250),
-              onDragEnd: (_) {
-                final at = _pressAt;
-                if (_touch &&
-                    at != null &&
-                    _moved < 12 &&
-                    mounted &&
-                    !(SelectionScope.of(context)?.active ?? false)) {
-                  showTaskMenu(context, t, at);
-                }
-              },
-              hapticFeedbackOnStart: false,
-              onDragStarted: Haptics.impact,
-              // The pointer itself is the drop point, so the zones follow the finger, not the card.
-              dragAnchorStrategy: pointerDragAnchorStrategy,
-              feedback: Transform.translate(
-                offset: const Offset(-24, -20),
-                child: _DragFeedback(task: t, width: box.maxWidth),
-              ),
-              childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
-              child: Stack(
-                children: [
-                  widget.child,
-                  if (zone == DropZone.into)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: c.accent.withValues(alpha: 0.08),
-                            border: Border.all(color: c.accent, width: 2),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+            // The pointer itself is the drop point, so the zones follow the finger, not the card.
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: Transform.translate(
+              offset: const Offset(-24, -20),
+              child: _DragFeedback(task: t, width: box.maxWidth),
+            ),
+            childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
+            child: Stack(
+              children: [
+                widget.child,
+                if (zone == DropZone.into)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.accent.withValues(alpha: 0.08),
+                          border: Border.all(color: c.accent, width: 2),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
                     ),
-                  if (zone == DropZone.before || zone == DropZone.after)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: zone == DropZone.before ? 0 : null,
-                      bottom: zone == DropZone.after ? 0 : null,
-                      child: IgnorePointer(
-                        child: Container(
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: c.accent,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
+                  ),
+                if (zone == DropZone.before || zone == DropZone.after)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: zone == DropZone.before ? 0 : null,
+                    bottom: zone == DropZone.after ? 0 : null,
+                    child: IgnorePointer(
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         );
@@ -2100,28 +2216,44 @@ bool _onBoard(AppStore store, Task t) =>
 Future<void> moveToColumn(BuildContext context, Task t) async {
   final store = context.readStore;
   final sections = store.sectionsOf(t.projectId!);
-  final picked = await showDialog<(String?,)>(
-    context: context,
-    builder: (ctx) => SimpleDialog(
-      key: const ValueKey('column-picker'),
-      title: Text(tr('Move to column')),
-      children: [
-        for (final (id, name) in [
-          (null, tr('No section')),
-          for (final s in sections) (s.id, s.name),
-        ])
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, (id,)),
-            child: Row(
-              children: [
-                Expanded(child: Text(name)),
-                if (t.sectionId == id) const Icon(Icons.check, size: 18),
-              ],
-            ),
+  final choices = <(String?, String)>[
+    (null, tr('No section')),
+    for (final s in sections) (s.id, s.name),
+  ];
+  final picked = isPhone(context)
+      ? await showActionSheet<(String?,)>(
+          context,
+          key: const ValueKey('column-picker'),
+          title: tr('Move to column'),
+          actions: [
+            for (final (id, name) in choices)
+              SheetAction(
+                (id,),
+                Icons.view_column_outlined,
+                name,
+                checked: t.sectionId == id,
+              ),
+          ],
+        )
+      : await showDialog<(String?,)>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            key: const ValueKey('column-picker'),
+            title: Text(tr('Move to column')),
+            children: [
+              for (final (id, name) in choices)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, (id,)),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(name)),
+                      if (t.sectionId == id) const Icon(Icons.check, size: 18),
+                    ],
+                  ),
+                ),
+            ],
           ),
-      ],
-    ),
-  );
+        );
   if (picked == null || picked.$1 == t.sectionId || !context.mounted) return;
   final before = store.bulkEdit([t], (_) {});
   store.moveToSection(t, t.projectId!, picked.$1);

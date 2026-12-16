@@ -50,8 +50,12 @@ Core rules `swipe.ts` → `lib/core/swipe.dart` (tests `test/swipe_test.dart`).
   P1–P4 · Schedule: Today / Tomorrow / This weekend / Next week / Pick a date… / No date · Open ·
   Rename · Copy · Duplicate · Archive · Delete.
 - **T-M-2** Indent/Outdent appear only when possible (`indentTarget`/`outdentTarget`).
-- **T-M-4** On phones the menu (from a long press or the detail's ⋯) is a bottom action sheet: the
-  title, quick dates and priority flags on top, then large rows (`phone_detail_test`).
+- **T-M-4** On phones the menu (from a long press or the detail's ⋯) is a grouped bottom action
+  sheet (N-8b): the title (with a context subtitle for project/section and due date), a labeled
+  **Schedule** grid (Today, Tomorrow, This weekend, Next week — each with its icon, label and short
+  weekday — plus Pick a date… and No date), a labeled **Priority** 4-button row (`P1`, `P2`, `P3`,
+  `None`, the active one highlighted), and actions grouped into rounded cards (*Task*, *Organize*,
+  *Edit*, and a separate bottom group for *Archive* and *Delete*) (`phone_detail_test`).
 - **T-M-3** Skip occurrence advances a recurring task to its next occurrence without completing it.
 
 ## Subtasks
