@@ -117,7 +117,8 @@ jobs:
       - run: node scripts/check-devenv-lock.mjs
 
   # The Flutter app (apps/flutter): formatted, analyzed and tested against the client core of the
-  # release it pins (tool/build_core.sh), and its shipped Dart packages' licences checked.
+  # release it pins (tool/build_core.sh), and its shipped Dart packages' licences checked. The sync
+  # tests run against the core server image that docker/Dockerfile pins.
   test-flutter:
     name: Test (Flutter)
     needs: changes
@@ -126,6 +127,20 @@ jobs:
     defaults:
       run:
         working-directory: apps/flutter
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: atlas
+          POSTGRES_PASSWORD: atlas
+          POSTGRES_DB: atlas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U atlas -d atlas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,7 +159,27 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test tool
       - run: flutter analyze --fatal-infos
       - run: node ../../scripts/third-party-licenses.mjs --check
+      # The whole suite signs up and syncs from one address, hence the high limits.
+      - name: Start the sync server
+        run: |
+          image="$(sed -n 's/^ARG ATLAS_IMAGE=//p' ../../docker/Dockerfile)"
+          docker run -d --name atlas-server --network host \
+            -e PORT=8787 \
+            -e DATABASE_URL=postgres://atlas:atlas@127.0.0.1:5432/atlas_test \
+            -e JWT_SECRET="$(openssl rand -hex 32)" \
+            -e WEBAUTHN_RP_ID=localhost -e WEBAUTHN_ORIGINS=http://localhost \
+            -e AUTH_RATE_LIMIT_MAX=100000 -e INVITE_RATE_LIMIT_MAX=100000 \
+            -e SYNC_RATE_LIMIT_MAX=100000 -e SYNC_READ_RATE_LIMIT_MAX=100000 \
+            -e UPLOAD_RATE_LIMIT_MAX=100000 -e DOWNLOAD_RATE_LIMIT_MAX=100000 \
+            "$image"
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8787/health
+      # Naming the server makes the tests that need it fail, not skip, when it does not answer.
       - run: flutter test
+        env:
+          ATLAS_TEST_SERVER: http://127.0.0.1:8787
+      - name: Server log
+        if: failure()
+        run: docker logs --tail 200 atlas-server
 
   # The atlas-todo CLI and its rules (crates/), on core's atlas-client crate.
   lint-rust:

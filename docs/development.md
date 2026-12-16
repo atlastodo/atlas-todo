@@ -22,7 +22,7 @@ releases run. For how to work in it (spec first, asking, testing), see `AGENTS.m
 
 ## Verification
 
-- `test:all` = full suite, in order: `cargo nextest run --workspace` (the CLI and its rules) → `flutter:test` (the Flutter app's tests, after putting the core in `native/linux-x64/`), under `set -euo pipefail`. Nothing needs Postgres; the tests that sync against a real server skip unless one answers on :8787.
+- `test:all` = full suite, in order: `cargo nextest run --workspace` (the CLI and its rules) → `flutter:test` (the Flutter app's tests, after putting the core in `native/linux-x64/`), under `set -euo pipefail`. Nothing here needs Postgres: the tests that sync against a real server skip unless one answers on :8787. With `ATLAS_TEST_SERVER=<url>` they run against that server and fail when it does not answer; CI's `Test (Flutter)` does that with the core server image `docker/Dockerfile` pins and a Postgres service (locally: `devenv up` and the server in the core repository, with `PORT=8787`, `WEBAUTHN_RP_ID=localhost`, `WEBAUTHN_ORIGINS=http://localhost` and high `*_RATE_LIMIT_MAX`).
 - `lint` = `cargo fmt --check` + clippy (`-D warnings`, as CI's `Lint (Rust)`) + `dart format` check + `flutter analyze --fatal-infos` + the site's format, analysis and test (`site/`) + `scripts/third-party-licenses.mjs --check` + the devenv.lock check. `fmt` runs `cargo fmt` and `dart format`.
 - Runners are per-language, deliberately separate:
   - Rust: `cargo nextest run -p atlas-todo-rules <name>`.

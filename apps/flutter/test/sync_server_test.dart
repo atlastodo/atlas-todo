@@ -1,5 +1,5 @@
 // End to end against a running atlas-server (`devenv up`, http://127.0.0.1:8787; another with
-// ATLAS_TEST_SERVER). Skipped when none answers. Spec: spec/sync.md SY-A-*, SY-W-*.
+// ATLAS_TEST_SERVER). Skipped when none answers, unless ATLAS_TEST_SERVER names it. Spec: spec/sync.md SY-A-*, SY-W-*.
 
 import 'dart:io';
 
@@ -25,6 +25,8 @@ Future<bool> serverUp() async {
     c.close();
     return res.statusCode == 200;
   } catch (_) {
+    // A server that was named must be there: CI's runs must not pass by skipping.
+    if (Platform.environment.containsKey('ATLAS_TEST_SERVER')) rethrow;
     return false;
   }
 }
