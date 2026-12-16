@@ -775,14 +775,6 @@ class _SectionBody extends StatelessWidget {
                 ),
               ),
           ],
-          _Toggle(
-            tr('Countdowns'),
-            p.countdownsEnabled,
-            (v) => store.setPrefs((x) => x.countdownsEnabled = v),
-            description: tr(
-              'Live countdowns to motivational moments (weekend, month/year end).',
-            ),
-          ),
         ]);
       case SettingsSection.labels:
         return Column(

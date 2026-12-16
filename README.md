@@ -83,8 +83,7 @@ Not there yet:
 - Recurrence: Repeat rules that step by calendar day in your time zone.
 - Reminders: Local notifications booked with the OS on Android (so they arrive with the app
   closed); on the Linux desktop and in a browser they fire while the app or tab is running.
-- Views: Inbox, Today, Upcoming, list, board (kanban), calendar, saved filters and
-  countdowns.
+- Views: Inbox, Today, Upcoming, list, board (kanban), calendar and saved filters.
 - Quick add: Type "tomorrow 5pm" or "friday" and the date is set for you. Keyboard
   shortcuts and a command palette on web and desktop.
 - Habits: Scheduled habits with check-ins and streaks.

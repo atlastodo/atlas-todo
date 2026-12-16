@@ -18,7 +18,6 @@ enum DestKind {
   label,
   habits,
   stats,
-  countdowns,
   focus,
   activity,
   settings,

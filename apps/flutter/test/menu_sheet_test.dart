@@ -30,7 +30,6 @@ void main() {
         'Habits',
         'Stats',
         'Focus',
-        'Countdowns',
         'Activity',
         'Completed',
         'Archive',

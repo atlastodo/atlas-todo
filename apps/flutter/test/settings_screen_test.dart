@@ -61,8 +61,7 @@ void main() {
       false,
       true,
       true,
-      true,
-    ]); // Habits on, Stats off, Focus, its Chime (FO-4) and Countdowns on
+    ]); // Habits on, Stats off, Focus and its Chime (FO-4) on
   });
 
   testWidgets('picks an accent, and marks the current one selected', (

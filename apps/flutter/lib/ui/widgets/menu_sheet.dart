@@ -272,12 +272,6 @@ class _MenuSheet extends StatelessWidget {
             tr('Focus'),
             const Destination(DestKind.focus),
           ),
-        if (store.prefs.countdownsEnabled)
-          row(
-            Icons.hourglass_bottom,
-            tr('Countdowns'),
-            const Destination(DestKind.countdowns),
-          ),
         row(
           Icons.history,
           tr('Activity'),

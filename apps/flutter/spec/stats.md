@@ -15,16 +15,6 @@ core `stats.ts`. Flutter: `lib/core/stats.dart` (tests `test/stats_test.dart`), 
 
 Checklist: ✅ S-1…6 (tests: test/stats_screen_test.dart, ported from StatsScreen.test.tsx)
 
-## Countdowns
-
-- **CD-1** Countdowns (a feature toggle in Settings → Features, on by default; `countdowns_enabled`)
-  is a view in the sidebar, phone menu and palette. Preset chips (The weekend, End of the month,
-  End of the year) turn on live cards, kept in `default_countdowns` in the order turned on. Each
-  card names its target (coming Saturday 00:00, the 1st of next month, next 1 January) and counts
-  down each second in its two top units ("3d 4h", "5m 12s"); ✕ removes it. Turning a feature off
-  leaves its open view for Today. Core `countdown.dart` (ported with `countdown.test.ts`); tests
-  `countdown_test`, `countdowns_screen_test`.
-
 ## Focus timer
 
 - **FO-1** Focus (feature toggle "Focus timer & time tracking", `focus_enabled`; phase lengths and

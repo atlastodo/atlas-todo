@@ -535,13 +535,6 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               (x, v) => x.habitsEnabled = v,
             ),
             toggle(
-              'countdowns',
-              tr('Countdowns'),
-              tr('Days left until the dates that matter.'),
-              p.countdownsEnabled,
-              (x, v) => x.countdownsEnabled = v,
-            ),
-            toggle(
               'stats',
               tr('Productivity stats'),
               tr('Completion trends over time.'),

@@ -44,7 +44,6 @@
     "all": "Todas as tarefas",
     "completed": "Concluídas",
     "calendar": "Calendário",
-    "countdowns": "Contagens regressivas",
     "habits": "Hábitos",
     "stats": "Estatísticas",
     "archive": "Arquivo",
@@ -319,8 +318,6 @@
     "features": "Recursos",
     "focus": "Timer de foco e controle de tempo",
     "focusDesc": "Sessões Pomodoro e tempo registrado por tarefa.",
-    "countdowns": "Widgets de contagem regressiva",
-    "countdownsDesc": "Contagens regressivas ao vivo para momentos motivadores (fim de semana, fim do mês/ano).",
     "habits": "Hábitos e sequências",
     "habitsDesc": "Hábitos recorrentes com acompanhamento de sequências e um mapa de calor.",
     "stats": "Estatísticas de produtividade",
@@ -551,19 +548,6 @@
     "dayTasks_one": "{{day}}, {{count}} tarefa",
     "dayTasks_many": "{{day}}, {{count}} de tarefas",
     "dayTasks_other": "{{day}}, {{count}} tarefas"
-  },
-  "countdown": {
-    "empty": "Nenhuma contagem regressiva ainda",
-    "dueNow": "Vence agora",
-    "overdueBy": "Atrasada em {{magnitude}}",
-    "presets": "Predefinições",
-    "disablePreset": "Remover predefinição",
-    "preset": {
-      "weekend": "O fim de semana",
-      "month_end": "Fim do mês",
-      "year_end": "Fim do ano"
-    },
-    "emptyHint": "Toque em uma predefinição, como O fim de semana, para ver quanto tempo falta."
   },
   "task": {
     "actions": "Ações da tarefa",
@@ -1541,8 +1525,6 @@
     "featureFocusDesc": "Intervalos de trabalho cronometrados e pausas para manter a concentração.",
     "featureHabits": "Hábitos e sequências",
     "featureHabitsDesc": "Crie rotinas diárias e semanais recorrentes com acompanhamento de sequências.",
-    "featureCountdowns": "Contagens regressivas",
-    "featureCountdownsDesc": "Acompanhe os dias que faltam para marcos e eventos importantes.",
     "featureStats": "Estatísticas de produtividade",
     "featureStatsDesc": "Visualize tendências de conclusão e ritmo ao longo do tempo.",
     "featureSmartDates": "Datas inteligentes em linguagem natural",

@@ -44,7 +44,6 @@
     "all": "All tasks",
     "completed": "Completed",
     "calendar": "Calendar",
-    "countdowns": "Countdowns",
     "habits": "Habits",
     "stats": "Stats",
     "archive": "Archive",
@@ -305,8 +304,6 @@
     "features": "Features",
     "focus": "Focus timer & time tracking",
     "focusDesc": "Pomodoro sessions and per-task tracked time.",
-    "countdowns": "Countdown widgets",
-    "countdownsDesc": "Live countdowns to motivational moments (weekend, month/year end).",
     "habits": "Habits & streaks",
     "habitsDesc": "Recurring habits with streak tracking and a heatmap.",
     "stats": "Productivity stats",
@@ -535,19 +532,6 @@
     "moveHint": "Moving \"{{title}}\" — tap a day to reschedule",
     "dayTasks_one": "{{day}}, {{count}} task",
     "dayTasks_other": "{{day}}, {{count}} tasks"
-  },
-  "countdown": {
-    "empty": "No countdowns yet",
-    "dueNow": "Due now",
-    "overdueBy": "Overdue by {{magnitude}}",
-    "presets": "Presets",
-    "disablePreset": "Remove preset",
-    "preset": {
-      "weekend": "The weekend",
-      "month_end": "End of month",
-      "year_end": "End of year"
-    },
-    "emptyHint": "Tap a preset, such as The weekend, to see how much time is left until it."
   },
   "task": {
     "actions": "Task actions",
@@ -1500,8 +1484,6 @@
     "featureFocusDesc": "Timed work intervals and breaks to maintain concentration.",
     "featureHabits": "Habits & Streaks",
     "featureHabitsDesc": "Build recurring daily and weekly routines with streak tracking.",
-    "featureCountdowns": "Countdowns",
-    "featureCountdownsDesc": "Track days remaining until important milestones and events.",
     "featureStats": "Productivity Stats",
     "featureStatsDesc": "Visualize completion trends and velocity over time.",
     "featureSmartDates": "Smart Natural Language Dates",

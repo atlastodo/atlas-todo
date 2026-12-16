@@ -32,7 +32,8 @@ One section at a time on wide screens (a section list on the left), and on phone
   preview; Auto is Medium) and **region format** (15 regions after todo-core's `regions.ts`, or the
   app's own "8 Oct" English). The region decides day/month order and month names in due chips and
   full dates. Older `use_24h` settings carry over. Tests: `format_test`.
-- **SE-5 Features**: Habits, Stats, Countdowns (CD-1) and Focus timer (FO-1, FO-4) on/off (hides their nav entries).
+- **SE-5 Features**: Habits, Stats and Focus timer (FO-1, FO-4) on/off (hides their nav entries; turning one off
+  leaves its open view for Today).
 - **SE-6 Labels**: rename, recolour, delete labels.
 - **SE-7 Data**: export JSON, import JSON, delete everything.
 - **SE-7b** A new install starts empty: no sample tasks, projects or habits, with or without an
@@ -152,7 +153,7 @@ screens show the section list beside the section; phones switch sections in plac
   syncs) → when signed out, an account choice (Create an account / Sign in, which show the sign-in
   form and carry on once signed in; or Use this device only) → Make it yours (theme, accent, live
   preview) → Time & home view (home view, week start, time and date format) → Pick your tools
-  (focus timer, habits, countdowns, stats, smart dates, reminders) → You're all set (an optional
+  (focus timer, habits, stats, smart dates, reminders) → You're all set (an optional
   first task, added through quick add).
 - **OB-2** Choices apply as they are made. Skip setup closes it for good; Back returns a step (from
   the sign-in form and the step after it, to the account choice). Signing in to an account that already

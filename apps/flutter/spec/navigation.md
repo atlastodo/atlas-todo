@@ -6,7 +6,7 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
 
 - **N-1** Wide (non-phone, ≥ 600 px on web/desktop or ≥ 900 px on native tablets): a sidebar with the app title, sidebar toggle; Today, Upcoming, Inbox, All tasks
   (Assigned to me, Notifications when they apply); then My projects (PF-2) and the saved filters shown
-  in the sidebar; then Projects, Calendar, Filters, Habits, Stats, Focus, Countdowns, Activity; then
+  in the sidebar; then Projects, Calendar, Filters, Habits, Stats, Focus, Activity; then
   Completed, Archive, Recently deleted. Counts on the right for Today (overdue in red) and Inbox. Test: `sidebar_polish_test`.
 - **N-1b** The app's icon and name at the top of the sidebar are one button: it goes to the start
   view (SE "Open on"; Today when that is "Last visited"). With a mouse it shows the sidebar items'
@@ -31,7 +31,7 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   bottom sheet (N-3b) with Undo/Redo, the sync status and large rows in the sidebar's order (N-1):
   Search, Today, Upcoming, Inbox, All tasks, Assigned to me, Notifications; My projects (as the
   sidebar shows them, PF-2) and the saved filters shown in the sidebar; Projects, Calendar,
-  Filters, Habits, Stats, Focus, Countdowns, Activity; Completed, Archive, Recently deleted; then
+  Filters, Habits, Stats, Focus, Activity; Completed, Archive, Recently deleted; then
   Settings. The groups are split by lines, with My projects the only heading. A row goes there and
   closes the sheet. A long
   press on a project or filter opens its actions (edit, favourite, archive, delete) in a second

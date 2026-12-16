@@ -890,20 +890,6 @@ void main() async {
       expect(prefs, {'smart_dates': false, 'theme': 'dark'});
     });
 
-    test('default_countdowns syncs between devices', () async {
-      final srv = FakeServer();
-      final ring = Keyring(dek: generateKey());
-      final a = emptyStore(), b = emptyStore();
-      final ea = device(a, FakeApi(srv), ring);
-      final eb = device(b, FakeApi(srv), ring);
-      await ea.sync();
-      await eb.sync();
-      a.setPrefs((p) => p.countdownPresets = ['year', 'month']);
-      await ea.sync();
-      await eb.sync();
-      expect(b.prefs.countdownPresets, ['year', 'month']);
-    });
-
     test(
       'signing out while keeping local data does not lock user into commenter',
       () {

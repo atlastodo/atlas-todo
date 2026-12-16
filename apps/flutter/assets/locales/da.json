@@ -44,7 +44,6 @@
     "all": "Alle opgaver",
     "completed": "Fuldført",
     "calendar": "Kalender",
-    "countdowns": "Nedtællinger",
     "habits": "Vaner",
     "stats": "Statistik",
     "archive": "Arkiv",
@@ -305,8 +304,6 @@
     "features": "Funktioner",
     "focus": "Fokustimer & tidsregistrering",
     "focusDesc": "Pomodoro-sessioner og registreret tid pr. opgave.",
-    "countdowns": "Nedtællings-widgets",
-    "countdownsDesc": "Live-nedtællinger til motiverende øjeblikke (weekend, måneds-/årsslut).",
     "habits": "Vaner & serier",
     "habitsDesc": "Tilbagevendende vaner med serier og et heatmap.",
     "stats": "Produktivitetsstatistik",
@@ -535,19 +532,6 @@
     "moveHint": "Flytter \"{{title}}\" — tryk på en dag for at omplanlægge",
     "dayTasks_one": "{{day}}, {{count}} opgave",
     "dayTasks_other": "{{day}}, {{count}} opgaver"
-  },
-  "countdown": {
-    "empty": "Ingen nedtællinger endnu",
-    "dueNow": "Forfalder nu",
-    "overdueBy": "Overskredet med {{magnitude}}",
-    "presets": "Forudindstillinger",
-    "disablePreset": "Fjern forudindstilling",
-    "preset": {
-      "weekend": "Weekenden",
-      "month_end": "Månedens slutning",
-      "year_end": "Årets slutning"
-    },
-    "emptyHint": "Tryk på en forudindstilling, fx Weekenden, for at se, hvor lang tid der er tilbage."
   },
   "task": {
     "actions": "Opgavehandlinger",
@@ -1500,8 +1484,6 @@
     "featureFocusDesc": "Tidsinddelte arbejdsintervaller og pauser for at opretholde koncentrationen.",
     "featureHabits": "Vaner og serier",
     "featureHabitsDesc": "Opbyg faste daglige og ugentlige rutiner med serier.",
-    "featureCountdowns": "Nedtællinger",
-    "featureCountdownsDesc": "Hold styr på resterende dage indtil vigtige milepæle og begivenheder.",
     "featureStats": "Produktivitetsstatistik",
     "featureStatsDesc": "Visualiser tendenser og gennemførelseshastighed over tid.",
     "featureSmartDates": "Smarte naturlige datoer",

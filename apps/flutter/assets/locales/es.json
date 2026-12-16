@@ -44,7 +44,6 @@
     "all": "Todas las tareas",
     "completed": "Completadas",
     "calendar": "Calendario",
-    "countdowns": "Cuentas atrás",
     "habits": "Hábitos",
     "stats": "Estadísticas",
     "archive": "Archivo",
@@ -319,8 +318,6 @@
     "features": "Funciones",
     "focus": "Temporizador de concentración y seguimiento del tiempo",
     "focusDesc": "Sesiones Pomodoro y tiempo registrado por tarea.",
-    "countdowns": "Widgets de cuenta atrás",
-    "countdownsDesc": "Cuentas atrás en vivo hasta momentos motivadores (fin de semana, fin de mes o de año).",
     "habits": "Hábitos y rachas",
     "habitsDesc": "Hábitos recurrentes con seguimiento de rachas y mapa de calor.",
     "stats": "Estadísticas de productividad",
@@ -551,19 +548,6 @@
     "dayTasks_one": "{{day}}, {{count}} tarea",
     "dayTasks_other": "{{day}}, {{count}} tareas",
     "dayTasks_many": "{{day}}, {{count}} de tareas"
-  },
-  "countdown": {
-    "empty": "Aún no hay cuentas atrás",
-    "dueNow": "Vence ahora",
-    "overdueBy": "Vencida hace {{magnitude}}",
-    "presets": "Preajustes",
-    "disablePreset": "Quitar preajuste",
-    "preset": {
-      "weekend": "El fin de semana",
-      "month_end": "Fin de mes",
-      "year_end": "Fin de año"
-    },
-    "emptyHint": "Toca un preajuste, como El fin de semana, para ver cuánto tiempo falta."
   },
   "task": {
     "actions": "Acciones de la tarea",
@@ -1541,8 +1525,6 @@
     "featureFocusDesc": "Intervalos de trabajo y descansos cronometrados para mantener la concentración.",
     "featureHabits": "Hábitos y rachas",
     "featureHabitsDesc": "Crea rutinas diarias y semanales recurrentes con seguimiento de rachas.",
-    "featureCountdowns": "Cuentas atrás",
-    "featureCountdownsDesc": "Controla los días que faltan para hitos y eventos importantes.",
     "featureStats": "Estadísticas de productividad",
     "featureStatsDesc": "Visualiza las tendencias de finalización y el ritmo a lo largo del tiempo.",
     "featureSmartDates": "Fechas inteligentes en lenguaje natural",

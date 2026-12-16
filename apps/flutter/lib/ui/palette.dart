@@ -290,14 +290,6 @@ class _PaletteState extends State<_Palette> {
           hint: tr('View'),
           keywords: 'go to view pomodoro timer',
         ),
-      if (store.prefs.countdownsEnabled)
-        _Command(
-          Icons.hourglass_bottom,
-          tr('Countdowns'),
-          (_) => go(const Destination(DestKind.countdowns)),
-          hint: tr('View'),
-          keywords: 'go to view weekend month year',
-        ),
       _Command(
         Icons.check_circle_outline,
         tr('Completed'),

@@ -42,7 +42,6 @@ const syncedPrefKeys = [
   'show_week_numbers',
   'habits_enabled',
   'stats_enabled',
-  'countdowns_enabled',
   'reminders_enabled',
   'focus_enabled',
   'focus_sound_enabled',
@@ -62,7 +61,6 @@ const syncedPrefKeys = [
   'activity_retention_days',
   'project_pinned',
   'favorites',
-  'default_countdowns',
 ];
 
 /// Where the port's name differs from atlas-todo's field.

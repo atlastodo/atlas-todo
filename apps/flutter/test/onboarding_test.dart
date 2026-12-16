@@ -50,11 +50,9 @@ void main() {
       await settle(tester);
       expect(store.prefs.defaultView, 'inbox');
       await next(tester);
-      await tester.tap(
-        find.byKey(const ValueKey('onboarding-feature-countdowns')),
-      );
+      await tester.tap(find.byKey(const ValueKey('onboarding-feature-stats')));
       await settle(tester);
-      expect(store.prefs.countdownsEnabled, isFalse);
+      expect(store.prefs.statsEnabled, isFalse);
       await next(tester);
       expect(find.text('You’re all set!'), findsOneWidget);
       await tester.enterText(

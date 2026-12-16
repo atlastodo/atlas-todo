@@ -343,10 +343,9 @@ Checklist: ✅ SY-S-1…5, 5b, 8, 10…15 (`sync_engine_test`) · ✅ SY-S-12 (d
   ways.
 - **SY-M-4** Reminders and attachments sync too (AT-2).
 - **SY-M-6** Preferences sync as the one `preference` entity (todo-core's `PREFERENCES_ID`), with
-  atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`,
-  `default_countdowns`, …): the
+  atlas-todo's field names (`swipe_right_action`, `smart_dates_enabled`, `toast_duration`, …): the
   theme, accent, week start, formats, region and language (an empty one keeps the device's),
-  default view, features on or off, default countdown presets (`default_countdowns`), time zones,
+  default view, features on or off, time zones,
   focus timings, swipe actions and which projects
   show done tasks, activity retention (AC-4), projects in the menu (SE-2), favourites (P-7). Device-local settings (last view, sidebar, hidden navigation) stay here. Each
   setting is its own field, so different settings changed on two devices both survive; a synced

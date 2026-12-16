@@ -242,7 +242,11 @@ void main() {
         'Focus session',
         'Habit check-in',
       ]) {
-        expect(find.text(label), findsOneWidget, reason: label);
+        expect(
+          find.descendant(of: find.byType(Dialog), matching: find.text(label)),
+          findsOneWidget,
+          reason: label,
+        );
       }
     },
   );

@@ -44,7 +44,6 @@
     "all": "Alle Aufgaben",
     "completed": "Erledigt",
     "calendar": "Kalender",
-    "countdowns": "Countdowns",
     "habits": "Gewohnheiten",
     "stats": "Statistik",
     "archive": "Archiv",
@@ -305,8 +304,6 @@
     "features": "Funktionen",
     "focus": "Fokus-Timer & Zeiterfassung",
     "focusDesc": "Pomodoro-Sitzungen und erfasste Zeit pro Aufgabe.",
-    "countdowns": "Countdown-Widgets",
-    "countdownsDesc": "Live-Countdowns zu motivierenden Momenten (Wochenende, Monats-/Jahresende).",
     "habits": "Gewohnheiten & Serien",
     "habitsDesc": "Wiederkehrende Gewohnheiten mit Serienverfolgung und Heatmap.",
     "stats": "Produktivitätsstatistik",
@@ -535,19 +532,6 @@
     "moveHint": "„{{title}}“ wird verschoben – tippe auf einen Tag, um zu verschieben",
     "dayTasks_one": "{{day}}, {{count}} Aufgabe",
     "dayTasks_other": "{{day}}, {{count}} Aufgaben"
-  },
-  "countdown": {
-    "empty": "Noch keine Countdowns",
-    "dueNow": "Jetzt fällig",
-    "overdueBy": "{{magnitude}} überfällig",
-    "presets": "Vorlagen",
-    "disablePreset": "Vorlage entfernen",
-    "preset": {
-      "weekend": "Das Wochenende",
-      "month_end": "Monatsende",
-      "year_end": "Jahresende"
-    },
-    "emptyHint": "Tippe auf eine Vorlage wie „Das Wochenende“, um zu sehen, wie viel Zeit bis dahin bleibt."
   },
   "task": {
     "actions": "Aufgabenaktionen",
@@ -1500,8 +1484,6 @@
     "featureFocusDesc": "Zeitlich begrenzte Arbeitsintervalle und Pausen für mehr Konzentration.",
     "featureHabits": "Gewohnheiten & Serien",
     "featureHabitsDesc": "Baue wiederkehrende tägliche und wöchentliche Routinen mit Serienverfolgung auf.",
-    "featureCountdowns": "Countdowns",
-    "featureCountdownsDesc": "Verfolge die verbleibenden Tage bis zu wichtigen Meilensteinen und Terminen.",
     "featureStats": "Produktivitätsstatistik",
     "featureStatsDesc": "Visualisiere Erledigungstrends und Tempo im Zeitverlauf.",
     "featureSmartDates": "Intelligente Datumserkennung in natürlicher Sprache",

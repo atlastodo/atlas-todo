@@ -44,7 +44,6 @@
     "all": "Toutes les tâches",
     "completed": "Terminées",
     "calendar": "Calendrier",
-    "countdowns": "Comptes à rebours",
     "habits": "Habitudes",
     "stats": "Statistiques",
     "archive": "Archives",
@@ -319,8 +318,6 @@
     "features": "Fonctionnalités",
     "focus": "Minuteur de concentration et suivi du temps",
     "focusDesc": "Sessions Pomodoro et temps suivi par tâche.",
-    "countdowns": "Widgets de compte à rebours",
-    "countdownsDesc": "Comptes à rebours en direct vers des moments motivants (week-end, fin de mois ou d’année).",
     "habits": "Habitudes et séries",
     "habitsDesc": "Habitudes récurrentes avec suivi des séries et carte de chaleur.",
     "stats": "Statistiques de productivité",
@@ -551,19 +548,6 @@
     "dayTasks_one": "{{day}}, {{count}} tâche",
     "dayTasks_other": "{{day}}, {{count}} tâches",
     "dayTasks_many": "{{day}}, {{count}} de tâches"
-  },
-  "countdown": {
-    "empty": "Aucun compte à rebours pour l’instant",
-    "dueNow": "À faire maintenant",
-    "overdueBy": "En retard de {{magnitude}}",
-    "presets": "Préréglages",
-    "disablePreset": "Retirer le préréglage",
-    "preset": {
-      "weekend": "Le week-end",
-      "month_end": "Fin du mois",
-      "year_end": "Fin de l’année"
-    },
-    "emptyHint": "Touchez un préréglage, comme Le week-end, pour voir le temps restant."
   },
   "task": {
     "actions": "Actions de la tâche",
@@ -1541,8 +1525,6 @@
     "featureFocusDesc": "Intervalles de travail chronométrés et pauses pour garder la concentration.",
     "featureHabits": "Habitudes et séries",
     "featureHabitsDesc": "Créez des routines quotidiennes et hebdomadaires avec suivi des séries.",
-    "featureCountdowns": "Comptes à rebours",
-    "featureCountdownsDesc": "Suivez les jours restants avant les étapes et événements importants.",
     "featureStats": "Statistiques de productivité",
     "featureStatsDesc": "Visualisez l’évolution de vos tâches terminées et votre rythme dans le temps.",
     "featureSmartDates": "Dates intelligentes en langage naturel",

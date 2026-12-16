@@ -119,9 +119,6 @@ class Preferences {
   bool habitsEnabled = true;
   bool statsEnabled = true;
 
-  /// CD-1: the Countdowns view, and the presets it shows, in the order they were turned on.
-  bool countdownsEnabled = true;
-
   /// OB-1: the setup wizard was finished or skipped (it opens by itself on a first run until then).
   bool onboardingCompleted = false;
 
@@ -157,7 +154,6 @@ class Preferences {
       pomodoroShortBreakMin = 5,
       pomodoroLongBreakMin = 15;
   int pomodoroLongBreakEvery = 4;
-  List<String> countdownPresets = [];
 
   /// Smart dates in quick add: phrases like "tomorrow" or "5pm" set the due date (SE-3).
   bool smartDates = true;
@@ -197,7 +193,6 @@ class Preferences {
     'show_week_numbers': showWeekNumbers,
     'habits_enabled': habitsEnabled,
     'stats_enabled': statsEnabled,
-    'countdowns_enabled': countdownsEnabled,
     'reminders_enabled': remindersEnabled,
     'onboarding_completed': onboardingCompleted,
     'timezone': timezone,
@@ -213,7 +208,6 @@ class Preferences {
     'pomodoro_short_break_min': pomodoroShortBreakMin,
     'pomodoro_long_break_min': pomodoroLongBreakMin,
     'pomodoro_long_break_every': pomodoroLongBreakEvery,
-    'default_countdowns': [...countdownPresets],
     'smart_dates': smartDates,
     'toast_seconds': toastSeconds,
     'activity_retention_days': activityRetentionDays,
@@ -252,7 +246,6 @@ class Preferences {
     showWeekNumbers = j['show_week_numbers'] as bool? ?? true;
     habitsEnabled = j['habits_enabled'] as bool? ?? true;
     statsEnabled = j['stats_enabled'] as bool? ?? true;
-    countdownsEnabled = j['countdowns_enabled'] as bool? ?? true;
     remindersEnabled = j['reminders_enabled'] != false;
     onboardingCompleted = j['onboarding_completed'] == true;
     timezone = j['timezone'] is String ? j['timezone'] as String : '';
@@ -285,10 +278,6 @@ class Preferences {
     pomodoroShortBreakMin = minutes(j['pomodoro_short_break_min'], 5);
     pomodoroLongBreakMin = minutes(j['pomodoro_long_break_min'], 15);
     pomodoroLongBreakEvery = minutes(j['pomodoro_long_break_every'], 4).floor();
-    countdownPresets = [
-      for (final e in (j['default_countdowns'] as List? ?? const []))
-        if (e is String) e,
-    ];
     smartDates = j['smart_dates'] as bool? ?? true;
     toastSeconds = (j['toast_seconds'] as num?)?.toInt() ?? 4;
     final keep = (j['activity_retention_days'] as num?)?.toInt() ?? 0;

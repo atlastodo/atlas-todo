@@ -31,7 +31,6 @@ import 'widgets/task_row.dart';
 import 'widgets/update_banner.dart';
 import '../core/haptics.dart';
 import 'icons.dart';
-import 'screens/countdowns.dart';
 import 'screens/focus.dart';
 import 'screens/account.dart' show AccountScope;
 import 'screens/activity.dart';
@@ -219,7 +218,6 @@ class _AppShellState extends State<AppShell> {
       DestKind.filter => store.filters.any((f) => f.id == id),
       DestKind.habits => store.prefs.habitsEnabled,
       DestKind.stats => store.prefs.statsEnabled,
-      DestKind.countdowns => store.prefs.countdownsEnabled,
       DestKind.focus => store.prefs.focusEnabled,
       DestKind.settings =>
         id == null || SettingsSection.values.asNameMap().containsKey(id),
@@ -403,7 +401,6 @@ class _AppShellState extends State<AppShell> {
     final off = switch (current.kind) {
       DestKind.habits => !prefs.habitsEnabled,
       DestKind.stats => !prefs.statsEnabled,
-      DestKind.countdowns => !prefs.countdownsEnabled,
       DestKind.focus => !prefs.focusEnabled,
       _ => false,
     };
@@ -441,7 +438,6 @@ class _AppShellState extends State<AppShell> {
     DestKind.filters => FiltersScreen(),
     DestKind.habits => HabitsScreen(),
     DestKind.stats => StatsScreen(),
-    DestKind.countdowns => CountdownScreen(),
     DestKind.focus => FocusScreen(),
     DestKind.activity => ActivityScreen(
       key: ValueKey(current.id),
@@ -1213,12 +1209,6 @@ class Sidebar extends StatelessWidget {
                     Icons.timer_outlined,
                     tr('Focus'),
                     const Destination(DestKind.focus),
-                  ),
-                if (store.prefs.countdownsEnabled)
-                  item(
-                    Icons.hourglass_bottom,
-                    tr('Countdowns'),
-                    const Destination(DestKind.countdowns),
                   ),
                 item(
                   Icons.history,

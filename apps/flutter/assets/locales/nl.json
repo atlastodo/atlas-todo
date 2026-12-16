@@ -44,7 +44,6 @@
     "all": "Alle taken",
     "completed": "Voltooid",
     "calendar": "Agenda",
-    "countdowns": "Aftellers",
     "habits": "Gewoontes",
     "stats": "Statistieken",
     "archive": "Archief",
@@ -305,8 +304,6 @@
     "features": "Functies",
     "focus": "Focustimer en tijdregistratie",
     "focusDesc": "Pomodoro-sessies en bijgehouden tijd per taak.",
-    "countdowns": "Aftelwidgets",
-    "countdownsDesc": "Live aftellers naar motiverende momenten (weekend, einde van de maand/het jaar).",
     "habits": "Gewoontes en reeksen",
     "habitsDesc": "Terugkerende gewoontes met reeksen en een heatmap.",
     "stats": "Productiviteitsstatistieken",
@@ -535,19 +532,6 @@
     "moveHint": "\"{{title}}\" verplaatsen — tik op een dag om opnieuw in te plannen",
     "dayTasks_one": "{{day}}, {{count}} taak",
     "dayTasks_other": "{{day}}, {{count}} taken"
-  },
-  "countdown": {
-    "empty": "Nog geen aftellers",
-    "dueNow": "Nu",
-    "overdueBy": "{{magnitude}} te laat",
-    "presets": "Voorinstellingen",
-    "disablePreset": "Voorinstelling verwijderen",
-    "preset": {
-      "weekend": "Het weekend",
-      "month_end": "Einde van de maand",
-      "year_end": "Einde van het jaar"
-    },
-    "emptyHint": "Tik op een voorinstelling, zoals Het weekend, om te zien hoeveel tijd er nog rest."
   },
   "task": {
     "actions": "Taakacties",
@@ -1500,8 +1484,6 @@
     "featureFocusDesc": "Werkintervallen en pauzes met een timer om geconcentreerd te blijven.",
     "featureHabits": "Gewoontes en reeksen",
     "featureHabitsDesc": "Bouw terugkerende dagelijkse en wekelijkse routines op met reeksen.",
-    "featureCountdowns": "Aftellers",
-    "featureCountdownsDesc": "Houd bij hoeveel dagen er nog zijn tot belangrijke mijlpalen en gebeurtenissen.",
     "featureStats": "Productiviteitsstatistieken",
     "featureStatsDesc": "Visualiseer trends en tempo van voltooide taken in de tijd.",
     "featureSmartDates": "Slimme datums in natuurlijke taal",

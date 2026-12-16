@@ -17,7 +17,7 @@ Legend: ⬜ to do · 🟡 in progress / partial · ✅ done · ➖ decided again
   with local notifications. The original's Notifications screen lists only shared-project
   invites, so it is tracked with sharing (section 3).
 - ✅ Focus timer / pomodoro (`FocusScreen`, `FocusBar`, `pomodoro.ts`), focused time in Stats (FO-1…3).
-- ✅ Countdowns (`CountdownScreen`, `countdown.ts`) (CD-1).
+- ➖ Countdowns (`CountdownScreen`, `countdown.ts`): built, then removed as not wanted.
 - ✅ Command palette (Ctrl/Cmd+K) and the shortcuts help sheet (`palette.dart`; were already ported).
 - ✅ Task clipboard: copy and cut (N-5). The original has no task paste: its clipboard block is
   for other apps.

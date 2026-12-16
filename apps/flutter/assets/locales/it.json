@@ -44,7 +44,6 @@
     "all": "Tutte le attività",
     "completed": "Completate",
     "calendar": "Calendario",
-    "countdowns": "Countdown",
     "habits": "Abitudini",
     "stats": "Statistiche",
     "archive": "Archivio",
@@ -319,8 +318,6 @@
     "features": "Funzionalità",
     "focus": "Timer di focus e tracciamento del tempo",
     "focusDesc": "Sessioni Pomodoro e tempo tracciato per attività.",
-    "countdowns": "Widget countdown",
-    "countdownsDesc": "Conti alla rovescia in tempo reale verso momenti motivanti (weekend, fine mese/anno).",
     "habits": "Abitudini e serie",
     "habitsDesc": "Abitudini ricorrenti con serie di giorni consecutivi e mappa di calore.",
     "stats": "Statistiche di produttività",
@@ -551,19 +548,6 @@
     "dayTasks_one": "{{day}}, {{count}} attività",
     "dayTasks_many": "{{day}}, {{count}} di attività",
     "dayTasks_other": "{{day}}, {{count}} attività"
-  },
-  "countdown": {
-    "empty": "Nessun countdown",
-    "dueNow": "In scadenza ora",
-    "overdueBy": "Scaduto da {{magnitude}}",
-    "presets": "Preimpostazioni",
-    "disablePreset": "Rimuovi preimpostazione",
-    "preset": {
-      "weekend": "Il weekend",
-      "month_end": "Fine mese",
-      "year_end": "Fine anno"
-    },
-    "emptyHint": "Tocca una preimpostazione, come Il weekend, per vedere quanto tempo manca."
   },
   "task": {
     "actions": "Azioni dell'attività",
@@ -1541,8 +1525,6 @@
     "featureFocusDesc": "Intervalli di lavoro a tempo e pause per mantenere la concentrazione.",
     "featureHabits": "Abitudini e serie",
     "featureHabitsDesc": "Crea routine giornaliere e settimanali ricorrenti con tracciamento delle serie.",
-    "featureCountdowns": "Countdown",
-    "featureCountdownsDesc": "Tieni traccia dei giorni che mancano a traguardi ed eventi importanti.",
     "featureStats": "Statistiche di produttività",
     "featureStatsDesc": "Visualizza nel tempo l'andamento e la velocità dei completamenti.",
     "featureSmartDates": "Date smart in linguaggio naturale",

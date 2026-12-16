@@ -44,7 +44,6 @@
     "all": "Wszystkie zadania",
     "completed": "Ukończone",
     "calendar": "Kalendarz",
-    "countdowns": "Odliczania",
     "habits": "Nawyki",
     "stats": "Statystyki",
     "archive": "Archiwum",
@@ -333,8 +332,6 @@
     "features": "Funkcje",
     "focus": "Timer skupienia i śledzenie czasu",
     "focusDesc": "Sesje pomodoro i czas śledzony dla każdego zadania.",
-    "countdowns": "Widżety odliczania",
-    "countdownsDesc": "Odliczanie na żywo do motywujących chwil (weekend, koniec miesiąca lub roku).",
     "habits": "Nawyki i serie",
     "habitsDesc": "Powtarzalne nawyki ze śledzeniem serii i mapą aktywności.",
     "stats": "Statystyki produktywności",
@@ -567,19 +564,6 @@
     "dayTasks_few": "{{day}}, {{count}} zadania",
     "dayTasks_many": "{{day}}, {{count}} zadań",
     "dayTasks_other": "{{day}}, {{count}} zadania"
-  },
-  "countdown": {
-    "empty": "Brak odliczań",
-    "dueNow": "Teraz",
-    "overdueBy": "Po terminie: {{magnitude}}",
-    "presets": "Gotowe odliczania",
-    "disablePreset": "Usuń gotowe odliczanie",
-    "preset": {
-      "weekend": "Weekend",
-      "month_end": "Koniec miesiąca",
-      "year_end": "Koniec roku"
-    },
-    "emptyHint": "Dotknij gotowego odliczania, np. Weekend, aby zobaczyć, ile czasu zostało."
   },
   "task": {
     "actions": "Akcje zadania",
@@ -1582,8 +1566,6 @@
     "featureFocusDesc": "Odmierzane interwały pracy i przerwy, które pomagają utrzymać koncentrację.",
     "featureHabits": "Nawyki i serie",
     "featureHabitsDesc": "Buduj powtarzalne codzienne i tygodniowe rutyny ze śledzeniem serii.",
-    "featureCountdowns": "Odliczania",
-    "featureCountdownsDesc": "Śledź liczbę dni do ważnych kamieni milowych i wydarzeń.",
     "featureStats": "Statystyki produktywności",
     "featureStatsDesc": "Wizualizuj trendy ukończeń i tempo pracy w czasie.",
     "featureSmartDates": "Inteligentne daty w języku naturalnym",
