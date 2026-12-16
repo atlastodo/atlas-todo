@@ -651,5 +651,6 @@
  "Habit check-in": "Odhaczenie nawyku",
  "invalid": "nieprawidłowy",
  "Sign out others": "Wyloguj pozostałe",
- "Organize": "Organizuj"
+ "Organize": "Organizuj",
+ "Rest of {{month}}": "Reszta {{month}}"
 }

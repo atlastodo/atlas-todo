@@ -599,5 +599,6 @@
  "Habit check-in": "Vanetjek-ind",
  "invalid": "ugyldig",
  "Sign out others": "Log andre ud",
- "Organize": "Organiser"
+ "Organize": "Organiser",
+ "Rest of {{month}}": "Resten af {{month}}"
 }

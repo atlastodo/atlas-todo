@@ -599,5 +599,6 @@
  "Habit check-in": "Registro de hábito",
  "invalid": "inválido",
  "Sign out others": "Sair dos outros",
- "Organize": "Organizar"
+ "Organize": "Organizar",
+ "Rest of {{month}}": "Resto de {{month}}"
 }

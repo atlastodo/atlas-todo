@@ -599,5 +599,6 @@
  "Habit check-in": "Gewoonte-check-in",
  "invalid": "ongeldig",
  "Sign out others": "Andere uitloggen",
- "Organize": "Organiseren"
+ "Organize": "Organiseren",
+ "Rest of {{month}}": "Rest van {{month}}"
 }

@@ -9,7 +9,8 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
 - **L-1** Inbox: open, top-level tasks without a project (`inboxTasks`).
 - **L-2** Today: open tasks due today or earlier (`todayTasks`), shown in groups **Overdue** (red) then **Today**.
 - **L-3** Upcoming: open tasks due from tomorrow (`upcomingTasks`), grouped per day for the next week
-  ("Tomorrow", "Fri 10 Oct"), then per month. Its group and sort options (default: by date, manual)
+  ("Tomorrow", "Fri 10 Oct"), then per month: a month whose first days fall in that week, so are
+  listed above on their own, reads "Rest of December", a whole one "January" (`format_test`). Its group and sort options (default: by date, manual)
   can be changed and are remembered; the other groupings are those of the other lists.
 - **L-4** All tasks: every open task, grouped by project.
 - **L-5** Completed: completed tasks newest first (`completedHistory`), in Today / This week / This

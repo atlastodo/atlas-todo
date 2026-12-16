@@ -226,3 +226,14 @@ String formatDayHeading(int ms, int now, {TimeZoneRules? zone}) {
   if (off == 1) return '${tr('Tomorrow')} · $base';
   return base;
 }
+
+/// L-3: the heading of a month in Upcoming, which lists the coming week's days on their own: the
+/// month that week ends in has only its rest left, "Rest of December"; a later one is "January".
+String formatUpcomingMonth(int ms, int now, {TimeZoneRules? zone}) {
+  final p = zonedParts(ms, zone);
+  final weekEnd = zonedParts(addDays(now, 7, zone), zone);
+  final name = p.year == weekEnd.year && p.month == weekEnd.month
+      ? capFirst(tr('Rest of {{month}}', {'month': monthsLong[p.month]}))
+      : monthsHeading[p.month];
+  return p.year == zonedParts(now, zone).year ? name : '$name ${p.year}';
+}
