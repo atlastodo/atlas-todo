@@ -1629,7 +1629,7 @@ class AppStore extends ChangeNotifier {
     String? sectionId,
     String? parentId,
     int? defaultDue,
-    QuickAddUnlinked unlinked = QuickAddUnlinked.none,
+    Set<String> unlinked = const {},
     ComposeDraft? draft,
   }) {
     final r = parse(text, unlinked: unlinked, draft: draft);
@@ -1657,7 +1657,7 @@ class AppStore extends ChangeNotifier {
         : r.recurrence;
     final due = draft != null && draft.dueSet
         ? draft.dueAt
-        : r.dueAt ?? (recurrence == null ? defaultDue : null);
+        : r.dueAt ?? defaultDue;
     final t = addTask(
       title: r.title,
       projectId: pid,
@@ -1701,18 +1701,17 @@ class AppStore extends ChangeNotifier {
   /// in the compose bar's [draft] wins over the text's (QA-9).
   QuickAddResult parse(
     String text, {
-    QuickAddUnlinked unlinked = QuickAddUnlinked.none,
+    Set<String> unlinked = const {},
     ComposeDraft? draft,
   }) {
     final c = quickAddContext;
-    if (draft?.dueSet ?? false) unlinked = unlinked.copyWith(date: true);
     return parseQuickAdd(
       text,
       now,
       lexicons,
       QuickAddContext(
         language: c.language,
-        disableDates: c.disableDates,
+        disableDates: c.disableDates || (draft?.dueSet ?? false),
         unlinked: unlinked,
         projectIdByName: c.projectIdByName,
         isKnownLabel: c.isKnownLabel,

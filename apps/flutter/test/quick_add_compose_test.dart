@@ -147,6 +147,9 @@ void main() {
       const tomorrow = 'Bake tomorrow bread';
       await tester.enterText(field(), tomorrow);
       await settle(tester);
+      tester.widget<TextField>(field()).controller!.selection =
+          const TextSelection.collapsed(offset: 'Bake tomorrow'.length);
+      await settle(tester);
       await phoneBackspace(tomorrow, 'Bake tomorrow'.length);
       expect(text(), tomorrow, reason: 'the character came back');
       expect(
@@ -233,4 +236,149 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  TextEditingController ctrl(WidgetTester tester) =>
+      tester.widget<TextField>(field()).controller!;
+  Future<void> caret(WidgetTester tester, int at) async {
+    ctrl(tester).selection = TextSelection.collapsed(offset: at);
+    await settle(tester);
+  }
+
+  Finder chip(String label) => find.descendant(
+    of: find.byType(QuickAddField).first,
+    matching: find.text(label),
+  );
+
+  testWidgets('QA-2: the date, repeat and label chips follow every edit', (
+    tester,
+  ) async {
+    await open(tester);
+    for (final (text, label) in [
+      ('Talk 2 dec', '2 Dec'),
+      ('Talk 27 dec', '27 Dec'),
+      ('Talk p1', 'P1'),
+      ('Talk p2', 'P2'),
+      ('Talk @home', '@home'),
+      ('Talk @homes', '@homes'),
+    ]) {
+      await tester.enterText(field(), text);
+      await settle(tester);
+      expect(chip(label), findsOneWidget, reason: text);
+    }
+  });
+
+  testWidgets(
+    'QA-8: accepting with the cursor inside the word replaces it all',
+    (tester) async {
+      final store = await open(tester);
+      store.addProject('Home');
+      for (final (text, at, want) in [
+        ('Fix #home now', 'Fix #ho'.length, 'Fix #Home now'),
+        ('Fix #milk', 'Fix #'.length, 'Fix #Home milk'),
+      ]) {
+        await tester.enterText(field(), text);
+        await caret(tester, at);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(tester);
+        expect(ctrl(tester).text, want);
+      }
+    },
+  );
+
+  testWidgets('QA-9: a picked priority takes the place of the text\'s chip', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.enterText(field(), 'Water plants p3');
+    await settle(tester);
+    expect(chip('P3'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('compose-priority')));
+    await settle(tester);
+    await tester.tap(find.text('Priority 1').last);
+    await settle(tester);
+    expect(chip('P3'), findsNothing);
+    expect(chip('P1'), findsOneWidget);
+  });
+
+  testWidgets('QA-10: what an unlink keeps as words, and what still counts', (
+    tester,
+  ) async {
+    final store = await open(tester);
+    final unlinkDate = find.byKey(const ValueKey('unlink-date'));
+    Future<void> add() async {
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+    }
+
+    // Punctuation after the phrase: the first Backspace unlinks, the second deletes.
+    await tester.enterText(field(), 'Buy milk tomorrow,');
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await settle(tester);
+    expect(unlinkDate, findsNothing);
+    expect(ctrl(tester).text, 'Buy milk tomorrow,');
+
+    // "every monday" does not turn into the date Monday.
+    await tester.enterText(field(), 'Standup every monday');
+    await settle(tester);
+    expect(unlinkDate, findsNothing, reason: 'its date comes from the repeat');
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await settle(tester);
+    await add();
+    expect(
+      [
+        store.tasks.last.title,
+        store.tasks.last.recurrence,
+        store.tasks.last.dueAt,
+      ],
+      ['Standup every monday', null, null],
+    );
+
+    // Another date typed after an unlinked one counts.
+    await tester.enterText(field(), 'Read tomorrow');
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.enterText(field(), 'Read tomorrow in 3 days');
+    await settle(tester);
+    await add();
+    final n = DateTime.now();
+    expect(
+      [store.tasks.last.title, store.tasks.last.dueAt],
+      [
+        'Read tomorrow',
+        DateTime(n.year, n.month, n.day + 3, 23, 59).millisecondsSinceEpoch,
+      ],
+    );
+
+    // ✕ unlinks a time written apart from its date as well.
+    await tester.enterText(field(), 'Tomorrow call mum 5pm');
+    await settle(tester);
+    await tester.tap(unlinkDate);
+    await settle(tester);
+    await add();
+    expect(
+      [store.tasks.last.title, store.tasks.last.dueAt],
+      ['Tomorrow call mum 5pm', null],
+    );
+    await tester.pump(const Duration(seconds: 15));
+  });
+
+  testWidgets('QA-10: Delete and Ctrl+Backspace at a phrase delete as usual', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.enterText(field(), 'Pack p1');
+    await caret(tester, 'Pack p'.length);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await settle(tester);
+    expect(ctrl(tester).text, 'Pack p');
+
+    await tester.enterText(field(), 'Talk tomorrow');
+    await settle(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await settle(tester);
+    expect(ctrl(tester).text.trim(), 'Talk');
+  });
 }
