@@ -1,12 +1,9 @@
-## v0.2.0-rc.21
-
-### Features
-- Remove the Countdowns screen
+## v0.2.0-rc.22
 
 ### Fixes
-- Show project counts whole, align the Projects and Habits rows, and name the Archive screen in every language
-- Never delete on the server what this device only lost or has not seen restored
-- Make one next occurrence per recurring task, and keep Undo working after a sync
+- Fit large text on small phones, and name every button for screen readers
+- Keep attachments through an import and Undo, and reminders in step with their task
+- Signing in again no longer leaves a black screen
 
-### Maintenance
-- 1 maintenance commit (CI, build, tests) ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0-rc.20...v0.2.0-rc.21))
+### Documentation
+- Update the README pictures
