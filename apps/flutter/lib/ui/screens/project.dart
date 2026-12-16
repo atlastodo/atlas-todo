@@ -1417,77 +1417,93 @@ class ProjectsScreen extends StatelessWidget {
               color: h ? c.hover : null,
               border: Border(bottom: BorderSide(color: c.divider)),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  iconFor(
-                    p.icon,
-                    fallback: p.isFolder ? Icons.folder_outlined : Icons.tag,
-                  ),
-                  color: hex(p.color).withValues(alpha: archived ? 0.5 : 1),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    p.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: archived ? c.faint : c.text,
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  Icon(
+                    iconFor(
+                      p.icon,
+                      fallback: p.isFolder ? Icons.folder_outlined : Icons.tag,
                     ),
+                    color: hex(p.color).withValues(alpha: archived ? 0.5 : 1),
                   ),
-                ),
-                if (store.isFavoriteProject(p))
-                  const Padding(
-                    padding: EdgeInsets.only(right: 10),
-                    child: Icon(Icons.star, size: 16, color: Color(0xFFF59E0B)),
-                  ),
-                if (overdue > 0)
-                  Flexible(
+                  const SizedBox(width: 14),
+                  Expanded(
                     child: Text(
-                      '${tr('{{count}} overdue', {'count': overdue})}  ·  ',
+                      p.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: c.danger, fontSize: 13),
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: archived ? c.faint : c.text,
+                      ),
                     ),
                   ),
-                Flexible(
-                  child: Text(
-                    tr('{{count}} open', {'count': open}),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: c.muted, fontSize: 13),
-                  ),
-                ),
-                if (archived && store.canEdit(p.id)) ...[
-                  TextButton(
-                    onPressed: () =>
-                        store.updateProject(p, (x) => x.archivedAt = null),
-                    child: Text(tr('Unarchive')),
-                  ),
-                  // P-6: an archived project can go for good, as an open one can from its menu.
-                  IconBtn(
-                    icon: Icons.delete_outline,
-                    tooltip: tr('Delete'),
-                    color: c.danger,
-                    onTap: () async {
-                      if (await confirm(
-                        context,
-                        title: tr('Delete project?'),
-                        message: tr(
-                          '“{{name}}” and all its tasks will be deleted.',
-                          {'name': p.name},
+                  if (store.isFavoriteProject(p))
+                    const Padding(
+                      padding: EdgeInsets.only(right: 10),
+                      child: Icon(
+                        Icons.star,
+                        size: 16,
+                        color: Color(0xFFF59E0B),
+                      ),
+                    ),
+                  // The counts take what they need, up to half the row (large text); the name the rest.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            if (overdue > 0) ...[
+                              TextSpan(
+                                text: tr('{{count}} overdue', {
+                                  'count': overdue,
+                                }),
+                                style: TextStyle(color: c.danger),
+                              ),
+                              const TextSpan(text: '  ·  '),
+                            ],
+                            TextSpan(
+                              text: tr('{{count}} open', {'count': open}),
+                            ),
+                          ],
                         ),
-                      )) {
-                        store.deleteProject(p);
-                      }
-                    },
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: c.muted, fontSize: 13),
+                      ),
+                    ),
                   ),
-                ] else
-                  Icon(Icons.chevron_right, color: c.faint),
-              ],
+                  if (archived && store.canEdit(p.id)) ...[
+                    TextButton(
+                      onPressed: () =>
+                          store.updateProject(p, (x) => x.archivedAt = null),
+                      child: Text(tr('Unarchive')),
+                    ),
+                    // P-6: an archived project can go for good, as an open one can from its menu.
+                    IconBtn(
+                      icon: Icons.delete_outline,
+                      tooltip: tr('Delete'),
+                      color: c.danger,
+                      onTap: () async {
+                        if (await confirm(
+                          context,
+                          title: tr('Delete project?'),
+                          message: tr(
+                            '“{{name}}” and all its tasks will be deleted.',
+                            {'name': p.name},
+                          ),
+                        )) {
+                          store.deleteProject(p);
+                        }
+                      },
+                    ),
+                  ] else
+                    Icon(Icons.chevron_right, color: c.faint),
+                ],
+              ),
             ),
           ),
         ),

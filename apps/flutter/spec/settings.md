@@ -172,7 +172,8 @@ screens show the section list beside the section; phones switch sections in plac
   Deutsch, Español, Français, Italiano, Nederlands, Polski and Português (Brasil) (`language`, which
   quick add's second date language also follows). Text comes from `assets/locales/<lang>.json`,
   looked up by their English wording, plus supplementary strings in `assets/locales/extra/<lang>.json`;
-  anything untranslated stays English. Material's date pickers and dialogs follow too. Switching
+  anything untranslated stays English. Where English has one word for two meanings the supplement
+  holds the second under `<word>#<context>` ("Archive#place": the screen, not the action). Material's date pickers and dialogs follow too. Switching
   redraws at once. On the web the page's `lang` follows (`pt-BR` for Português), so a screen reader
   pronounces the text in its language (checked in a browser, manual). Tests `i18n_test`.
 - **L10N-2** Every text the app shows (labels, buttons, menus, dialogs, toasts, empty states,

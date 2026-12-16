@@ -286,7 +286,7 @@ class _MenuSheet extends StatelessWidget {
           ),
         row(
           Icons.archive_outlined,
-          tr('Archive'),
+          trc('Archive', 'place'),
           const Destination(DestKind.archive),
         ),
         row(

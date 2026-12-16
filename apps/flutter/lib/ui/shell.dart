@@ -1224,7 +1224,7 @@ class Sidebar extends StatelessWidget {
                   ),
                 item(
                   Icons.archive_outlined,
-                  tr('Archive'),
+                  trc('Archive', 'place'),
                   const Destination(DestKind.archive),
                 ),
                 item(

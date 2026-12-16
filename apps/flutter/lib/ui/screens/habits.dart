@@ -173,23 +173,27 @@ class _HabitsScreenState extends State<HabitsScreen> {
       ),
     };
 
-    final buttons = Row(
-      children: [
-        Expanded(
-          child: DashedAddButton(
-            label: tr('Add habit'),
-            onTap: () => showHabitEditor(context),
+    // As high as the taller one, when a label wraps.
+    final buttons = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: DashedAddButton(
+              label: tr('Add habit'),
+              onTap: () => showHabitEditor(context),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: DashedAddButton(
-            label: tr('New group'),
-            icon: Icons.create_new_folder_outlined,
-            onTap: _newGroup,
+          const SizedBox(width: 10),
+          Expanded(
+            child: DashedAddButton(
+              label: tr('New group'),
+              icon: Icons.create_new_folder_outlined,
+              onTap: _newGroup,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     return Column(
@@ -1000,7 +1004,12 @@ class _HabitCardState extends State<_HabitCard> {
                           const SizedBox(width: 14),
                           Expanded(child: title),
                           ?stepsToggle,
-                          Flexible(child: strip),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: box.maxWidth / 2,
+                            ),
+                            child: strip,
+                          ),
                           menu,
                         ],
                       ),

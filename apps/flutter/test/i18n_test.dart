@@ -185,4 +185,14 @@ void main() {
       expect(formatDayHeadingShort(wed), 'Wed 9 Dec');
     },
   );
+
+  test(
+    'L10N-1: the Archive screen and the action Archive have their own words',
+    () async {
+      expect(trc('Archive', 'place'), 'Archive');
+      await Strings.load('de', readAsset);
+      expect(trc('Archive', 'place'), 'Archiv');
+      expect(tr('Archive'), 'Archivieren');
+    },
+  );
 }

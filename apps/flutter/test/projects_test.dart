@@ -2,7 +2,9 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Icons, Size;
 import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/screens/lists.dart';
 import 'package:atlas/ui/widgets/common.dart';
@@ -209,4 +211,39 @@ void main() {
       await tester.pump(const Duration(seconds: 15));
     },
   );
+
+  testWidgets('P-6: each row shows its counts whole, the arrows in line', (
+    tester,
+  ) async {
+    final store = await pumpApp(
+      tester,
+      empty: true,
+      size: const Size(1000, 800),
+    );
+    for (final (name, late) in [
+      ('Website relaunch', 12),
+      ('A project with a name far too long to fit in one row of the list', 1),
+      ('Home', 0),
+    ]) {
+      final p = store.addProject(name);
+      for (var i = 0; i < late; i++) {
+        store.addTask(title: 'T$i', projectId: p.id, dueAt: 100000);
+      }
+    }
+    Nav.of(tester.element(find.byType(PageHeader).first))
+        .go(const Destination(DestKind.projects));
+    await settle(tester);
+    for (final text in ['12 overdue  ·  12 open', '1 overdue  ·  1 open']) {
+      final counts = tester.renderObject<RenderParagraph>(
+        find.text(text, findRichText: true),
+      );
+      expect(counts.didExceedMaxLines, isFalse, reason: text);
+    }
+    final arrows = find.byIcon(Icons.chevron_right);
+    expect({
+      for (final e in arrows.evaluate())
+        tester.getCenter(find.byWidget(e.widget)).dx,
+    }, hasLength(1));
+    await tester.pump(const Duration(seconds: 15));
+  });
 }

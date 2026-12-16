@@ -299,7 +299,7 @@ class _PaletteState extends State<_Palette> {
       ),
       _Command(
         Icons.archive_outlined,
-        tr('Archive'),
+        trc('Archive', 'place'),
         (_) => go(const Destination(DestKind.archive)),
         hint: tr('View'),
         keywords: 'go to view',

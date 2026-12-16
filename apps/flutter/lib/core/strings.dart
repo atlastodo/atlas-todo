@@ -128,6 +128,10 @@ class Strings {
 String tr(String en, [Map<String, Object?> args = const {}]) =>
     _fill(Strings.lookup(en), args);
 
+/// [en] where English has one word for two meanings (L10N-1): the supplement's `en#context`.
+String trc(String en, String context) =>
+    Strings._table['$en#$context'] ?? tr(en);
+
 String _fill(String s, Map<String, Object?> args) {
   for (final e in args.entries) {
     s = s.replaceAll('{{${e.key}}}', '${e.value}');
