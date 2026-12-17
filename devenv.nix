@@ -1,8 +1,8 @@
-{ pkgs, lib, config, inputs, ... }:
+{ pkgs, lib, config, ... }:
 
 let
-  # Flutter 3.50.2, as the flake's packages build with (spec N-13).
-  flutter = inputs.nixpkgs-flutter.legacyPackages.${pkgs.stdenv.hostPlatform.system}.flutter;
+  # nixpkgs' own Flutter, as the flake's packages build with (docs/development.md).
+  flutter = pkgs.flutter;
 
   # First lines of every script that needs the Android SDK, which is opt-in (see `android` below).
   requireAndroid = ''

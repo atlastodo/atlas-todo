@@ -145,9 +145,7 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   or on X11. Its title bar follows the desktop's dark or light preference (the XDG portal's
   `org.freedesktop.appearance` `color-scheme`, read in `linux/runner/my_application.cc` and
   followed as it changes), since GTK 3 draws it under Wayland and doesn't read that preference
-  itself. It needs Flutter 3.50.2 or later: 3.50.1's GTK embedder deadlocks under Wayland when the
-  compositor resizes the window (flutter#196663), so every build pins Flutter 3.50.2 (Nix and the
-  dev shell take it from the `nixpkgs-flutter` input until nixpkgs' own Flutter has it).
+  itself.
 
 - **N-14** The web app loads everything from its own origin and runs under the server's
   Content-Security-Policy (`script-src 'self' 'wasm-unsafe-eval'`, set by atlas-server): no inline
