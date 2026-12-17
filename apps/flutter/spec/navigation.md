@@ -58,6 +58,12 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   delete. Esc clears selection. Ctrl/Cmd+C copies, Ctrl/Cmd+X cuts (copies, then deletes with Undo),
   Ctrl/Cmd+D duplicates: the selected tasks, else the cursor row. Copying writes the original's
   readable block (`- title (due …, p2, @label, #Project/Section)`, notes indented).
+- **N-5b** The shortcuts help (`?`, the palette's "Keyboard shortcuts", Settings → About) is a
+  dialog sized like the command palette, never taller than the window: its header (the title, at
+  the size of the palette's text, and an × that closes it) and its Close button stay put while the
+  groups between them scroll. When the dialog is at least 560 px wide, the groups go in two
+  columns, balanced by row count and in their listed order, so on a desktop window every group
+  shows without scrolling. Esc closes it. Test: `shortcuts_test`.
 - **N-6** The app opens on the default view (setting: Today, Upcoming, Inbox, All tasks, or Last
   visited). With Last visited it reopens the view open when the app was left, if that view still
   exists (a project not archived, the habits screen not turned off), else Today. Remembering a view
@@ -272,4 +278,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).
+Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8, N-5b (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).

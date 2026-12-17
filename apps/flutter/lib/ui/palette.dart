@@ -582,6 +582,7 @@ List<(String, List<(String, String)>)> get shortcutGroups =>
       (tr('History'), [('Ctrl Z', tr('Undo')), ('Ctrl ⇧ Z', tr('Redo'))]),
     ];
 
+// N-5b: header and Close stay put, the groups scroll; two columns from 560 px wide.
 Future<void> showShortcutsHelp(BuildContext context) => openOnce(
   context,
   'shortcuts',
@@ -589,62 +590,151 @@ Future<void> showShortcutsHelp(BuildContext context) => openOnce(
     context: context,
     builder: (ctx) {
       final c = ctx.c;
-      return AlertDialog(
-        title: Text(tr('Keyboard shortcuts')),
-        content: SizedBox(
-          width: 420,
+      return Dialog(
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (group, keys) in shortcutGroups) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 6),
-                  child: Caps(group, color: c.faint),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 8, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr('Keyboard shortcuts'),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr('Close'),
+                      icon: Icon(Icons.close, size: 20, color: c.muted),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
                 ),
-                for (final (k, label) in keys)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(label)),
-                        for (final part in k.split('  '))
-                          Container(
-                            margin: const EdgeInsets.only(left: 6),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: c.border),
-                              borderRadius: BorderRadius.circular(5),
-                              color: c.raised,
-                            ),
-                            child: Text(
-                              part,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: c.muted,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
+              ),
+              Divider(height: 1, color: c.border),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: LayoutBuilder(
+                    builder: (_, box) {
+                      final groups = [
+                        for (final g in shortcutGroups)
+                          _ShortcutGroup(g.$1, g.$2),
+                      ];
+                      if (box.maxWidth < 520) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: groups,
+                        );
+                      }
+                      // Balanced by row count (a heading counts as one), in listed order.
+                      final rows = [for (final g in groups) g.keys.length + 1];
+                      final total = rows.fold(0, (a, b) => a + b);
+                      var split = 0, left = 0;
+                      while (split < groups.length - 1 &&
+                          (left + rows[split] - total / 2).abs() <
+                              (left - total / 2).abs()) {
+                        left += rows[split++];
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: groups.sublist(0, split),
                             ),
                           ),
-                      ],
-                    ),
+                          const SizedBox(width: 32),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: groups.sublist(split),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
-              ],
+                ),
+              ),
+              Divider(height: 1, color: c.border),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(tr('Close')),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Close')),
-          ),
-        ],
       );
     },
   ),
 );
+
+class _ShortcutGroup extends StatelessWidget {
+  const _ShortcutGroup(this.title, this.keys);
+  final String title;
+  final List<(String, String)> keys;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4),
+          child: Caps(title, color: c.faint),
+        ),
+        for (final (k, label) in keys)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(label, style: const TextStyle(fontSize: 14)),
+                ),
+                for (final part in k.split('  '))
+                  Container(
+                    margin: const EdgeInsets.only(left: 4),
+                    constraints: const BoxConstraints(minWidth: 24),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: c.border),
+                      borderRadius: BorderRadius.circular(5),
+                      color: c.raised,
+                    ),
+                    child: Text(
+                      part,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c.muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
