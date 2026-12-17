@@ -197,6 +197,13 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   compresses (`tool/precompress.mjs`, in the release tarball and the flake's `web-dist`), which
   core's server sends to browsers that take them, so a first visit downloads about a quarter of
   the bytes. Checked by the release build; the serving is core's (its `docs/self-hosting.md`).
+- **N-14d** The flake's web build gets N-14's fallback fonts from a lock with one hash per font
+  (`nix/fallback-fonts.json`, path → sha256, written by `scripts/nix-locks.sh`), not tied to a
+  Flutter version: a Flutter update that keeps the engine's font list builds unchanged, also with
+  the flake's `nixpkgs` following another one. When the Flutter that builds it asks for a font the
+  lock lacks, the build fails naming the missing fonts and `scripts/nix-locks.sh`, which adds them
+  (reusing the hashes it has: a font's path names its version, so its bytes never change) and drops
+  the ones no longer asked for. Checked by the flake's `web-dist` build and `nix-locks.sh --check`.
 - **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
   rotates freely, and so does the web app, installed or not (its manifest names no orientation).
   Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024, 1024×768) with
@@ -276,4 +283,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8, N-5b (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).
+Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ N-14d (`web-dist` build, `nix-locks.sh --check`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8, N-5b (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).
