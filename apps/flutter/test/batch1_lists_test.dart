@@ -258,8 +258,11 @@ void main() {
       expect(find.text('Book hotel'), findsWidgets);
       final p = zonedParts(store.now);
       final next = zonedParts(makeInstant(p.year, p.month + 1, 1, 12, 0, 0));
-      await tester.fling(
-        find.byKey(ValueKey('calendar-swipe')),
+      // From the grid's top edge, not its centre: a swipe that starts on a chip drags the chip
+      // (C-4), and the centre is today's cell, where the subtask's chip is, on some dates.
+      final grid = find.byKey(ValueKey('calendar-swipe'));
+      await tester.flingFrom(
+        tester.getTopLeft(grid) + Offset(tester.getSize(grid).width / 2, 8),
         Offset(-400, 0),
         1500,
       );
