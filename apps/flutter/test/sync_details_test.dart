@@ -1,4 +1,4 @@
-// SY-U-1, SY-U-3…8: what the sync badge and Sync details say about a slow or unreachable server,
+// SY-U-1, SY-U-1b, SY-U-3…8: what the sync badge and Sync details say about a slow or unreachable server,
 // a fast clock, rejected changes, projects without a key, changes dropped for a left project,
 // Resync, and a server that needs a newer app; signed in to an in-memory server. SY-S-12, SY-S-16:
 // the data is saved before its sync state, and lost data is rebuilt, never pushed as deletes.
@@ -12,7 +12,7 @@ import 'package:atlas/ui/screens/account.dart';
 import 'package:atlas/ui/shell.dart';
 import 'package:atlas/ui/widgets/sync_badge.dart';
 import 'package:atlas_client/api.dart';
-import 'package:atlas_client/wire.dart' show Keyring;
+import 'package:atlas_client/wire.dart' show Keyring, Operation;
 import 'package:atlas_client/crypto/keys.dart' show generateKey;
 import 'package:atlas_client/engine.dart';
 import 'package:atlas_client/entity.dart' show MappedEntity;
@@ -337,6 +337,9 @@ void main() {
       });
       await settle(tester);
       expect(find.byKey(const Key('update-banner')), findsNothing);
+      // SY-U-1b: a round asked for spins for at least 0.6 s.
+      expect(badgeWord(tester), 'Syncing…');
+      await tester.pump(AccountController.spinMin);
       expect(badgeWord(tester), 'Synced');
     },
   );
@@ -412,6 +415,113 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
   }
+
+  test('SY-U-1b: Syncing… shows for changes going out or coming in and for Sync now, never for a check', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      'atlas.account.v1': jsonEncode(fakeSession().toJson()),
+    });
+    // The server's op log (the cursor is its length); down, it answers nothing.
+    final log = <Object?>[];
+    var down = false;
+    await http.runWithClient(
+      () async {
+        final account = AccountController(emptyStore())
+          ..stateStore = const PrefsStateStore();
+        final seen = <SyncStatus>[];
+        account.addListener(() => seen.add(account.syncStatus));
+        await account.load();
+        final engine = account.engine!;
+        // The first round pushes the new account's own records; let it end.
+        await until(() => engine.lastSynced != null);
+        await until(() => account.syncStatus == SyncStatus.synced);
+
+        // An edit goes out.
+        seen.clear();
+        final before = log.length;
+        account.store.addTask(title: 'Milk');
+        await until(
+          () => log.length > before && engine.phase == SyncPhase.idle,
+        );
+        expect(seen, contains(SyncStatus.syncing));
+        await until(() => account.syncStatus == SyncStatus.synced);
+
+        // Its own op coming back, and nothing new: checks.
+        seen.clear();
+        await account.syncInBackground();
+        await account.syncInBackground();
+        expect(seen, isNot(contains(SyncStatus.syncing)));
+        expect(account.syncStatus, SyncStatus.synced);
+
+        // A change from another device comes in.
+        final op = Operation.set(
+          id: 'op-b1',
+          entity: 'task',
+          entityId: 'task-b1',
+          field: 'title',
+          value: 'From the phone',
+          ts: Hlc(DateTime.now().millisecondsSinceEpoch, 0, 'd2'),
+        );
+        log.add(
+          await engine.codec.encode(
+            op,
+            // The personal key, as for the task written here.
+            engine.keyForEntity('task', account.store.tasks.first.id)!,
+            engine.keyring,
+          ),
+        );
+        seen.clear();
+        await account.syncInBackground();
+        expect(
+          account.store.tasks.map((t) => t.title),
+          contains('From the phone'),
+        );
+        expect(seen, contains(SyncStatus.syncing));
+
+        // Sync now spins even with nothing to move, and for at least 0.6 s.
+        await until(() => account.syncStatus == SyncStatus.synced);
+        seen.clear();
+        await account.syncNow();
+        expect(account.syncStatus, SyncStatus.syncing);
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        expect(account.syncStatus, SyncStatus.synced);
+
+        // A check after a failed round keeps its word until a round succeeds.
+        down = true;
+        await account.syncInBackground();
+        final trouble = account.syncStatus;
+        expect(trouble, isIn([SyncStatus.offline, SyncStatus.unreachable]));
+        seen.clear();
+        await account.syncInBackground();
+        expect(seen.toSet(), {trouble});
+        down = false;
+        await account.syncInBackground();
+        expect(seen, isNot(contains(SyncStatus.syncing)));
+        expect(account.syncStatus, SyncStatus.synced);
+        account.dispose();
+      },
+      () => MockClient((r) async {
+        if (down) throw http.ClientException('connection refused', r.url);
+        if (r.url.path == '/sync/push') {
+          log.addAll((jsonDecode(r.body) as Map)['operations'] as List);
+        }
+        final since = int.tryParse(r.url.queryParameters['since'] ?? '');
+        final body = switch (r.url.path) {
+          '/sync/snapshot' => {'operations': log, 'cursor': log.length},
+          '/sync/pull' => {
+            'operations': log.sublist(since ?? 0),
+            'cursor': log.length,
+          },
+          _ => <String, Object?>{},
+        };
+        return http.Response(
+          jsonEncode(body),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+  });
 
   test(
     'SY-S-12: the data is saved before the sync state that matches it',

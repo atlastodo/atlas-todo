@@ -63,7 +63,7 @@ class _AppShellState extends State<AppShell> {
       store.reminderService?.check();
       final account = AccountScope.read(context);
       if (account != null && account.signedIn) {
-        unawaited(account.syncNow());
+        unawaited(account.syncInBackground());
       }
     },
     onHide: () => unawaited(context.readStore.saveNow()),

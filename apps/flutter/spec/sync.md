@@ -221,6 +221,15 @@ Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-4b, SY-A-10b, SY-A-12b, SY-A-14, SY-A-
   column, centred under the icons above it, and the word lines up with their labels. On phones the same badge heads the Menu sheet.
   Its hover (HV-3) is a rounded highlight hugging the dot and the word, with even space around
   them, not a box wider on one side.
+- **SY-U-1b** **Syncing…** shows only while a round moves data or was asked for: while changes go
+  out, while changes come in from the server that change what this device holds (ops it already
+  has, such as its own coming back, don't count), and for the whole of a round asked for with
+  **Sync now** (Sync details, Settings → Account) or **Try again** (SY-U-8). Rounds that only
+  check (the minute timer, the realtime socket, returning to the foreground, reconnecting, the
+  first round after launch) keep the word the badge had before them (at launch, Synced) until one ends: **Synced**
+  stays Synced, and an error word (Offline, Unreachable, Slow, Sync error, Update needed) stays
+  until a round succeeds. Once the spinner shows, it stays at least 0.6 s, so a short transfer
+  doesn't flicker. Sync now is off only while the spinner shows.
 - **SY-U-2** Tapping it opens **Sync details** (a dialog; a sheet on phones): the status, the account
   and server, when it last synced (or "Never"), how many changes are waiting, and the last error in
   plain words, with **Sync now**. Without an account it explains that the data stays on this device
@@ -262,7 +271,7 @@ Checklist: ✅ SY-A-1…12, SY-A-1b, SY-A-4b, SY-A-10b, SY-A-12b, SY-A-14, SY-A-
   on the web, or "This server now needs a newer version of the app. Your changes stay on this device
   until you update." and **Try again** elsewhere. Sync details names the same error.
 
-Checklist: ✅ SY-U-1…8 (`sidebar_polish_test`, `sync_details_test`)
+Checklist: ✅ SY-U-1…8, SY-U-1b (`sidebar_polish_test`, `sync_details_test`)
 
 ## Sync (SY-S)
 
