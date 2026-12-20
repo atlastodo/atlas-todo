@@ -45,7 +45,7 @@ dependencies:
   flutter_timezone: ^5.1.1
   file_selector: ^1.1.0
   archive: ^4.7.1
-  flutter_local_notifications: ^23.0.4
+  flutter_local_notifications: ^23.2.0
   flutter_localizations:
     sdk: flutter
   path_provider: ^2.1.6
