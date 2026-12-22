@@ -917,16 +917,54 @@ Destination homeView(String v) => switch (v) {
   _ => Destination(DestKind.today),
 };
 
+/// The Atlas Todo globe (N-12), painted from `assets/brand/favicon.svg`'s shapes.
+class BrandGlobe extends StatelessWidget {
+  const BrandGlobe({super.key, this.size = 21});
+  final double size;
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: const _GlobePainter());
+}
+
+class _GlobePainter extends CustomPainter {
+  const _GlobePainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The SVG's viewBox is 416 wide, centred on (256, 256).
+    final k = size.width / 416;
+    final o = Offset(size.width / 2, size.height / 2);
+    canvas.drawCircle(o, 202 * k, Paint()..color = const Color(0xFF4F46E5));
+    Paint line(double w) => Paint()
+      ..color = const Color(0xFFFFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w * k;
+    canvas.drawCircle(o, 168 * k, line(40));
+    canvas.drawOval(
+      Rect.fromCenter(center: o, width: 156 * k, height: 336 * k),
+      line(36),
+    );
+    canvas.drawLine(
+      o.translate(-160 * k, 0),
+      o.translate(160 * k, 0),
+      line(36),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlobePainter old) => false;
+}
+
 class AppTitle extends StatelessWidget {
   const AppTitle({super.key});
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.language, color: c.accent, size: 26),
-        const SizedBox(width: 10),
+        // N-1b: the sidebar items' icon column (21 px) and label gap (14 px).
+        const BrandGlobe(),
+        const SizedBox(width: 14),
         Flexible(
           child: Text(
             tr('Atlas Todo'),
@@ -998,7 +1036,7 @@ class Sidebar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(collapsed ? 12 : 20, 18, 10, 12),
+            padding: EdgeInsets.fromLTRB(collapsed ? 12 : 10, 18, 10, 12),
             child: Row(
               children: [
                 // N-1b: icon and name are one button, to the start view.
@@ -1012,13 +1050,14 @@ class Sidebar extends StatelessWidget {
                         tooltip: tr('Home'),
                         onTap: () => nav.go(homeView(store.prefs.defaultView)),
                         builder: (h, f) => Container(
+                          // N-1b: the items' inset (list 10 + item 12) and shape.
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
+                            horizontal: 12,
+                            vertical: 6,
                           ),
                           decoration: BoxDecoration(
                             color: h || f ? c.hover : null,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: const AppTitle(),
                         ),

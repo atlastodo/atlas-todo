@@ -10,7 +10,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   Completed, Archive, Recently deleted. Counts on the right for Today (overdue in red) and Inbox. Test: `sidebar_polish_test`.
 - **N-1b** The app's icon and name at the top of the sidebar are one button: it goes to the start
   view (SE "Open on"; Today when that is "Last visited"). With a mouse it shows the sidebar items'
-  hover highlight and a pointer cursor. Test: `sidebar_polish_test`.
+  hover highlight and a pointer cursor. It lines up with the items below it: the globe sits in
+  the items' icon column (same left edge and width) and the name starts where their labels start,
+  and its hover highlight has the items' inset and shape. Test: `sidebar_polish_test`.
 - **N-2** The sidebar has two states — **open** (full 280 px panel) or **closed** (hidden, giving
   the content full width) — toggled by the same panel-left icon (in the sidebar header when open,
   and overlaid borderless at the top-left corner of the page when closed). There is no icon-only
@@ -132,8 +134,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   default: the browser tab (`favicon.svg`, with a PNG fallback), the installed web app (192 and 512
   px, plus maskable versions), Android's launcher (an adaptive icon: the white globe on indigo
   `#4F46E5`, with a monochrome layer for themed icons, and plain PNGs for older launchers), the
-  white globe as Android's notification icon tinted `#6366F1`, and the Linux desktop entry. The
-  sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
+  white globe as Android's notification icon tinted `#6366F1`, the Linux desktop entry, and the
+  app's own name in the sidebar header and the phone's menu sheet (the indigo globe, drawn from
+  `favicon.svg`'s shapes, not a Material glyph). The sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
 
 - **N-12b** The Linux tarball carries the desktop entry and the globe icons too:
   `install-desktop-entry.sh` in it adds them for the current user (under `~/.local/share`),

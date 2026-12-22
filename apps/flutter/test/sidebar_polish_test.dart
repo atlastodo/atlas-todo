@@ -209,6 +209,25 @@ void main() {
     await mouse.removePointer();
   });
 
+  testWidgets('the app title lines up with the sidebar items (N-1b)', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    Rect at(Finder f) =>
+        tester.getRect(find.descendant(of: find.byType(Sidebar), matching: f));
+    final inbox = find.ancestor(
+      of: find.text('Inbox'),
+      matching: find.byType(Row),
+    );
+    final itemIcon = at(
+      find.descendant(of: inbox.first, matching: find.byType(Icon)),
+    );
+    final globe = at(find.byType(BrandGlobe));
+    expect(globe.left, itemIcon.left);
+    expect(globe.width, itemIcon.width);
+    expect(at(find.text('Atlas Todo')).left, at(find.text('Inbox')).left);
+  });
+
   testWidgets(
     'My projects and the saved filters come before Projects, Calendar… (N-1)',
     (tester) async {
