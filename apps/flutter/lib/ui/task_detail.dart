@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/format.dart';
@@ -22,7 +23,7 @@ import 'widgets/reminders.dart';
 import '../core/strings.dart';
 import 'widgets/sheet.dart';
 
-/// Opens a task: a two-column dialog on wide screens, a full page on phones.
+/// Opens a task: a dialog on wide screens (in two columns where they fit), a tall sheet on phones.
 Future<void> showTaskDetail(
   BuildContext context,
   Task task,
@@ -46,7 +47,10 @@ Future<void> showTaskDetail(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (ctx) => Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 48, vertical: 40),
+        // T-D-1b: a narrow window gives its width to the task.
+        insetPadding: MediaQuery.sizeOf(ctx).width < 700
+            ? const EdgeInsets.all(16)
+            : const EdgeInsets.symmetric(horizontal: 48, vertical: 40),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
@@ -88,6 +92,10 @@ class _TaskDetailState extends State<TaskDetail> {
   // closing the detail), as one change: one Activity entry and one undo step, none per keystroke.
   final _titleFocus = FocusNode();
   final _notesFocus = FocusNode();
+
+  // T-D-1b: keep the fields' state (drafts) when a resize changes the number of columns.
+  final _mainKey = GlobalKey(), _propsKey = GlobalKey();
+  static const _twoColumns = 800.0;
   // T-D-2: track which fields were edited locally so concurrent remote updates are reflected
   // while untouched and never overwritten on close.
   bool _dirtyTitle = false;
@@ -121,6 +129,19 @@ class _TaskDetailState extends State<TaskDetail> {
 
   void _onBlur() {
     if (!_titleFocus.hasFocus && !_notesFocus.hasFocus) _commit();
+  }
+
+  /// T-D-2b: Esc in a text field leaves it (which saves the title and notes); the next Esc, with no
+  /// field focused, closes the detail.
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    final focus = FocusManager.instance.primaryFocus;
+    if (e is! KeyDownEvent ||
+        e.logicalKey != LogicalKeyboardKey.escape ||
+        focus?.context?.findAncestorStateOfType<EditableTextState>() == null) {
+      return KeyEventResult.ignored;
+    }
+    focus!.unfocus();
+    return KeyEventResult.handled;
   }
 
   /// Writes what was edited, if anything; an emptied title keeps the old one.
@@ -401,52 +422,66 @@ class _TaskDetailState extends State<TaskDetail> {
         style: TextStyle(color: c.faint, fontSize: 12.5),
       ),
     ];
-    final main = ListView(
-      padding: EdgeInsets.fromLTRB(
-        widget.wide ? 28 : 20,
-        24,
-        widget.wide ? 28 : 20,
-        28,
-      ),
+    final main = Column(
+      key: _mainKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: mainChildren,
     );
-
-    final props = _Properties(
+    Widget props({required bool embedded}) => _Properties(
+      key: _propsKey,
       task: t,
-      embedded: !widget.wide,
+      embedded: embedded,
       readOnly: readOnly,
     );
 
-    return Material(
-      color: c.surface,
-      child: Column(
-        children: [
-          header,
-          Expanded(
-            child: widget.wide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 3, child: main),
-                      Container(
-                        width: 1,
-                        color: c.divider,
-                        margin: const EdgeInsets.symmetric(vertical: 24),
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: Material(
+        color: c.surface,
+        child: Column(
+          children: [
+            header,
+            Expanded(
+              // T-D-1b: two columns only where both have room.
+              child: LayoutBuilder(
+                builder: (_, box) => widget.wide && box.maxWidth >= _twoColumns
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: ListView(
+                              padding: const EdgeInsets.fromLTRB(
+                                28,
+                                24,
+                                28,
+                                28,
+                              ),
+                              children: [main],
+                            ),
+                          ),
+                          Container(
+                            width: 1,
+                            color: c.divider,
+                            margin: const EdgeInsets.symmetric(vertical: 24),
+                          ),
+                          SizedBox(width: 360, child: props(embedded: false)),
+                        ],
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                        children: [
+                          main,
+                          const SizedBox(height: 12),
+                          Divider(color: c.divider),
+                          props(embedded: true),
+                        ],
                       ),
-                      SizedBox(width: 360, child: props),
-                    ],
-                  )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                    children: [
-                      ...mainChildren,
-                      const SizedBox(height: 12),
-                      Divider(color: c.divider),
-                      props,
-                    ],
-                  ),
-          ),
-        ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -484,19 +519,32 @@ class _SubtasksCard extends StatelessWidget {
               children: [
                 Icon(Icons.checklist, size: 19, color: c.muted),
                 const SizedBox(width: 10),
-                Text(
-                  tr('Subtasks'),
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '$done/${subs.length}',
-                  style: TextStyle(
-                    color: c.faint,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                // N-15: cut short on a narrow phone with large text.
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          tr('Subtasks'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '$done/${subs.length}',
+                        style: TextStyle(
+                          color: c.faint,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Spacer(),
                 if (subs.isNotEmpty)
                   Text(
                     '${(pct * 100).round()}%',
@@ -625,13 +673,14 @@ class _SubtasksCard extends StatelessWidget {
 
 class _Properties extends StatelessWidget {
   const _Properties({
+    super.key,
     required this.task,
     this.embedded = false,
     this.readOnly = false,
   });
   final Task task;
 
-  /// Inside the phone page's own scroll view, so it lays out at its full height.
+  /// Inside the one-column detail's own scroll view, so it lays out at its full height.
   final bool embedded;
   final bool readOnly;
 

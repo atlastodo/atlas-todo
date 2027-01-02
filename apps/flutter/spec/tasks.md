@@ -24,10 +24,12 @@ Ported from 0.1 (React Native; the files are in git history, before the Flutter 
   the task and takes the next occurrence back. Tests `next_occurrence_test`, `task_rules_vectors`.
 - **T-R-5** Subtasks render indented under their parent with a guide line; a caret collapses them.
 - **T-R-7** The title, notes, project and labels take the row's whole width less what the meta
-  (T-R-2) needs. Only when the meta leaves the title less than half the row does it move under the
+  (T-R-2) and the room for the hover buttons (T-R-6) need. Only when the meta leaves the title less than half the row does it move under the
   title, right-aligned, as atlas-todo's wrapping row (`phone_polish_test`).
 - **T-R-6** With a pointer, hovering reveals quick actions (add subtask, menu); right-click opens the context menu.
-  Revealing them never changes the row's height (`projects_test`).
+  Revealing them never changes the row's height, covers any of its text or moves it: outside the phone
+  layout (N-3a) every row keeps the buttons' room free, left of the meta, so the title stops before
+  it (`projects_test`).
 
 ## Swipe
 
@@ -83,9 +85,17 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 
 - **T-D-1** Wide screens open the task as a dialog over the list; phones as a tall bottom sheet that a
   pull down its handle closes (`phone_detail_test`).
+- **T-D-1b** The dialog has two columns, title and notes beside the properties, only when it is at
+  least 800 logical px wide. Narrower (a split-screen window), it is one scrolling column with the
+  title and notes at full width and the properties last, as on phones, and in a window under 700 px
+  its margins shrink to 16 px. Resizing across that width keeps what is being typed
+  (`task_detail_test`).
 - **T-D-2** Title and notes edit in place; only fields modified locally are saved on blur or close,
   and remote updates while untouched are reflected rather than overwritten. A Subtasks card with a
   progress bar and an add field.
+- **T-D-2b** Esc in a text field of the detail leaves the field and keeps what was typed (the title
+  and notes are saved, as on any blur); the detail stays open, and the next Esc closes it (N-16).
+  An open "Add a subtask" field closes instead (QA-19). Test: `escape_test`.
 - **T-D-3** Properties: Project (and section), Due date + time, Start date, Priority, Labels, Repeat
   (presets + custom RRULE, "after completion" switch, next occurrence shown), Estimate. The date
   dialog's quick rows are T-SW-7's days (keeping a time already chosen), above a calendar, Add
@@ -103,7 +113,7 @@ Core `taskTree.ts` → `lib/core/task_tree.dart`, `rank.ts`/`reorder.ts` → `li
 ## Checklist
 
 - ✅ T-R-6, T-R-7, T-RC-*, T-ST-1…4 (`task_tree_test`, `smoke_test`) · ✅ T-R-1…5, T-ST-5 (`task_row_test`)
-- ✅ T-D-1, T-D-5 (`phone_detail_test`), T-D-3 (`smoke_test`, `timezone_test`) · ✅ T-D-2, T-D-4 (`task_detail_test`)
+- ✅ T-D-1, T-D-5 (`phone_detail_test`), T-D-3 (`smoke_test`, `timezone_test`) · ✅ T-D-1b, T-D-2, T-D-4 (`task_detail_test`), T-D-2b (`escape_test`)
 - ✅ T-SW-1…4, T-SW-7 (core: `swipe_test`, `quick_schedule_test`; UI: `smoke_test` swipe cases) · ✅ T-SW-5, T-SW-6, T-SW-8, T-SW-9 (`smoke_test`)
 - ✅ T-M-2, T-M-4 (`phone_detail_test`) · ✅ T-M-1, T-M-3 (`task_row_test`)
 - ✅ RE-1 (`recurring_edit_test`) · ✅ ST-3 (`nested_subtasks_test`) · ✅ RP-1 (`repeat_editor_test`) · ✅ AC-1…4 (`activity_test`) · ✅ RM-1…5 (`reminders_test`) · ✅ AT-1…4 (`attachments_test`)

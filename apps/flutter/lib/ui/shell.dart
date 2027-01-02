@@ -786,7 +786,10 @@ class _AppShellState extends State<AppShell> {
                                         Positioned.fill(child: content),
                                         if (sidebarHidden)
                                           Positioned(
-                                            top: 21,
+                                            // N-2d: centred on the page's title.
+                                            top:
+                                                PageHeader.titleCenter -
+                                                _SidebarPanelBtn.size / 2,
                                             left: 14,
                                             child: _SidebarPanelBtn(
                                               key: const ValueKey(
@@ -1396,6 +1399,9 @@ class _SidebarPanelBtn extends StatelessWidget {
   final String tooltip;
   final VoidCallback onTap;
 
+  static const _icon = 20.0, _pad = 7.0;
+  static const size = _icon + 2 * _pad;
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -1404,7 +1410,7 @@ class _SidebarPanelBtn extends StatelessWidget {
       onTap: onTap,
       builder: (hovered, focused) => AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.all(7),
+        padding: const EdgeInsets.all(_pad),
         decoration: BoxDecoration(
           // HV-2: fades from a clear grey, never through transparent black.
           color: hovered || focused
@@ -1413,7 +1419,7 @@ class _SidebarPanelBtn extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         child: CustomPaint(
-          size: const Size.square(20),
+          size: const Size.square(_icon),
           painter: _SidebarPanelPainter(
             color: hovered || focused ? c.text : c.muted,
           ),

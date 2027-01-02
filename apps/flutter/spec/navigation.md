@@ -17,6 +17,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   the content full width) — toggled by the same panel-left icon (in the sidebar header when open,
   and overlaid borderless at the top-left corner of the page when closed). There is no icon-only
   rail state.
+- **N-2d** Outside the phone layout every page's title sits at the same height, whatever buttons or
+  subtitle its header has, with its icon, its buttons and the closed sidebar's toggle centred on
+  it. Test: `layout_width_test`.
 - **N-2b** In a narrower window (600–1199 logical px, as when tiled or half-screen) the sidebar
   starts closed, to give the list room. Its top-left toggle opens it inline for this session,
   without changing the saved choice that wide windows (≥ 1200 px) use. Test: `layout_width_test`.
@@ -215,7 +218,7 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   short or wrap. Tests: `layout_width_test` (the lock), `brand_test` (the manifest),
   `smoke_test` (every screen at those sizes).
 - **N-16** Esc closes one layer at a time, the topmost first: an open menu or picker, then a dialog
-  or sheet, then the task detail, then an open inline quick add, then search, then select mode
+  or sheet, then a text field being edited in the task detail (T-D-2b), then the task detail, then an open inline quick add, then search, then select mode
   (L-S-3), then the sidebar opened over a narrow window. Test: `escape_test`.
 - **N-19** On the web a right-click opens only Atlas's own menu (a task's actions, the bulk menu,
   …), never the browser's as well. Inside a text field that has focus the browser's menu stays, for
@@ -286,4 +289,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ N-14d (`web-dist` build, `nix-locks.sh --check`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8, N-5b (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).
+Checklist: ✅ N-2b, N-2c, N-2d, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ N-14d (`web-dist` build, `nix-locks.sh --check`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8, N-5b (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).

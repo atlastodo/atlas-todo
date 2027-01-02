@@ -579,22 +579,38 @@ class PageHeader extends StatelessWidget {
   /// An action that leads the toolbar (Plan day on Today).
   final Widget? toolbarLeading;
 
+  // N-2d: the title's line is as tall as the tallest button, so it sits at one height everywhere.
+  static const _top = 14.0, _line = 48.0;
+
+  /// N-2d: how far down the page the title's middle is, outside the phone layout.
+  static const titleCenter = _top + _line / 2;
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final narrow = isPhone(context);
     final nav = Nav.maybeOf(context);
+    const wideSize = 24.0, wideHeight = 34 / 24;
+    // N-2d: centres the title on its line; the subtitle follows right under it.
+    final titlePad = narrow
+        ? 0.0
+        : (_line -
+                  MediaQuery.textScalerOf(context).scale(wideSize) *
+                      wideHeight) /
+              2;
     final titleBlock = Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (titlePad > 0) SizedBox(height: titlePad),
           Text(
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: narrow ? 26 : 24,
+              fontSize: narrow ? 26 : wideSize,
+              height: narrow ? null : wideHeight,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.3,
             ),
@@ -612,13 +628,24 @@ class PageHeader extends StatelessWidget {
     if (!narrow) {
       final sidebarHidden = nav?.sidebarHidden ?? false;
       return Padding(
-        padding: EdgeInsets.fromLTRB(sidebarHidden ? 56 : 28, 22, 20, 8),
+        padding: EdgeInsets.fromLTRB(sidebarHidden ? 56 : 28, _top, 20, 8),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 10)],
+            if (leading != null)
+              SizedBox(
+                height: _line,
+                child: Center(widthFactor: 1, child: leading),
+              ),
+            if (leading != null) const SizedBox(width: 10),
             titleBlock,
-            ?toolbarLeading,
-            ...actions,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: _line),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [?toolbarLeading, ...actions],
+              ),
+            ),
           ],
         ),
       );
