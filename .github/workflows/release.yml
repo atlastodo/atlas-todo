@@ -286,7 +286,7 @@ jobs:
       - if: ${{ matrix.zig }}
         uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
-          tool: cargo-zigbuild@0.23.4
+          tool: cargo-zigbuild@0.25.1
           fallback: none
       - name: Install zig
         if: ${{ matrix.zig }}

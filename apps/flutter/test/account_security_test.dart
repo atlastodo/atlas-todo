@@ -319,7 +319,13 @@ void main() async {
         second.store.addTask(title: 'Made here');
 
         await authed(first.session!).revokeSession(second.session!.deviceId);
+        // The app signs itself out in the background after the refused round, and says so at the end.
+        final signedOut = Completer<void>();
+        second.addListener(() {
+          if (!second.signedIn && !signedOut.isCompleted) signedOut.complete();
+        });
         await second.syncNow();
+        await signedOut.future.timeout(const Duration(seconds: 30));
         expect(second.signedIn, isFalse);
         expect(second.signedOutByServer, isTrue);
         expect(second.offerSignIn, isTrue);
