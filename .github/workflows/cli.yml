@@ -1,0 +1,97 @@
+# The atlas-todo CLI as one static binary per platform, atlas-todo-X.Y.Z-<target> (musl on Linux, for
+# Alpine-based images such as n8n's). release.yml calls it for the binaries it ships, and ci.yml on
+# changes that can break them (a new Rust, dependency or zig), so that shows before a tag does.
+name: CLI
+
+on:
+  workflow_call:
+    inputs:
+      upload:
+        description: Keep the binaries as artifacts (cli-<target>)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest, zig: true, run: true }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-latest, zig: true, run: false }
+          - { target: aarch64-apple-darwin, runner: macos-15, zig: false, run: true }
+          - { target: x86_64-apple-darwin, runner: macos-15, zig: false, run: false }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025, zig: false, run: true }
+    env:
+      TARGET: ${{ matrix.target }}
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust (rust-toolchain.toml) and read the version
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add "$TARGET"
+          # The release workflow has checked that the tag is this version.
+          # No `$` after the quote: a Windows checkout can end its lines in CRLF.
+          version="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml)"
+          test -n "$version" || { echo "::error::No version in Cargo.toml"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - if: ${{ matrix.zig }}
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-zigbuild@0.25.1
+          fallback: none
+      - name: Install zig
+        if: ${{ matrix.zig }}
+        # cargo-zigbuild finds zig as `python3 -m ziglang`. Pinned by the hash of the one wheel the
+        # x86_64 Linux runners take (from PyPI; change both together).
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          echo "ziglang==0.15.2 --hash=sha256:806316453d1ede7174ed3fefb8e5348154629089c3bb5fe812dfd0e172fac130" > "$RUNNER_TEMP/zig.txt"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet --require-hashes -r "$RUNNER_TEMP/zig.txt"
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Build
+        env:
+          ZIG: ${{ matrix.zig }}
+          # The MSVC C runtime linked in, so the binary needs no Visual C++ redistributable.
+          RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
+        run: |
+          if [ "$ZIG" = true ]; then
+            cargo zigbuild --release --locked -p atlas-todo-cli --target "$TARGET"
+          else
+            cargo build --release --locked -p atlas-todo-cli --target "$TARGET"
+          fi
+          ext=""
+          case "$TARGET" in *windows*) ext=".exe" ;; esac
+          cp "target/$TARGET/release/atlas-todo$ext" "atlas-todo-$VERSION-$TARGET$ext"
+          echo "FILE=atlas-todo-$VERSION-$TARGET$ext" >> "$GITHUB_ENV"
+      - name: Check the binary
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          case "$TARGET" in
+            *linux-musl) file "$FILE" | tee /dev/stderr | grep -q 'statically linked' ;;
+          esac
+          if [ "$RUN" = true ]; then
+            "./$FILE" --version | grep -qx "$VERSION"
+          fi
+      - if: ${{ inputs.upload }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-${{ matrix.target }}
+          path: ${{ env.FILE }}
+          if-no-files-found: error
+          retention-days: 7

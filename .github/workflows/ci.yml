@@ -93,7 +93,7 @@ jobs:
           has() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
           {
             echo "rust=$(has "$rust")"
-            echo "cli=$(has "$rust|^\.github/(workflows/release\.yml$|actions/zigbuild/)")"
+            echo "cli=$(has "$rust|^\.github/workflows/cli\.yml$")"
             echo "nix=$(has "$nix")"
             echo "lint=$(has "^(flake\.lock|devenv\.(lock|yaml|nix))$|^scripts/|$ci")"
             echo "flutter=$(has "$flutter")"
@@ -253,31 +253,14 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
       - run: cargo check --workspace --all-targets --locked
 
-  # The ARM Linux CLI as release.yml builds it: zig links it for another architecture, which a new
-  # Rust or zig can break while every other job passes. Not on a tag: the release builds it there.
-  cli-arm:
-    name: CLI (ARM Linux)
+  # The CLI for every platform a release ships (cli.yml). Not on a tag: the release builds it there.
+  cli:
+    name: CLI
     needs: changes
     if: ${{ needs.changes.outputs.cli == 'true' && github.ref_type != 'tag' }}
-    runs-on: ubuntu-latest
-    env:
-      TARGET: aarch64-unknown-linux-musl
-      # release.yml's settings.
-      CARGO_PROFILE_RELEASE_LTO: thin
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
-      CARGO_PROFILE_RELEASE_STRIP: symbols
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install Rust (rust-toolchain.toml)
-        run: |
-          rustup toolchain install --no-self-update
-          rustup target add "$TARGET"
-      - uses: ./.github/actions/zigbuild
-      - run: cargo zigbuild --release --locked -p atlas-todo-cli --target "$TARGET"
-      - name: Check the binary
-        run: file "target/$TARGET/release/atlas-todo" | tee /dev/stderr | grep 'ARM aarch64' | grep -q 'statically linked'
+    uses: ./.github/workflows/cli.yml
+    permissions:
+      contents: read
 
   # The server image's Dockerfile (release.yml builds and pushes it), on a stub web build: the image
   # must start on the pinned core base, serve the stub at / and answer the API.

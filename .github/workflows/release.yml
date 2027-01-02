@@ -254,68 +254,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The atlas-todo CLI as one static binary per platform, atlas-todo-X.Y.Z-<target> (musl on Linux,
-  # for Alpine-based images such as n8n's), built as core builds its atlas CLI.
+  # The atlas-todo CLI, one binary per platform (cli.yml, which CI runs too), as artifacts
+  # cli-<target>.
   cli:
-    name: CLI (${{ matrix.target }})
+    name: CLI
     needs: [ci, prepare]
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest, zig: true, run: true }
-          - { target: aarch64-unknown-linux-musl, runner: ubuntu-latest, zig: true, run: false }
-          - { target: aarch64-apple-darwin, runner: macos-15, zig: false, run: true }
-          - { target: x86_64-apple-darwin, runner: macos-15, zig: false, run: false }
-          - { target: x86_64-pc-windows-msvc, runner: windows-2025, zig: false, run: true }
-    env:
-      VERSION: ${{ needs.prepare.outputs.version }}
-      TARGET: ${{ matrix.target }}
-      CARGO_PROFILE_RELEASE_LTO: thin
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
-      CARGO_PROFILE_RELEASE_STRIP: symbols
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install Rust (rust-toolchain.toml)
-        run: |
-          rustup toolchain install --no-self-update
-          rustup target add "$TARGET"
-      - if: ${{ matrix.zig }}
-        uses: ./.github/actions/zigbuild
-      - name: Build
-        env:
-          ZIG: ${{ matrix.zig }}
-          # The MSVC C runtime linked in, so the binary needs no Visual C++ redistributable.
-          RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
-        run: |
-          if [ "$ZIG" = true ]; then
-            cargo zigbuild --release --locked -p atlas-todo-cli --target "$TARGET"
-          else
-            cargo build --release --locked -p atlas-todo-cli --target "$TARGET"
-          fi
-          ext=""
-          case "$TARGET" in *windows*) ext=".exe" ;; esac
-          cp "target/$TARGET/release/atlas-todo$ext" "atlas-todo-$VERSION-$TARGET$ext"
-          echo "FILE=atlas-todo-$VERSION-$TARGET$ext" >> "$GITHUB_ENV"
-      - name: Check the binary
-        env:
-          RUN: ${{ matrix.run }}
-        run: |
-          case "$TARGET" in
-            *linux-musl) file "$FILE" | tee /dev/stderr | grep -q 'statically linked' ;;
-          esac
-          if [ "$RUN" = true ]; then
-            "./$FILE" --version | grep -qx "$VERSION"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cli-${{ matrix.target }}
-          path: ${{ env.FILE }}
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/cli.yml
+    permissions:
+      contents: read
+    with:
+      upload: true
 
   # The web app as atlas-todo-web-X.Y.Z.tar.gz (+ .sha256): the static files the server image below
   # serves (and any server's STATIC_DIR can), built for a server that serves its API at /api on the

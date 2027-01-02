@@ -12,7 +12,7 @@ in this repository's history (`apps/mobile/RELEASE.md`).
 | `atlas-todo-X.Y.Z.apk`, `.aab`          | `apps/flutter/tool/release.sh android`     | the Android app, signed with the upload key; the AAB also goes to Play   |
 | `atlas-todo-X.Y.Z-linux-x86_64.tar.gz`  | `apps/flutter/tool/release.sh linux`       | the Linux desktop app: run `atlas-todo-X.Y.Z/atlas_todo`                 |
 | `atlas-todo-web-X.Y.Z.tar.gz` (+ `.sha256`) | `apps/flutter/tool/release.sh web`     | the web app, a server's static dir (`STATIC_DIR`)                        |
-| `atlas-todo-X.Y.Z-<target>`             | the `cli` job                              | the `atlas-todo` CLI, one static binary per platform                     |
+| `atlas-todo-X.Y.Z-<target>`             | `cli.yml`                                  | the `atlas-todo` CLI, one static binary per platform                     |
 | `THIRD_PARTY_NOTICES.txt`               | `scripts/third-party-licenses.mjs --rust`  | the licences of the Dart packages and the CLI's crates                   |
 | `ghcr.io/atlastodo/atlas-todo:X.Y.Z`    | `docker/Dockerfile`                        | the pinned core server image plus the web app                            |
 
