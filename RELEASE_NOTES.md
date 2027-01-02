@@ -1,4 +1,4 @@
-## v0.2.1
+## v0.2.2
 
 ### Features
 - Spin the sync badge only when data moves
@@ -11,4 +11,5 @@
 - Head a partly listed month "Rest of December"
 
 ### Maintenance
-- 10 dependency updates, 4 maintenance commits (CI, build, tests) ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0...v0.2.1))
+- 10 dependency updates, 6 maintenance commits (CI, build, tests) ([full list](https://github.com/atlastodo/atlas-todo/compare/v0.2.0...v0.2.2))
+- v0.2.1 was tagged but never published (its ARM Linux CLI did not build); this release carries its changes
