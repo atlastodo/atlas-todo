@@ -4,7 +4,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:atlas/ui/shell.dart' show BrandGlobe;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The colour of the icon's pixel at ([fx], [fy]) of its size.
 Future<ui.Color> pixel(
@@ -131,6 +134,37 @@ void main() {
     expect(entry.existsSync(), isFalse);
     tmp.deleteSync(recursive: true);
   }, skip: Platform.isLinux ? false : 'Linux only');
+
+  testWidgets('the app header\'s globe is the indigo brand globe', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      Center(
+        child: RepaintBoundary(key: key, child: const BrandGlobe(size: 208)),
+      ),
+    );
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = (await tester.runAsync(() => boundary.toImage()))!;
+    final data = (await tester.runAsync(
+      () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+    ))!;
+    ui.Color at(double fx, double fy) {
+      final i = ((208 * fy).toInt() * 208 + (208 * fx).toInt()) * 4;
+      return ui.Color.fromARGB(
+        data.getUint8(i + 3),
+        data.getUint8(i),
+        data.getUint8(i + 1),
+        data.getUint8(i + 2),
+      );
+    }
+
+    bool white(ui.Color c) => c.r > 0.9 && c.g > 0.9 && c.b > 0.9;
+    expect(indigo(at(0.79, 0.33)), isTrue); // between the ring and the meridian
+    expect(white(at(0.5, 0.5)), isTrue); // the equator crossing the meridian
+    expect(white(at(0.5, 0.09)), isTrue); // the outer ring's top
+  });
 
   test('the web page links the SVG favicon', () {
     final html = File('web/index.html').readAsStringSync();

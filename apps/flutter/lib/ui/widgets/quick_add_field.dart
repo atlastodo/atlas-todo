@@ -1,3 +1,5 @@
+import 'package:flutter/rendering.dart'
+    show PipelineOwner, RenderEditable, RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -16,11 +18,10 @@ import '../palette.dart' show showCompose;
 import 'task_row.dart' show pickLabels;
 import '../../core/strings.dart';
 
-/// Highlights the phrases quick add recognised (dates, #project, @labels, priority, repeat) as you
-/// type.
+/// Colours the phrases quick add recognised (dates, #project, @labels, priority, repeat) as you
+/// type; [_HighlightBehind] paints their background.
 class QuickAddController extends TextEditingController {
   List<Span> spans = [];
-  Color highlight = Colors.transparent;
   Color highlightText = Colors.black;
 
   @override
@@ -29,35 +30,129 @@ class QuickAddController extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
-    if (spans.isEmpty || value.composing.isValid) {
-      return super.buildTextSpan(
-        context: context,
-        style: style,
-        withComposing: withComposing,
-      );
-    }
-    final sorted = [...spans]..sort((a, b) => a.start.compareTo(b.start));
-    final children = <TextSpan>[];
-    var pos = 0;
-    for (final s in sorted) {
-      if (s.start < pos || s.end > text.length) continue;
-      if (s.start > pos) {
-        children.add(TextSpan(text: text.substring(pos, s.start)));
-      }
-      children.add(
-        TextSpan(
-          text: text.substring(s.start, s.end),
-          style: TextStyle(
-            backgroundColor: highlight,
-            color: highlightText,
-            fontWeight: FontWeight.w500,
+    final composing = withComposing && value.isComposingRangeValid
+        ? value.composing
+        : TextRange.empty;
+    final shown = [
+      for (final s in spans)
+        if (s.end <= text.length) s,
+    ];
+    // Cut where a phrase or the word a keyboard is composing (underlined) starts or ends.
+    final cuts = {
+      0,
+      text.length,
+      for (final s in shown) ...[s.start, s.end],
+      if (composing.isValid) ...[composing.start, composing.end],
+    }.toList()..sort();
+    return TextSpan(
+      style: style,
+      children: [
+        for (var i = 0; i + 1 < cuts.length; i++)
+          TextSpan(
+            text: text.substring(cuts[i], cuts[i + 1]),
+            style: TextStyle(
+              color: shown.any((s) => s.start <= cuts[i] && cuts[i] < s.end)
+                  ? highlightText
+                  : null,
+              fontWeight:
+                  shown.any((s) => s.start <= cuts[i] && cuts[i] < s.end)
+                  ? FontWeight.w500
+                  : null,
+              decoration:
+                  composing.isValid &&
+                      composing.start <= cuts[i] &&
+                      cuts[i] < composing.end
+                  ? TextDecoration.underline
+                  : null,
+            ),
           ),
-        ),
-      );
-      pos = s.end;
+      ],
+    );
+  }
+}
+
+/// QA-2: paints the recognised phrases' background behind the text field in [child]. A text style's
+/// own background would cover the cursor and the selection, which Flutter paints under the text.
+class _HighlightBehind extends SingleChildRenderObjectWidget {
+  const _HighlightBehind({
+    required this.controller,
+    required this.scroll,
+    required this.color,
+    required super.child,
+  });
+  final QuickAddController controller;
+  final ScrollController scroll;
+  final Color color;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHighlightBehind(controller, scroll, color);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHighlightBehind renderObject,
+  ) {
+    renderObject
+      ..color = color
+      ..markNeedsPaint();
+  }
+}
+
+class _RenderHighlightBehind extends RenderProxyBox {
+  _RenderHighlightBehind(this.controller, ScrollController scroll, this.color)
+    : _repaint = Listenable.merge([controller, scroll]);
+  final QuickAddController controller;
+  final Listenable _repaint;
+  Color color;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _repaint.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _repaint.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  RenderEditable? _editable() {
+    RenderEditable? found;
+    void visit(RenderObject o) {
+      if (found != null) return;
+      if (o is RenderEditable) {
+        found = o;
+      } else {
+        o.visitChildren(visit);
+      }
     }
-    if (pos < text.length) children.add(TextSpan(text: text.substring(pos)));
-    return TextSpan(style: style, children: children);
+
+    visitChildren(visit);
+    return found;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final editable = controller.spans.isEmpty ? null : _editable();
+    if (editable != null) {
+      final at = offset + editable.localToGlobal(Offset.zero, ancestor: this);
+      final paint = Paint()..color = color;
+      for (final s in controller.spans) {
+        if (s.end > controller.text.length) continue;
+        for (final box in editable.getBoxesForSelection(
+          TextSelection(baseOffset: s.start, extentOffset: s.end),
+        )) {
+          // Only what is in view of a field scrolled sideways.
+          final rect = box.toRect().intersect(Offset.zero & editable.size);
+          if (rect.width > 0 && rect.height > 0) {
+            context.canvas.drawRect(rect.shift(at), paint);
+          }
+        }
+      }
+    }
+    super.paint(context, offset);
   }
 }
 
@@ -126,32 +221,18 @@ class _Suggestion {
 
 class _QuickAddFieldState extends State<QuickAddField> {
   final _ctrl = QuickAddController();
+  final _scroll = ScrollController();
   late final _focus = FocusNode(onKeyEvent: _onKey);
   QuickAddResult? _parsed;
 
-  /// QA-10: the recognised phrases the user unlinked, each with its kind; one is forgotten once it
-  /// leaves the text.
-  final _unlinked = <(_Unlink, String)>{};
+  /// QA-10: the recognised phrases the user unlinked; one is forgotten once it leaves the text.
+  final _unlinked = <String>{};
 
-  /// The text and parse the field last saw, to tell a one-character Backspace (QA-10).
+  /// The text, cursor and parse the field last saw, to tell a one-character Backspace (QA-10).
   String _lastText = '';
+  TextSelection _lastSelection = const TextSelection.collapsed(offset: -1);
   QuickAddResult? _lastParsed;
   bool _restoring = false;
-
-  /// What the parser is to leave as words.
-  QuickAddUnlinked get _unlinkedNow {
-    bool has(_Unlink k) => _unlinked.any((u) => u.$1 == k);
-    return QuickAddUnlinked(
-      date: has(_Unlink.date),
-      priority: has(_Unlink.priority),
-      recurrence: has(_Unlink.repeat),
-      project: has(_Unlink.project),
-      labels: {
-        for (final (k, phrase) in _unlinked)
-          if (k == _Unlink.label) phrase.substring(1).toLowerCase(),
-      },
-    );
-  }
 
   /// QA-9: what the compose bar picked.
   final _draft = ComposeDraft();
@@ -166,7 +247,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
   int _highlight = 0;
   bool _suggestClosed = false;
 
-  /// The `#`/`@` word the caret is in: its start and text, or null.
+  /// The `#`/`@` word the caret is in: its start and its text up to the caret, or null.
   (int, String)? _tokenAtCaret() {
     final sel = _ctrl.selection;
     if (!sel.isValid || !sel.isCollapsed) return null;
@@ -181,6 +262,12 @@ class _QuickAddFieldState extends State<QuickAddField> {
     return (start, word);
   }
 
+  /// Where the word at [start] ends.
+  int _wordEnd(int start) {
+    final space = _ctrl.text.indexOf(RegExp(r'\s'), start);
+    return space < 0 ? _ctrl.text.length : space;
+  }
+
   void _suggest() {
     final store = context.readStore;
     final tok = _tokenAtCaret();
@@ -189,7 +276,10 @@ class _QuickAddFieldState extends State<QuickAddField> {
       if (tok == null) _suggestClosed = false;
       return;
     }
-    final (_, word) = tok;
+    final (start, word) = tok;
+    // What Create would make: the whole word, also with the caret inside it.
+    final name = _ctrl.text.substring(start + 1, _wordEnd(start));
+    final exact = name.toLowerCase();
     final q = word.substring(1).toLowerCase();
     final out = <_Suggestion>[];
     if (word[0] == '#') {
@@ -199,11 +289,11 @@ class _QuickAddFieldState extends State<QuickAddField> {
         }
       }
       if (q.isNotEmpty &&
-          !store.activeProjects.any((p) => p.name.toLowerCase() == q)) {
+          !store.activeProjects.any((p) => p.name.toLowerCase() == exact)) {
         out.add(
           _Suggestion(
-            tr('Create project “{{name}}”', {'name': word.substring(1)}),
-            '#${word.substring(1)}',
+            tr('Create project “{{name}}”', {'name': name}),
+            '#$name',
             create: true,
           ),
         );
@@ -214,11 +304,12 @@ class _QuickAddFieldState extends State<QuickAddField> {
           out.add(_Suggestion(l.name, '@${l.name}', color: hex(l.color)));
         }
       }
-      if (q.isNotEmpty && !store.labels.any((l) => l.name.toLowerCase() == q)) {
+      if (q.isNotEmpty &&
+          !store.labels.any((l) => l.name.toLowerCase() == exact)) {
         out.add(
           _Suggestion(
-            tr('Create label “{{name}}”', {'name': word.substring(1)}),
-            '@${word.substring(1)}',
+            tr('Create label “{{name}}”', {'name': name}),
+            '@$name',
             create: true,
           ),
         );
@@ -246,7 +337,21 @@ class _QuickAddFieldState extends State<QuickAddField> {
     }
     final (start, word) = tok;
     final text = _ctrl.text;
-    final end = start + word.length;
+    // QA-8: the caret may be inside the word: replace all of it (all the words of a project already
+    // there), but keep words it was only typed in front of ("#|milk").
+    final insert = s.insert.toLowerCase();
+    final lower = text.toLowerCase();
+    final wordEnd = _wordEnd(start);
+    final whole = start + insert.length;
+    final int end;
+    if (lower.startsWith(insert, start) &&
+        (whole == text.length || text[whole].trim().isEmpty)) {
+      end = whole;
+    } else if (insert.contains(lower.substring(start + 1, wordEnd))) {
+      end = wordEnd;
+    } else {
+      end = start + word.length;
+    }
     final next =
         '${text.substring(0, start)}${s.insert} ${text.substring(end).trimLeft()}';
     _ctrl.value = TextEditingValue(
@@ -291,7 +396,11 @@ class _QuickAddFieldState extends State<QuickAddField> {
     }
     // QA-10: Backspace right after a recognised phrase unlinks it and keeps the words. (A phone's
     // keyboard sends it as an edit instead: [_reparse] catches that.)
-    if (k == LogicalKeyboardKey.backspace) {
+    final keys = HardwareKeyboard.instance;
+    if (k == LogicalKeyboardKey.backspace &&
+        !keys.isControlPressed &&
+        !keys.isAltPressed &&
+        !keys.isMetaPressed) {
       final sel = _ctrl.selection;
       final hit = sel.isValid && sel.isCollapsed
           ? _phraseEndingAt(_parsed, sel.baseOffset)
@@ -299,6 +408,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
       if (hit != null) {
         _unlink(hit);
         _reparse();
+        setState(() {});
         return KeyEventResult.handled;
       }
     }
@@ -306,38 +416,30 @@ class _QuickAddFieldState extends State<QuickAddField> {
   }
 
   /// QA-10: marks [phrase] as words; the # / @ suggestions for it close, so Enter adds the task.
-  void _unlink((_Unlink, Span) phrase) {
-    _unlinked.add((phrase.$1, phrase.$2.text));
+  void _unlink(Span phrase) {
+    _unlinked.add(phrase.text);
     setState(() {
       _suggestions = const [];
       _suggestClosed = true;
     });
   }
 
-  /// QA-10: ✕ on the date chip.
+  /// QA-10: ✕ on the date chip: the date, and its time when that is written apart.
   void _unlinkDate() {
-    final m = _parsed?.dateMatch;
-    if (m == null) return;
-    _unlink((_Unlink.date, m));
+    for (final (kind, m) in _parsed?.matches ?? const <(ChipKind, Span)>[]) {
+      if (kind == ChipKind.due) _unlink(m);
+    }
     _reparse();
+    setState(() {});
   }
 
-  /// QA-10: the recognised phrase in [r] that ends at [offset], with its kind.
-  static (_Unlink, Span)? _phraseEndingAt(QuickAddResult? r, int offset) {
-    if (r == null) return null;
-    final phrases = [
-      if (r.dateMatch case final m?) (_Unlink.date, m),
-      if (r.priorityMatch case final m?) (_Unlink.priority, m),
-      if (r.recurrenceMatch case final m?) (_Unlink.repeat, m),
-      if (r.projectMatch case final m?) (_Unlink.project, m),
-      for (final m in r.labelMatches) (_Unlink.label, m),
-    ];
-    return phrases.where((p) => p.$2.end == offset).firstOrNull;
-  }
+  /// QA-10: the recognised phrase in [r] that ends at [offset].
+  static Span? _phraseEndingAt(QuickAddResult? r, int offset) =>
+      r?.spans.where((s) => s.end == offset).firstOrNull;
 
   /// QA-10: whether [next] is [prev] with one character deleted before the caret, at the end of a
   /// recognised phrase: that phrase, or null.
-  (_Unlink, Span)? _backspacedInto(TextEditingValue next, String prev) {
+  Span? _backspacedInto(TextEditingValue next, String prev) {
     final sel = next.selection;
     if (next.text.length != prev.length - 1 ||
         !sel.isValid ||
@@ -347,6 +449,11 @@ class _QuickAddFieldState extends State<QuickAddField> {
     final i = sel.baseOffset;
     if (i < 0 || i >= prev.length) return null;
     if (next.text != prev.substring(0, i) + prev.substring(i + 1)) return null;
+    // The Delete key and deleting a selection leave the same text: the caret was elsewhere.
+    if (_lastSelection.isValid &&
+        !(_lastSelection.isCollapsed && _lastSelection.baseOffset == i + 1)) {
+      return null;
+    }
     return _phraseEndingAt(_lastParsed, i + 1);
   }
 
@@ -374,6 +481,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
   void dispose() {
     QuickAddField._screenFields.remove(this);
     _ctrl.dispose();
+    _scroll.dispose();
     _focus.dispose();
     _notes.dispose();
     super.dispose();
@@ -399,24 +507,25 @@ class _QuickAddFieldState extends State<QuickAddField> {
       _restoring = true;
       _ctrl.value = TextEditingValue(
         text: _lastText,
-        selection: TextSelection.collapsed(offset: hit.$2.end),
+        selection: TextSelection.collapsed(offset: hit.end),
       );
       _restoring = false;
       _reparse();
+      setState(() {});
       return;
     }
-    _unlinked.removeWhere((u) => !_containsPhrase(text, u.$2));
+    _unlinked.removeWhere((u) => !containsPhrase(text, u));
     final r = text.trim().isEmpty
         ? null
-        : store.parse(text, unlinked: _unlinkedNow, draft: _draft);
+        : store.parse(text, unlinked: _unlinked, draft: _draft);
+    final changed = text != _lastText;
     _lastText = text;
+    _lastSelection = _ctrl.selection;
     _lastParsed = r;
     _ctrl.spans = r?.spans ?? [];
-    if (r?.chips.length != _parsed?.chips.length ||
-        r?.title != _parsed?.title) {
-      setState(() => _parsed = r);
-    }
     _parsed = r;
+    // QA-2: any edit can change what a chip says ("2 dec" to "27 dec"), not only how many there are.
+    if (changed) setState(() {});
   }
 
   void _submit() {
@@ -431,7 +540,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
       sectionId: widget.sectionId,
       parentId: widget.parentId,
       defaultDue: widget.defaultDue,
-      unlinked: _unlinkedNow,
+      unlinked: _unlinked,
       draft: _draft.isEmpty ? null : _draft,
     );
     if (withLabel) _draft.labelIds.remove(label);
@@ -501,12 +610,21 @@ class _QuickAddFieldState extends State<QuickAddField> {
 
   Widget _build(BuildContext context) {
     final c = context.c;
-    _ctrl
-      ..highlight = c.accentSoft
-      ..highlightText = c.accentText;
+    _ctrl.highlightText = c.accentText;
     final focused = _focus.hasFocus;
     final phone = isPhone(context);
-    final chips = _parsed?.chips ?? [];
+    // QA-9: what the compose bar picked overrides the text, so the text's chip for it goes.
+    final chips = [
+      for (final ch in _parsed?.chips ?? const <ParsedChip>[])
+        if (!switch (ch.kind) {
+          ChipKind.due => _draft.dueSet,
+          ChipKind.recurrence => _draft.recurrenceSet,
+          ChipKind.project => _draft.projectSet,
+          ChipKind.priority => _draft.priority != null,
+          ChipKind.label => false,
+        })
+          ch,
+    ];
     if (widget.sheet) return _sheetLayout(context, chips);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _escape},
@@ -542,19 +660,27 @@ class _QuickAddFieldState extends State<QuickAddField> {
                 Icon(Icons.add, size: 20, color: focused ? c.accent : c.faint),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: TextField(
-                    groupId: this,
+                  child: _HighlightBehind(
                     controller: _ctrl,
-                    focusNode: _focus,
-                    autofocus: widget.autofocus,
-                    onSubmitted: (_) => _submit(),
-                    style: TextStyle(fontSize: 15, color: c.text),
-                    decoration: InputDecoration(
-                      hintText: widget.hint ?? tr('Add a task…'),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    scroll: _scroll,
+                    color: c.accentSoft,
+                    child: TextField(
+                      groupId: this,
+                      controller: _ctrl,
+                      scrollController: _scroll,
+                      focusNode: _focus,
+                      autofocus: widget.autofocus,
+                      onSubmitted: (_) => _submit(),
+                      style: TextStyle(fontSize: 15, color: c.text),
+                      decoration: InputDecoration(
+                        hintText: widget.hint ?? tr('Add a task…'),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -600,7 +726,11 @@ class _QuickAddFieldState extends State<QuickAddField> {
                     for (final ch in chips)
                       _ChipView(
                         ch,
-                        onRemove: ch.kind == ChipKind.due ? _unlinkDate : null,
+                        onRemove:
+                            ch.kind == ChipKind.due &&
+                                _parsed?.dateMatch != null
+                            ? _unlinkDate
+                            : null,
                       ),
                   ],
                 ),
@@ -658,19 +788,25 @@ class _QuickAddFieldState extends State<QuickAddField> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(
-            groupId: this,
+          _HighlightBehind(
             controller: _ctrl,
-            focusNode: _focus,
-            autofocus: widget.autofocus,
-            onSubmitted: (_) => _submit(),
-            textInputAction: TextInputAction.done,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: c.text,
+            scroll: _scroll,
+            color: c.accentSoft,
+            child: TextField(
+              groupId: this,
+              controller: _ctrl,
+              scrollController: _scroll,
+              focusNode: _focus,
+              autofocus: widget.autofocus,
+              onSubmitted: (_) => _submit(),
+              textInputAction: TextInputAction.done,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: c.text,
+              ),
+              decoration: bare(widget.hint ?? tr('Add a task…')),
             ),
-            decoration: bare(widget.hint ?? tr('Add a task…')),
           ),
           if (chips.isNotEmpty)
             Padding(
@@ -682,7 +818,10 @@ class _QuickAddFieldState extends State<QuickAddField> {
                   for (final ch in chips)
                     _ChipView(
                       ch,
-                      onRemove: ch.kind == ChipKind.due ? _unlinkDate : null,
+                      onRemove:
+                          ch.kind == ChipKind.due && _parsed?.dateMatch != null
+                          ? _unlinkDate
+                          : null,
                     ),
                 ],
               ),
@@ -811,7 +950,7 @@ class _QuickAddFieldState extends State<QuickAddField> {
     final project = d.projectId == null ? null : store.project(d.projectId);
     // QA-17: where it was opened shows on the chips; what the text says still wins.
     final typed = _parsed?.chips ?? const <ParsedChip>[];
-    final defaultDue = !d.dueSet && _parsed?.dateMatch == null
+    final defaultDue = !d.dueSet && _parsed?.dueAt == null
         ? widget.defaultDue
         : null;
     final defaultProject =
@@ -1029,34 +1168,6 @@ class _QuickAddFieldState extends State<QuickAddField> {
           : Wrap(key: const ValueKey('compose-bar'), children: buttons),
     );
   }
-}
-
-/// QA-10: the kinds of phrase Backspace can unlink.
-enum _Unlink { date, priority, repeat, project, label }
-
-/// Whether [phrase] still appears in [value] as whole words (case-insensitive), like the parser
-/// tokenises (QuickAdd.tsx `containsTokenPhrase`).
-bool _containsPhrase(String value, String phrase) {
-  final p = phrase.toLowerCase().trim();
-  if (p.isEmpty) return true;
-  final tokens = value
-      .toLowerCase()
-      .trim()
-      .split(RegExp(r'\s+'))
-      .map((t) => t.replaceAll(RegExp(r'[.,:;!?]+$'), ''))
-      .toList();
-  final want = p.split(RegExp(r'\s+'));
-  for (var i = 0; i + want.length <= tokens.length; i++) {
-    var ok = true;
-    for (var j = 0; j < want.length; j++) {
-      if (tokens[i + j] != want[j]) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) return true;
-  }
-  return false;
 }
 
 class _ChipView extends StatelessWidget {

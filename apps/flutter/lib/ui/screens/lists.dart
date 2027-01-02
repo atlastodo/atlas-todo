@@ -435,8 +435,7 @@ class UpcomingScreen extends StatelessWidget {
         } else {
           final p = zonedParts(t.dueAt!);
           key = 'm${p.year}-${'${p.month}'.padLeft(2, '0')}';
-          titles[key] =
-              '${monthsHeading[p.month]}${p.year != zonedParts(now).year ? ' ${p.year}' : ''}';
+          titles[key] = formatUpcomingMonth(t.dueAt!, now);
         }
         (byKey[key] ??= []).add(t);
       }

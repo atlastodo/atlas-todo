@@ -172,10 +172,7 @@ class QuickAddResult {
     this.projectId,
     this.projectName,
     this.dateMatch,
-    this.projectMatch,
-    this.labelMatches = const [],
-    this.priorityMatch,
-    this.recurrenceMatch,
+    this.matches = const [],
   });
   final String title;
   final List<ParsedChip> chips;
@@ -187,51 +184,37 @@ class QuickAddResult {
   final String? projectId;
   final String? projectName;
   final Span? dateMatch;
-  final Span? projectMatch;
-  final List<Span> labelMatches;
 
-  /// QA-2, QA-10: the priority and repeat phrases.
-  final Span? priorityMatch;
-  final Span? recurrenceMatch;
+  /// QA-2, QA-10: every recognised phrase with its kind (a date and a time apart are two).
+  final List<(ChipKind, Span)> matches;
 
   /// Every matched span, for highlighting the input.
-  List<Span> get spans => [
-    ?dateMatch,
-    ?projectMatch,
-    ...labelMatches,
-    ?priorityMatch,
-    ?recurrenceMatch,
-  ];
+  List<Span> get spans => [for (final (_, span) in matches) span];
 }
 
-/// QA-10: what the user unlinked in the field, kept as words in the title: whole kinds, and labels
-/// by name (a task can have several).
-class QuickAddUnlinked {
-  const QuickAddUnlinked({
-    this.date = false,
-    this.priority = false,
-    this.recurrence = false,
-    this.project = false,
-    this.labels = const {},
-  });
-  final bool date;
-  final bool priority;
-  final bool recurrence;
-  final bool project;
+/// A word as unlinked phrases compare it: lower case, without closing punctuation.
+String _plainWord(String w) =>
+    w.toLowerCase().replaceFirst(RegExp(r'[.,:;!?]+$'), '');
 
-  /// Label names, lower case.
-  final Set<String> labels;
+List<String> _plainWords(String text) => [
+  for (final m in RegExp(r'\S+').allMatches(text)) _plainWord(m[0]!),
+];
 
-  static const none = QuickAddUnlinked();
-
-  QuickAddUnlinked copyWith({bool? date}) => QuickAddUnlinked(
-    date: date ?? this.date,
-    priority: priority,
-    recurrence: recurrence,
-    project: project,
-    labels: labels,
-  );
+/// The indices of the words in [words] (from [_plainWords]) that [phrase] covers.
+Set<int> _wordsOf(List<String> words, String phrase) {
+  final want = _plainWords(phrase);
+  return {
+    if (want.isNotEmpty)
+      for (var i = 0; i + want.length <= words.length; i++)
+        if ([for (var k = 0; k < want.length; k++) words[i + k] == want[k]]
+            .every((same) => same))
+          for (var k = 0; k < want.length; k++) i + k,
+  };
 }
+
+/// QA-10: whether [phrase] is in [text] as whole words, so an unlink of it still holds.
+bool containsPhrase(String text, String phrase) =>
+    _wordsOf(_plainWords(text), phrase).isNotEmpty;
 
 class QuickAddContext {
   const QuickAddContext({
@@ -240,14 +223,16 @@ class QuickAddContext {
     this.zone,
     this.language,
     this.disableDates = false,
-    this.unlinked = QuickAddUnlinked.none,
+    this.unlinked = const {},
   });
   final String? Function(String name)? projectIdByName;
   final bool Function(String name)? isKnownLabel;
   final TimeZoneRules? zone;
   final String? language;
   final bool disableDates;
-  final QuickAddUnlinked unlinked;
+
+  /// QA-10: the phrases the user unlinked in the field: their words stay in the title.
+  final Set<String> unlinked;
 }
 
 class _Match {
@@ -642,16 +627,18 @@ QuickAddResult parseQuickAdd(
   final words = [for (final m in tokens) m[0]!];
   final wordStarts = [for (final m in tokens) m.start];
   final lower = [for (final w in words) w.toLowerCase()];
-  final folded = [for (final w in words) fold(w)];
+  final plain = _plainWords(text);
+  final unlinked = {for (final p in ctx.unlinked) ..._wordsOf(plain, p)};
+  // An unlinked word is blank to the matchers, so no phrase takes it in.
+  final folded = [
+    for (final (i, w) in words.indexed) unlinked.contains(i) ? '' : fold(w),
+  ];
 
   int? priority;
   String? projectName;
   String? resolvedProjectId;
-  Span? projectMatch;
   final labels = <String>[];
-  final labelMatches = <Span>[];
-  Span? priorityMatch;
-  Span? recurrenceMatch;
+  final matches = <(ChipKind, Span)>[];
   String? recurrence;
   int? dueDay;
   int? dueTime;
@@ -666,9 +653,16 @@ QuickAddResult parseQuickAdd(
     final w = words[i];
     final lw = lower[i];
 
-    if (!ctx.unlinked.priority && prio.hasMatch(lw)) {
+    if (unlinked.contains(i)) {
+      i += 1;
+      continue;
+    }
+    if (prio.hasMatch(lw)) {
       priority = int.parse(lw[1]);
-      priorityMatch = Span(wordStarts[i], wordStarts[i] + w.length, w);
+      matches.add((
+        ChipKind.priority,
+        Span(wordStarts[i], wordStarts[i] + w.length, w),
+      ));
       consumed.add(i);
       i += 1;
       continue;
@@ -688,14 +682,12 @@ QuickAddResult parseQuickAdd(
         }
       }
       final end = wordStarts[i + count - 1] + words[i + count - 1].length;
-      if (!ctx.unlinked.project &&
-          (ctx.projectIdByName == null || resolvedId != null)) {
+      if (ctx.projectIdByName == null || resolvedId != null) {
         projectName = nameOf(count);
-        projectMatch = Span(
-          wordStarts[i],
-          end,
-          text.substring(wordStarts[i], end),
-        );
+        matches.add((
+          ChipKind.project,
+          Span(wordStarts[i], end, text.substring(wordStarts[i], end)),
+        ));
         resolvedProjectId = resolvedId;
         for (var k = i; k < i + count; k++) {
           consumed.add(k);
@@ -706,34 +698,33 @@ QuickAddResult parseQuickAdd(
     }
     if (w.startsWith('@') && w.length > 1) {
       final labelName = w.substring(1);
-      if (!ctx.unlinked.labels.contains(labelName.toLowerCase()) &&
-          (ctx.isKnownLabel == null || ctx.isKnownLabel!(labelName))) {
+      if (ctx.isKnownLabel == null || ctx.isKnownLabel!(labelName)) {
         labels.add(labelName);
-        labelMatches.add(Span(wordStarts[i], wordStarts[i] + w.length, w));
+        matches.add((
+          ChipKind.label,
+          Span(wordStarts[i], wordStarts[i] + w.length, w),
+        ));
         consumed.add(i);
       }
       i += 1;
       continue;
     }
 
-    final rec = ctx.unlinked.recurrence
-        ? null
-        : _firstOf(lexicons, (lex) => _matchRecurrence(folded, i, lex));
+    final rec = _firstOf(lexicons, (lex) => _matchRecurrence(folded, i, lex));
     if (rec != null) {
       recurrence = rec.$1;
       final end = wordStarts[i + rec.$2 - 1] + words[i + rec.$2 - 1].length;
-      recurrenceMatch = Span(
-        wordStarts[i],
-        end,
-        text.substring(wordStarts[i], end),
-      );
+      matches.add((
+        ChipKind.recurrence,
+        Span(wordStarts[i], end, text.substring(wordStarts[i], end)),
+      ));
       for (var k = 0; k < rec.$2; k++) {
         consumed.add(i + k);
       }
       i += rec.$2;
       continue;
     }
-    final date = ctx.disableDates || ctx.unlinked.date
+    final date = ctx.disableDates
         ? null
         : _firstOf(lexicons, (lex) => _matchDate(folded, i, now, tz, lex));
     if (date != null && matchedDate == null) {
@@ -749,7 +740,7 @@ QuickAddResult parseQuickAdd(
       i += date.consumed;
       continue;
     }
-    final time = ctx.disableDates || ctx.unlinked.date
+    final time = ctx.disableDates
         ? null
         : _firstOf(lexicons, (lex) => _matchTime(folded, i, lex));
     if (time != null && matchedTime == null) {
@@ -793,6 +784,10 @@ QuickAddResult parseQuickAdd(
       dateMatch = Span(s, e, text.substring(s, e).toLowerCase().trim());
     } else {
       dateMatch = Span(matchedDate.start, matchedDate.end, matchedDate.phrase);
+      matches.add((
+        ChipKind.due,
+        Span(matchedTime.start, matchedTime.end, matchedTime.phrase),
+      ));
     }
   } else if (matchedDate != null) {
     dueDay = matchedDate.value;
@@ -804,6 +799,8 @@ QuickAddResult parseQuickAdd(
     dateMatch = Span(matchedTime.start, matchedTime.end, matchedTime.phrase);
     take(matchedTime);
   }
+
+  if (dateMatch != null) matches.add((ChipKind.due, dateMatch));
 
   final titleWords = [
     for (var i = 0; i < words.length; i++)
@@ -833,7 +830,8 @@ QuickAddResult parseQuickAdd(
     if (recurrence != null)
       ParsedChip(ChipKind.recurrence, formatRule(recurrence) ?? recurrence),
     if (projectName != null) ParsedChip(ChipKind.project, '#$projectName'),
-    for (final l in labels) ParsedChip(ChipKind.label, '@$l'),
+    for (final l in {for (final l in labels) l.toLowerCase(): l}.values)
+      ParsedChip(ChipKind.label, '@$l'),
     if (priority != null) ParsedChip(ChipKind.priority, 'P$priority'),
   ];
 
@@ -848,9 +846,6 @@ QuickAddResult parseQuickAdd(
     projectId: resolvedProjectId,
     projectName: projectName,
     dateMatch: dateMatch,
-    projectMatch: projectMatch,
-    labelMatches: labelMatches,
-    priorityMatch: priorityMatch,
-    recurrenceMatch: recurrenceMatch,
+    matches: matches,
   );
 }

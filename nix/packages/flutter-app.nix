@@ -7,9 +7,9 @@
   lib,
   flutter,
   fetchurl,
-  stdenvNoCC,
-  curl,
-  cacert,
+  linkFarm,
+  runCommand,
+  writeText,
   copyDesktopItems,
   makeDesktopItem,
   gst_all_1,
@@ -30,22 +30,36 @@ let
   web = targetFlutterPlatform == "web";
 
   # N-14: the fallback fonts Flutter's web engine loads (emoji, symbols, other scripts), served with
-  # the app instead of from Google. The list comes from this Flutter's SDK, so nix/fallback-fonts.json
-  # names the Flutter it was hashed for: after a Flutter update, set its sha256 to "" and build to
-  # get the new one.
+  # the app instead of from Google. N-14d: each is fetched by its own hash from
+  # nix/fallback-fonts.json (path -> sha256, from scripts/nix-locks.sh), so the lock holds for any
+  # Flutter whose engine asks for no font it lacks, and this fails naming the ones it does.
   fonts = lib.importJSON ../fallback-fonts.json;
+  lockedFonts = writeText "fallback-fonts-locked" (lib.concatLines (builtins.attrNames fonts));
   fallbackFonts =
-    assert lib.assertMsg (fonts.flutter == flutter.version)
-      "nix/fallback-fonts.json is for Flutter ${fonts.flutter}, not ${flutter.version}: update its sha256";
-    stdenvNoCC.mkDerivation {
-      name = "flutter-${flutter.version}-web-fallback-fonts";
-      nativeBuildInputs = [ curl ];
-      SSL_CERT_FILE = "${cacert}/etc/ssl/certs/ca-bundle.crt";
-      buildCommand = "bash ${../../apps/flutter/tool/fallback_fonts.sh} ${flutter} $out";
-      outputHashMode = "recursive";
-      outputHashAlgo = "sha256";
-      outputHash = fonts.sha256;
-    };
+    runCommand "web-fallback-fonts"
+      {
+        fontFiles = linkFarm "web-fallback-font-files" (
+          lib.mapAttrsToList (path: hash: {
+            name = path;
+            path = fetchurl {
+              url = "https://fonts.gstatic.com/s/${path}";
+              inherit hash;
+            };
+          }) fonts
+        );
+      }
+      ''
+        bash ${../../apps/flutter/tool/fallback_fonts.sh} --list ${flutter} >wanted
+        missing="$(LC_ALL=C comm -23 wanted ${lockedFonts})"
+        if [ -n "$missing" ]; then
+          echo "N-14d: Flutter ${flutter.version} asks for fallback fonts nix/fallback-fonts.json lacks;" >&2
+          echo "run scripts/nix-locks.sh to add them:" >&2
+          printf '%s\n' "$missing" >&2
+          exit 1
+        fi
+        mkdir -p $out
+        cp -rL $fontFiles/. $out/
+      '';
 in
 flutter.buildFlutterApplication (
   {

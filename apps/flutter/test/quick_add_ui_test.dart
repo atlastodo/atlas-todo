@@ -1,9 +1,14 @@
 // QA-2, QA-4, QA-5, QA-6: quick add in the app: what it highlights and shows as chips, the list's
 // defaults, unknown labels and projects, and the phone's compose sheet.
 
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:atlas/ui/nav.dart';
+import 'package:atlas/ui/theme.dart';
 import 'package:atlas/ui/widgets/common.dart';
 import 'package:atlas/ui/widgets/quick_add_field.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,7 +60,7 @@ void main() {
       );
       final marked = <String>[
         for (final c in span.children!.cast<TextSpan>())
-          if (c.style?.backgroundColor != null) c.text!,
+          if (c.style?.color != null) c.text!,
       ];
       expect(marked, containsAll(['every day', 'p1', '#Home']));
       expect(marked, isNot(contains('Fix the tap ')));
@@ -76,6 +81,85 @@ void main() {
         findsOneWidget,
         reason: 'the date chip',
       );
+    },
+  );
+
+  testWidgets('QA-2: the cursor shows on top of a highlighted phrase', (
+    tester,
+  ) async {
+    await pumpApp(tester, empty: true);
+    await tester.tap(_field);
+    await settle(tester);
+    const text = 'Talk 27 dec';
+    await tester.enterText(_field, text);
+    final editable = tester.state<EditableTextState>(
+      find.byType(EditableText).first,
+    );
+    editable.widget.controller.selection = const TextSelection.collapsed(
+      offset: 'Talk 27'.length,
+    );
+    await tester.pump();
+
+    // At the blank: the test font's letters are solid blocks that would hide it.
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find
+          .ancestor(
+            of: find.byType(QuickAddField),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first,
+    );
+    final render = editable.renderEditable;
+    Offset at(int offset, Offset by) => render.localToGlobal(
+      render.getLocalRectForCaret(TextPosition(offset: offset)).centerLeft + by,
+      ancestor: boundary,
+    );
+    final cursor = at('Talk 27'.length, const Offset(1, 0));
+    final space = at('Talk 27'.length, const Offset(6, 0));
+    late ByteData pixels;
+    late int width;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      width = image.width;
+      pixels = (await image.toByteData(
+        format: ui.ImageByteFormat.rawStraightRgba,
+      ))!;
+      image.dispose();
+    });
+    Color pixel(Offset p) {
+      final i = (p.dy.floor() * width + p.dx.floor()) * 4;
+      return Color.fromARGB(
+        pixels.getUint8(i + 3),
+        pixels.getUint8(i),
+        pixels.getUint8(i + 1),
+        pixels.getUint8(i + 2),
+      );
+    }
+
+    final c = tester.element(_field).c;
+    expect(pixel(space), c.accentSoft, reason: 'the phrase is highlighted');
+    expect(pixel(cursor), render.cursorColor, reason: 'the cursor over it');
+  });
+
+  testWidgets(
+    'QA-17: a repeat picked in the bar keeps the date the list gives',
+    (tester) async {
+      final store = await pumpApp(tester, empty: true);
+      await tester.tap(_field);
+      await settle(tester);
+      await tester.enterText(_field, 'Water plants');
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('compose-repeat')));
+      await settle(tester);
+      await tester.tap(find.text('Weekly').last);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('quick-add-send')));
+      await settle(tester);
+      expect(
+        [store.tasks.single.recurrence, store.tasks.single.dueAt],
+        ['FREQ=WEEKLY', _day(0)],
+      );
+      await tester.pump(const Duration(seconds: 15));
     },
   );
 

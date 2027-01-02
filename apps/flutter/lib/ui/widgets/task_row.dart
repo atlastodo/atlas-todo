@@ -1313,7 +1313,11 @@ class _TaskRow extends StatelessWidget {
                             ),
                         ],
                       ),
-                      // T-R-6: hover actions overlay the title's end, so the row never reflows.
+                      // T-R-6: the hover actions' room is kept free, so showing them covers and
+                      // moves nothing. Phones have no pointer: theirs (with a mouse) overlay.
+                      actionsRoom: phone
+                          ? 0
+                          : _Slim.width * (onAddSubtask != null ? 2 : 1),
                       actions: hovered && !selecting
                           ? ColoredBox(
                               color: c.hover,
@@ -1748,9 +1752,10 @@ class _DraftFieldState extends State<_DraftField> {
 class _Slim extends StatelessWidget {
   const _Slim(this.child);
   final Widget child;
+  static const width = 32.0;
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 32,
+    width: width,
     height: 18,
     child: OverflowBox(maxHeight: 40, maxWidth: 40, child: child),
   );
@@ -2322,13 +2327,14 @@ Widget _paintGutter(
   );
 }
 
-/// T-R-7: [title] beside [meta] when that leaves the title at least half the width, else [meta]
+/// T-R-6, T-R-7: [title] beside [actionsRoom] and [meta] when that leaves the title at least half the width, else [meta]
 /// under it, right-aligned. The meta always gets its natural width.
 class _TitleMeta extends MultiChildRenderObjectWidget {
   _TitleMeta({
     required Widget title,
     required Widget meta,
     required Widget actions,
+    required this.actionsRoom,
   }) : super(
          children: [
            title,
@@ -2342,8 +2348,18 @@ class _TitleMeta extends MultiChildRenderObjectWidget {
          ],
        );
 
+  /// The width kept free left of the meta for the actions, shown or not.
+  final double actionsRoom;
+
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderTitleMeta();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTitleMeta(actionsRoom);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant RenderObject renderObject,
+  ) => (renderObject as _RenderTitleMeta).actionsRoom = actionsRoom;
 }
 
 class _TitleMetaData extends ContainerBoxParentData<RenderBox> {}
@@ -2352,7 +2368,15 @@ class _RenderTitleMeta extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _TitleMetaData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _TitleMetaData> {
+  _RenderTitleMeta(this._actionsRoom);
   static const _gap = 10.0, _below = 4.0;
+
+  double _actionsRoom;
+  set actionsRoom(double v) {
+    if (v == _actionsRoom) return;
+    _actionsRoom = v;
+    markNeedsLayout();
+  }
 
   @override
   void setupParentData(RenderBox child) {
@@ -2367,8 +2391,8 @@ class _RenderTitleMeta extends RenderBox
 
   /// The title's width beside the meta, or null when the meta goes under it.
   double? _beside(double w, double metaW) {
-    if (metaW == 0) return w;
-    final rest = w - metaW - _gap;
+    if (metaW == 0) return math.max(0, w - _actionsRoom);
+    final rest = w - _actionsRoom - metaW - _gap;
     return rest >= w / 2 ? rest : null;
   }
 
@@ -2386,7 +2410,7 @@ class _RenderTitleMeta extends RenderBox
         ? _title.getDryLayout(tc)
         : (_title..layout(tc, parentUsesSize: true)).size;
     if (!dry) {
-      // The hover actions sit left of the meta, over the title's end, and take no room.
+      // The hover actions sit left of the meta, in the room kept for them (T-R-6).
       _actions.layout(
         BoxConstraints(maxWidth: w.isFinite ? w : double.infinity),
         parentUsesSize: true,
@@ -2430,6 +2454,7 @@ class _RenderTitleMeta extends RenderBox
   @override
   double computeMaxIntrinsicWidth(double height) =>
       _title.getMaxIntrinsicWidth(height) +
+      _actionsRoom +
       _gap +
       _meta.getMaxIntrinsicWidth(height);
 

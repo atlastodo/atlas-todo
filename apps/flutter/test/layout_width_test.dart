@@ -1,7 +1,9 @@
 // N-3a & N-2c: the native phone layout is Android/iOS under 900 px only; desktop and web never use
 // the phone layout and instead hide the sidebar below 600 px behind an overlaid top-left toggle.
 
+import 'package:atlas/ui/nav.dart';
 import 'package:atlas/ui/shell.dart';
+import 'package:atlas/ui/widgets/common.dart';
 import 'package:atlas/ui/widgets/sheet.dart';
 import 'package:flutter/foundation.dart';
 import 'package:atlas/main.dart' show lockPhonePortrait;
@@ -176,4 +178,58 @@ void main() {
     lockPhonePortrait();
     expect(calls, isEmpty);
   });
+
+  testWidgets(
+    'every page title sits at the height of the sidebar toggle (N-2d)',
+    (tester) async {
+      final store = await pumpApp(tester, size: const Size(1000, 900));
+      final nav = Nav.of(tester.element(find.byType(PageHeader)));
+      final project = store.activeProjects.first;
+      for (final to in [
+        const Destination(DestKind.today),
+        const Destination(DestKind.inbox),
+        const Destination(DestKind.filters),
+        const Destination(DestKind.habits),
+        const Destination(DestKind.stats),
+        const Destination(DestKind.calendar),
+        const Destination(DestKind.settings),
+        Destination(DestKind.project, project.id),
+      ]) {
+        nav.go(to);
+        await settle(tester);
+        final toggle = tester.getCenter(
+          find.byKey(const ValueKey('sidebar-overlay-toggle')),
+        );
+        final title = tester.getCenter(
+          find
+              .descendant(
+                of: find.byType(PageHeader),
+                matching: find.byType(Text),
+              )
+              .first,
+        );
+        expect(
+          title.dy,
+          moreOrLessEquals(toggle.dy, epsilon: 1),
+          reason: '$to',
+        );
+      }
+      // The project's icon and its List / Board switch too.
+      final middle = tester
+          .getCenter(find.byKey(const ValueKey('sidebar-overlay-toggle')))
+          .dy;
+      for (final f in [
+        find
+            .descendant(
+              of: find.byType(PageHeader),
+              matching: find.byType(Icon),
+            )
+            .first,
+        find.text('Board'),
+      ]) {
+        expect(tester.getCenter(f).dy, moreOrLessEquals(middle, epsilon: 1));
+      }
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
 }

@@ -61,4 +61,20 @@ void main() {
       ),
     );
   });
+
+  test(
+    'L-3: the month the coming week ends in is "Rest of …", later ones whole',
+    () {
+      int at(int y, int m, int d) =>
+          DateTime.utc(y, m, d, 12).millisecondsSinceEpoch;
+      String heading(int due, int today) =>
+          formatUpcomingMonth(due, today, zone: utc);
+      expect(heading(at(2026, 12, 27), at(2026, 12, 16)), 'Rest of December');
+      expect(heading(at(2027, 1, 5), at(2026, 12, 16)), 'January 2027');
+      // The week ends on 30 November: all of December is still ahead.
+      expect(heading(at(2026, 12, 3), at(2026, 11, 23)), 'December');
+      // It runs into January, whose first days are listed on their own.
+      expect(heading(at(2027, 1, 9), at(2026, 12, 28)), 'Rest of January 2027');
+    },
+  );
 }

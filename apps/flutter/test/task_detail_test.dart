@@ -14,6 +14,8 @@ int _today() {
 
 Finder get _dialog => find.byType(Dialog);
 
+Finder get _dialogSurface => _inDialog(find.byType(Material)).first;
+
 Finder _inDialog(Finder f) => find.descendant(of: _dialog, matching: f);
 
 void main() {
@@ -164,6 +166,53 @@ void main() {
       await settle(tester);
       expect(store.task(t.id)!.title, 'Local title');
       expect(store.task(t.id)!.notes, 'Newer remote notes');
+      await tester.pump(const Duration(seconds: 15));
+    },
+  );
+
+  testWidgets(
+    'T-D-1b: a narrow dialog stacks the properties under a full-width title; a resize keeps drafts',
+    (tester) async {
+      final store = await pumpApp(
+        tester,
+        empty: true,
+        size: const Size(1200, 1000),
+      );
+      const title =
+          'A long title that needs the width of the dialog to read well';
+      store.addTask(title: title, dueAt: _today());
+      await settle(tester);
+      await tester.tap(find.text(title));
+      await settle(tester);
+
+      final field = _inDialog(find.widgetWithText(TextField, title));
+      final notes = _inDialog(find.byType(TextField)).at(1);
+      final heading = _inDialog(find.text('PROPERTIES'));
+      expect(
+        tester.getTopLeft(heading).dx,
+        greaterThan(tester.getRect(field).right),
+      );
+
+      final comment = _inDialog(
+        find.widgetWithText(TextField, 'Write a comment…'),
+      );
+      await tester.ensureVisible(comment);
+      await tester.enterText(comment, 'Half a thought');
+
+      tester.view.physicalSize = const Size(680, 1000);
+      await settle(tester);
+      expect(tester.getSize(_dialogSurface).width, 680 - 2 * 16);
+      expect(tester.getSize(notes).width, greaterThan(600));
+      expect(
+        _inDialog(find.text('Half a thought', skipOffstage: false)),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        heading,
+        200,
+        scrollable: _inDialog(find.byType(Scrollable)).first,
+      );
+      expect(heading, findsOneWidget);
       await tester.pump(const Duration(seconds: 15));
     },
   );

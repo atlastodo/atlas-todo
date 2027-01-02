@@ -37,6 +37,36 @@ void main() {
     expect(find.text('1 selected'), findsNothing);
   });
 
+  testWidgets(
+    'Esc in the detail saves the title or notes and leaves the field; the next closes it (T-D-2b)',
+    (tester) async {
+      final store = await pumpApp(tester);
+      final t = store.today.first;
+      final dialog = find.byType(Dialog);
+      Future<void> edit(int field, String text) async {
+        await tester.enterText(
+          find
+              .descendant(of: dialog, matching: find.byType(TextField))
+              .at(field),
+          text,
+        );
+        await esc(tester);
+        expect(dialog, findsOneWidget);
+      }
+
+      Nav.of(tester.element(find.byType(Sidebar))).openTask(t);
+      await settle(tester);
+      await edit(0, 'A new title');
+      expect(store.task(t.id)!.title, 'A new title');
+      await edit(1, 'New notes');
+      expect(store.task(t.id)!.notes, 'New notes');
+
+      await esc(tester);
+      expect(dialog, findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+
   testWidgets('then the sidebar opened over a narrow window (N-16)', (
     tester,
   ) async {

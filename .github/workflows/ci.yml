@@ -28,8 +28,8 @@ defaults:
 
 env:
   NODE_VERSION: "26"
-  # The Flutter the devenv ships (`flutter --version` in devenv shell; nixpkgs-flutter, spec N-13).
-  FLUTTER_VERSION: "3.50.2"
+  # The Flutter the devenv ships (`flutter --version` in devenv shell; docs/development.md).
+  FLUTTER_VERSION: "3.50.3"
 
 jobs:
   # Decides which jobs run. A tag, a manual run or a call from release.yml runs everything; the
@@ -149,7 +149,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -220,10 +220,36 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
-      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-nextest@0.9.143
       - run: cargo nextest run --workspace --locked
+
+  # The crates and their locked dependencies (core's included) on the oldest Rust that Cargo.toml
+  # says they build with; the other jobs use rust-toolchain.toml's.
+  msrv:
+    name: MSRV
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the workspace rust-version
+        # Read from Cargo.toml so raising the MSRV is a one-line manifest change.
+        run: |
+          msrv="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          test -n "$msrv" || { echo "::error::No rust-version in Cargo.toml"; exit 1; }
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          # Overrides rust-toolchain.toml for the rest of the job.
+          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+          # rust-cache keys on every installed toolchain: keep only ours, as core's CI does.
+          rustup toolchain list | cut -d" " -f1 | grep -v "^$msrv-" | xargs -r -n1 rustup toolchain uninstall
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
+      - run: cargo check --workspace --all-targets --locked
 
   # The server image's Dockerfile (release.yml builds and pushes it), on a stub web build: the image
   # must start on the pinned core base, serve the stub at / and answer the API.
@@ -271,7 +297,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: scripts/nix-locks.sh --check
       # site renders the landing site and runs its check (site/test/site_test.dart).
       - run: nix build --print-build-logs .#web-dist .#atlas-desktop .#site
@@ -289,7 +315,7 @@ jobs:
           persist-credentials: false
       - name: Install Rust (rust-toolchain.toml)
         run: rustup toolchain install --no-self-update
-      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny@0.20.2
           fallback: none

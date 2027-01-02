@@ -7,16 +7,12 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # Flutter 3.50.2 only (spec N-13: 3.50.1 deadlocks under Wayland), from the nixpkgs pull request
-    # that updates it (NixOS/nixpkgs#599480). Drop it for nixpkgs' own Flutter once that has 3.50.2.
-    nixpkgs-flutter.url = "github:Henry-Hiles/nixpkgs/03eb0ffef169cc27621bf33942b83356592a5727";
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      nixpkgs-flutter,
     }:
     let
       lib = nixpkgs.lib;
@@ -31,10 +27,12 @@
       version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
 
       # Adds atlas-web-dist and atlas-desktop to a package set.
+      # Flutter comes from this flake's nixpkgs, not the package set's, so an overlay user on an older
+      # nixpkgs still builds with the Flutter docs/development.md names (3.50.1 deadlocks under Wayland).
       overlay =
         final: _prev:
         let
-          flutter = nixpkgs-flutter.legacyPackages.${final.stdenv.hostPlatform.system}.flutter;
+          flutter = nixpkgs.legacyPackages.${final.stdenv.hostPlatform.system}.flutter;
         in
         {
           atlas-web-dist = final.callPackage ./nix/packages/flutter-app.nix {

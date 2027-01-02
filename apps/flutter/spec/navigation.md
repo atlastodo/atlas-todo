@@ -10,11 +10,16 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   Completed, Archive, Recently deleted. Counts on the right for Today (overdue in red) and Inbox. Test: `sidebar_polish_test`.
 - **N-1b** The app's icon and name at the top of the sidebar are one button: it goes to the start
   view (SE "Open on"; Today when that is "Last visited"). With a mouse it shows the sidebar items'
-  hover highlight and a pointer cursor. Test: `sidebar_polish_test`.
+  hover highlight and a pointer cursor. It lines up with the items below it: the globe sits in
+  the items' icon column (same left edge and width) and the name starts where their labels start,
+  and its hover highlight has the items' inset and shape. Test: `sidebar_polish_test`.
 - **N-2** The sidebar has two states — **open** (full 280 px panel) or **closed** (hidden, giving
   the content full width) — toggled by the same panel-left icon (in the sidebar header when open,
   and overlaid borderless at the top-left corner of the page when closed). There is no icon-only
   rail state.
+- **N-2d** Outside the phone layout every page's title sits at the same height, whatever buttons or
+  subtitle its header has, with its icon, its buttons and the closed sidebar's toggle centred on
+  it. Test: `layout_width_test`.
 - **N-2b** In a narrower window (600–1199 logical px, as when tiled or half-screen) the sidebar
   starts closed, to give the list room. Its top-left toggle opens it inline for this session,
   without changing the saved choice that wide windows (≥ 1200 px) use. Test: `layout_width_test`.
@@ -58,6 +63,12 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   delete. Esc clears selection. Ctrl/Cmd+C copies, Ctrl/Cmd+X cuts (copies, then deletes with Undo),
   Ctrl/Cmd+D duplicates: the selected tasks, else the cursor row. Copying writes the original's
   readable block (`- title (due …, p2, @label, #Project/Section)`, notes indented).
+- **N-5b** The shortcuts help (`?`, the palette's "Keyboard shortcuts", Settings → About) is a
+  dialog sized like the command palette, never taller than the window: its header (the title, at
+  the size of the palette's text, and an × that closes it) and its Close button stay put while the
+  groups between them scroll. When the dialog is at least 560 px wide, the groups go in two
+  columns, balanced by row count and in their listed order, so on a desktop window every group
+  shows without scrolling. Esc closes it. Test: `shortcuts_test`.
 - **N-6** The app opens on the default view (setting: Today, Upcoming, Inbox, All tasks, or Last
   visited). With Last visited it reopens the view open when the app was left, if that view still
   exists (a project not archived, the habits screen not turned off), else Today. Remembering a view
@@ -126,8 +137,9 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   default: the browser tab (`favicon.svg`, with a PNG fallback), the installed web app (192 and 512
   px, plus maskable versions), Android's launcher (an adaptive icon: the white globe on indigo
   `#4F46E5`, with a monochrome layer for themed icons, and plain PNGs for older launchers), the
-  white globe as Android's notification icon tinted `#6366F1`, and the Linux desktop entry. The
-  sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
+  white globe as Android's notification icon tinted `#6366F1`, the Linux desktop entry, and the
+  app's own name in the sidebar header and the phone's menu sheet (the indigo globe, drawn from
+  `favicon.svg`'s shapes, not a Material glyph). The sources are the old app's (`apps/flutter/assets/brand/`, from `apps/mobile/assets`).
 
 - **N-12b** The Linux tarball carries the desktop entry and the globe icons too:
   `install-desktop-entry.sh` in it adds them for the current user (under `~/.local/share`),
@@ -139,9 +151,7 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   or on X11. Its title bar follows the desktop's dark or light preference (the XDG portal's
   `org.freedesktop.appearance` `color-scheme`, read in `linux/runner/my_application.cc` and
   followed as it changes), since GTK 3 draws it under Wayland and doesn't read that preference
-  itself. It needs Flutter 3.50.2 or later: 3.50.1's GTK embedder deadlocks under Wayland when the
-  compositor resizes the window (flutter#196663), so every build pins Flutter 3.50.2 (Nix and the
-  dev shell take it from the `nixpkgs-flutter` input until nixpkgs' own Flutter has it).
+  itself.
 
 - **N-14** The web app loads everything from its own origin and runs under the server's
   Content-Security-Policy (`script-src 'self' 'wasm-unsafe-eval'`, set by atlas-server): no inline
@@ -193,6 +203,13 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   compresses (`tool/precompress.mjs`, in the release tarball and the flake's `web-dist`), which
   core's server sends to browsers that take them, so a first visit downloads about a quarter of
   the bytes. Checked by the release build; the serving is core's (its `docs/self-hosting.md`).
+- **N-14d** The flake's web build gets N-14's fallback fonts from a lock with one hash per font
+  (`nix/fallback-fonts.json`, path → sha256, written by `scripts/nix-locks.sh`), not tied to a
+  Flutter version: a Flutter update that keeps the engine's font list builds unchanged, also with
+  the flake's `nixpkgs` following another one. When the Flutter that builds it asks for a font the
+  lock lacks, the build fails naming the missing fonts and `scripts/nix-locks.sh`, which adds them
+  (reusing the hashes it has: a font's path names its version, so its bytes never change) and drops
+  the ones no longer asked for. Checked by the flake's `web-dist` build and `nix-locks.sh --check`.
 - **N-15** Orientation: a phone (shortest side under 600 logical px) stays in portrait; a tablet
   rotates freely, and so does the web app, installed or not (its manifest names no orientation).
   Every screen fits a tablet in either orientation (800×1280, 1280×800, 768×1024, 1024×768) with
@@ -201,7 +218,7 @@ Flutter: `lib/ui/shell.dart`, `lib/ui/nav.dart`.
   short or wrap. Tests: `layout_width_test` (the lock), `brand_test` (the manifest),
   `smoke_test` (every screen at those sizes).
 - **N-16** Esc closes one layer at a time, the topmost first: an open menu or picker, then a dialog
-  or sheet, then the task detail, then an open inline quick add, then search, then select mode
+  or sheet, then a text field being edited in the task detail (T-D-2b), then the task detail, then an open inline quick add, then search, then select mode
   (L-S-3), then the sidebar opened over a narrow window. Test: `escape_test`.
 - **N-19** On the web a right-click opens only Atlas's own menu (a task's actions, the bulk menu,
   …), never the browser's as well. Inside a text field that has focus the browser's menu stays, for
@@ -272,4 +289,4 @@ After atlas-todo's `ToastProvider.tsx` and todo-core `toast.ts`.
 
 Checklist: ✅ TO-1…4 (`toast_test`)
 
-Checklist: ✅ N-2b, N-2c, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8 (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).
+Checklist: ✅ N-2b, N-2c, N-2d, N-3a, N-15 (`layout_width_test`), ✅ N-16 (`escape_test`), ✅ N-17 (`settings_screen_test`), ✅ N-18 (`shortcuts_test`), ✅ N-20 (`deep_link_test`), ✅ N-24 (`errors_test`), ✅ N-25 (`tabs_test`; manual: two tabs, a second launch), ✅ N-26 (`toast_test`), ✅ N-27 (`toast_test`, `sync_details_test`, `focus_test`), ✅ N-21 (`theme_test`), ✅ N-22, N-23 (`hover_test`), ✅ N-19 (`browser_menu_test`), ✅ N-9…11 (`phone_polish_test`), ✅ N-12, N-12b (`brand_test`), 🟡 N-13 (manual: COSMIC, tiled and floating), ✅ N-14, N-14b (`web_csp_test`), ✅ N-14c (release build), ✅ N-14d (`web-dist` build, `nix-locks.sh --check`), ✅ HV-1 (`hover_test`), 🟡 HV-2, HV-3 (manual: desktop) · ✅ N-1…N-8, N-5b (tests: `shortcuts_test`, `smoke_test` phone navigation). N-6: test/batch1_lists_test.dart. N-7: shortcuts_test. N-8: sheet_pull_test. ✅ N-8b, N-8c (`phone_hold_menu_test`).

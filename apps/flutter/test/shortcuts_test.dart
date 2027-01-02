@@ -1,4 +1,4 @@
-// Keyboard shortcuts (spec/navigation.md N-4, N-5) on the demo data's Today list.
+// Keyboard shortcuts (spec/navigation.md N-4, N-5, N-5b) on the demo data's Today list.
 
 import 'package:atlas/ui/shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -187,4 +187,42 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
+
+  // N-5b: the help fits the window: on a desktop every group shows at once; in a short, narrow
+  // window the groups scroll while the title and Close stay on screen.
+  testWidgets('? shows the help, which fits the window and closes', (
+    tester,
+  ) async {
+    bool onScreen(Finder f) =>
+        tester.getRect(f).bottom <= tester.view.physicalSize.height &&
+        tester.getRect(f).top >= 0;
+
+    await pumpApp(tester);
+    await key(tester, LogicalKeyboardKey.slash, character: '?');
+    expect(find.text('Keyboard shortcuts'), findsOneWidget);
+    for (final label in ['Command palette', 'Select all', 'Redo']) {
+      expect(onScreen(find.text(label)), isTrue, reason: label);
+    }
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(find.text('Keyboard shortcuts'), findsNothing);
+
+    await pumpApp(tester, size: const Size(500, 480));
+    await key(tester, LogicalKeyboardKey.slash, character: '?');
+    final close = find.widgetWithText(TextButton, 'Close');
+    expect(onScreen(close), isTrue);
+    expect(onScreen(find.text('Redo')), isFalse);
+    await tester.scrollUntilVisible(
+      find.text('Redo'),
+      100,
+      scrollable: find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(onScreen(find.text('Redo')), isTrue);
+    expect(onScreen(find.text('Keyboard shortcuts')), isTrue);
+    await tester.tap(close);
+    await settle(tester);
+    expect(find.text('Keyboard shortcuts'), findsNothing);
+  });
 }

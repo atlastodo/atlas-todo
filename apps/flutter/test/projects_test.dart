@@ -137,7 +137,7 @@ void main() {
   });
 
   testWidgets(
-    'hovering a row shows its buttons without changing its height (T-R-6)',
+    'hovering a row shows its buttons without changing its height or covering its title (T-R-6)',
     (tester) async {
       await pumpApp(tester);
       await openSidebar(tester, 'Website relaunch');
@@ -152,12 +152,21 @@ void main() {
               .first,
         );
         final before = row();
+        final text = tester.getRect(find.text(title));
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);
         await mouse.moveTo(before.center);
         await tester.pump();
         expect(find.byTooltip('More'), findsOneWidget, reason: title);
         expect(row().height, before.height, reason: title);
+        expect(tester.getRect(find.text(title)), text, reason: title);
+        for (final button in ['Add subtask', 'More']) {
+          expect(
+            tester.getRect(find.byTooltip(button)).overlaps(text),
+            isFalse,
+            reason: '$button over $title',
+          );
+        }
         await mouse.removePointer();
         await tester.pump();
       }

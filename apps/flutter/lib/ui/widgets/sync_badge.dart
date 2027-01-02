@@ -263,10 +263,10 @@ class _SyncDetails extends StatelessWidget {
                 'The app can’t reach the server. Check your connection or the server address; it will keep retrying automatically.',
               ),
             )
+          // SY-U-1b: it stays through a check, as the badge's word does.
           else if (engine?.lastError != null &&
-              engine!.phase != SyncPhase.idle &&
-              engine.phase != SyncPhase.syncing)
-            row(tr('Last error'), describeAccountError(engine.lastError!)),
+              account.syncStatus != SyncStatus.syncing)
+            row(tr('Last error'), describeAccountError(engine!.lastError!)),
           if (engine != null) ..._extras(context, account, engine),
           const SizedBox(height: 16),
           Wrap(
@@ -281,7 +281,7 @@ class _SyncDetails extends StatelessWidget {
               _ResyncButton(account),
               FilledButton.icon(
                 key: const ValueKey('sync-now'),
-                onPressed: engine?.phase == SyncPhase.syncing
+                onPressed: account.syncStatus == SyncStatus.syncing
                     ? null
                     : account.syncNow,
                 icon: const Icon(Icons.sync, size: 18),

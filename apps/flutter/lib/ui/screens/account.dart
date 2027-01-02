@@ -694,7 +694,9 @@ class _SignedInState extends State<_SignedIn> {
           row(
             tr('Sync'),
             OutlinedButton(
-              onPressed: e?.phase == SyncPhase.syncing ? null : account.syncNow,
+              onPressed: account.syncStatus == SyncStatus.syncing
+                  ? null
+                  : account.syncNow,
               child: Text(tr('Sync now')),
             ),
             description: [

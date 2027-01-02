@@ -740,7 +740,7 @@ class AccountController extends ChangeNotifier {
     unawaited(_fetchPolicy(_api!, gen));
     unawaited(_fetchMe(_api!, gen));
     unawaited(
-      syncNow().then((_) {
+      syncInBackground().then((_) {
         if (_disposed || gen != _sessionGen) return;
         _firstSyncDone = true;
         pruneActivity();
@@ -817,7 +817,7 @@ class AccountController extends ChangeNotifier {
       return;
     }
     final gen = _sessionGen;
-    await syncNow();
+    await syncInBackground();
     if (_disposed || gen != _sessionGen || e.phase != SyncPhase.idle) return;
     store.sweepTrash();
   }
@@ -835,7 +835,65 @@ class AccountController extends ChangeNotifier {
     _debounce = Timer(const Duration(milliseconds: 1500), _autoSync);
   }
 
-  Future<void> syncNow() async => engine?.sync();
+  /// SY-U-1b: a round asked for (Sync now, Try again): the badge spins for all of it.
+  Future<void> syncNow() async {
+    final e = engine;
+    if (e == null) return;
+    _askedRounds++;
+    _updateSpin();
+    try {
+      await e.sync();
+    } finally {
+      // After a sign-out ([_stopSpin]) the count belongs to the next session.
+      if (identical(e, engine)) {
+        _askedRounds--;
+        _updateSpin();
+        notifyListeners();
+      }
+    }
+  }
+
+  /// A round nobody watches for (timer, edit, server push, foreground, reconnect): the badge spins
+  /// only if it moves data (SY-U-1b).
+  Future<void> syncInBackground() async => engine?.sync();
+
+  /// SY-U-1b: rounds asked for with [syncNow] still running.
+  int _askedRounds = 0;
+
+  /// SY-U-1b: whether the badge shows Syncing…; once on, it stays at least [spinMin].
+  bool _spinning = false;
+  bool _spinMinPassed = false;
+  Timer? _spinTimer;
+  static const spinMin = Duration(milliseconds: 600);
+
+  bool get _spinWanted {
+    final e = engine;
+    return e != null &&
+        (_askedRounds > 0 || (e.phase == SyncPhase.syncing && e.transferring));
+  }
+
+  void _updateSpin() {
+    if (_spinWanted) {
+      if (_spinning) return;
+      _spinning = true;
+      _spinMinPassed = false;
+      _spinTimer?.cancel();
+      _spinTimer = Timer(spinMin, () {
+        _spinMinPassed = true;
+        _updateSpin();
+        if (!_spinning && !_disposed) notifyListeners();
+      });
+      return;
+    }
+    if (_spinning && _spinMinPassed) _spinning = false;
+  }
+
+  void _stopSpin() {
+    _spinTimer?.cancel();
+    _spinTimer = null;
+    _spinning = false;
+    _askedRounds = 0;
+  }
 
   /// SY-U-8: the server refused this app's sync protocol (HTTP 426) in the last round.
   bool get updateRequired => engine?.lastError is UpgradeRequired;
@@ -843,7 +901,7 @@ class AccountController extends ChangeNotifier {
   /// A round nobody asked for (timer, edit, server push): none while an update is needed (SY-U-8).
   Future<void> _autoSync() async {
     if (updateRequired) return;
-    await syncNow();
+    await syncInBackground();
   }
 
   /// SY-U-1: whether the device has a network, checked each time the server does not answer.
@@ -851,6 +909,7 @@ class AccountController extends ChangeNotifier {
 
   void _onEngine() {
     if (_disposed) return;
+    _updateSpin();
     notifyListeners();
     if (engine?.phase != SyncPhase.offline) return;
     final gen = _sessionGen;
@@ -863,14 +922,22 @@ class AccountController extends ChangeNotifier {
     );
   }
 
-  /// SY-U-1: what the sync badge says.
+  /// SY-U-1: what the sync badge says. SY-U-1b: Syncing… only while [_spinning]; a round that
+  /// only checks keeps the word of the round before it (its error stays until a round succeeds).
   SyncStatus get syncStatus {
     final e = engine;
     if (!signedIn || e == null) return SyncStatus.local;
+    if (_spinning) return SyncStatus.syncing;
     final err = e.lastError;
-    return switch (e.phase) {
-      SyncPhase.syncing => SyncStatus.syncing,
-      SyncPhase.idle => SyncStatus.synced,
+    final phase = e.phase == SyncPhase.syncing
+        ? switch (err) {
+            null => SyncPhase.idle,
+            NetworkError() => SyncPhase.offline,
+            _ => SyncPhase.error,
+          }
+        : e.phase;
+    return switch (phase) {
+      SyncPhase.syncing || SyncPhase.idle => SyncStatus.synced,
       SyncPhase.offline =>
         networkUp ? SyncStatus.unreachable : SyncStatus.offline,
       SyncPhase.error when err is UpgradeRequired => SyncStatus.updateRequired,
@@ -910,7 +977,7 @@ class AccountController extends ChangeNotifier {
   /// SY-U-5: leaves [projectId], dropping the changes held back for it.
   Future<void> leaveKeylessProject(String projectId) async {
     await engine?.leaveProject(projectId);
-    unawaited(syncNow());
+    unawaited(syncInBackground());
   }
 
   Future<void> _connectRealtime() async {
@@ -947,14 +1014,14 @@ class AccountController extends ChangeNotifier {
     if (_disposed || engine == null) return;
     // 4403: this session was revoked; reconnecting is refused and the next request ends it.
     if (code == 4403) {
-      unawaited(syncNow());
+      unawaited(syncInBackground());
       return;
     }
     // 4410: ops above our cursor were purged; rebuild from a snapshot, then reconnect.
     if (code == 4410) {
       engine!.resetPending = true;
       unawaited(
-        syncNow().then((_) {
+        syncInBackground().then((_) {
           if (_disposed || gen != _sessionGen) return;
           _connectRealtime();
         }),
@@ -973,6 +1040,7 @@ class AccountController extends ChangeNotifier {
     _debounce?.cancel();
     _periodic?.cancel();
     _prune?.cancel();
+    _stopSpin();
     _firstSyncDone = false;
     serverActivityRetentionDays = 0;
     isAdmin = false;
