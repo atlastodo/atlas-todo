@@ -11,7 +11,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the repository's own composite actions.
+    directories: [/, "/.github/actions/*"]
     target-branch: dev
     schedule:
       interval: weekly

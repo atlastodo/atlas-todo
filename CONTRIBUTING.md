@@ -233,6 +233,7 @@ no secrets, so they get the same checks:
 | Test (Flutter)  | dart format, flutter analyze, the licence check and `flutter test`              |
 | Lint (Rust)     | rustfmt and clippy                                                              |
 | Test (Rust)     | `cargo nextest run --workspace`                                                 |
+| CLI (ARM Linux) | builds the ARM Linux CLI as the release does                                    |
 | Docker image    | builds the server image and checks it serves the web build and the API          |
 | Nix build       | the flake's web, desktop and site packages; `nix/` locks match `pubspec.lock`   |
 | Audit (Rust)    | `cargo deny check` over `deny.toml` (allowed to fail)                           |
